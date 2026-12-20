@@ -1,5 +1,7 @@
 # PoultrySense
 
+**Hosted dashboard and contributions** • Follow [the Render and MongoDB Atlas guide](CLOUD.md) to send clips, invite trainers and publish camera counts. The Cloudflare instructions below apply only to the local SQLite installation.
+
 PoultrySense combines local bird tracking, egg detection, a single-nest production estimate, flock records and optional ESP32 readings. The application works as a prototype. Reliable detection on new shed footage and physical hardware operation are still pending.
 
 | I want to… | Open |

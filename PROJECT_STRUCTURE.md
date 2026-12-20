@@ -1,5 +1,12 @@
 # PoultrySense project structure
 
+## Hosted deployment
+
+- [CLOUD.md](CLOUD.md) explains the hosted URL, roles, media budget and remote camera workflow.
+- [mongo_store.py](mongo_store.py) saves farm documents to Atlas, applies collection and undo transactions, and calculates dashboard summaries.
+- [cloud_media.py](cloud_media.py) stores private videos and training archives in GridFS and manages invitation codes.
+- [tests/test_mongo.py](tests/test_mongo.py) tests the hosted routes with a simulated database. Verify connectivity and replica-set transactions on the live service separately.
+
 ## Start here
 
 [Study the pipeline](STUDY_GUIDE.md) · [Run PowerShell commands](POWERSHELL.md) · [Add recordings and train](SHED_TRAINING.md)
