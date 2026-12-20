@@ -79,6 +79,8 @@ def run(a, on_frame=None, should_stop=lambda: False, region=None):
     )
     if len(set(mapping.values())) != len(mapping):
         raise ValueError("Each marker needs a distinct tag")
+    # Match browser preprocessing for our custom two-class checkpoint.
+    image_options = {"imgsz": 416, "rect": False, "iou": 0.45} if a.weights else {}
     birds = YOLO(str(Path(a.weights or "models/yolo11n.pt").resolve(strict=True)))
     eggs = (
         None
@@ -172,6 +174,7 @@ def run(a, on_frame=None, should_stop=lambda: False, region=None):
                 tracker="bytetrack.yaml",
                 persist=True,
                 conf=a.conf,
+                **image_options,
                 verbose=False,
             )[0]
             boxes = result.boxes.xyxy.cpu().tolist()
@@ -188,6 +191,7 @@ def run(a, on_frame=None, should_stop=lambda: False, region=None):
                     frame,
                     classes=egg_ids,
                     conf=a.egg_conf,
+                    **image_options,
                     verbose=False,
                 )[0]
                 for (l, t, r, b), score in zip(
@@ -197,7 +201,9 @@ def run(a, on_frame=None, should_stop=lambda: False, region=None):
                     cx, cy = (l + r) / 2, (t + b) / 2
                     if not (x <= cx < x + rw and y <= cy < y + rh):
                         continue
-                    if not any(
+                    # A two-class checkpoint can see an egg in front of a bird.
+                    # The legacy independent models need an overlap guard.
+                    if a.weights or not any(
                         left <= cx <= right and top <= cy <= bottom
                         for left, top, right, bottom in boxes
                     ):

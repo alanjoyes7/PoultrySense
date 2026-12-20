@@ -74,6 +74,17 @@ def check():
             assert archive.testzip() is None
             assert len([n for n in archive.namelist() if n.endswith(".txt")]) == 6
             assert b"4.avi" in archive.read("manifest.csv")
+        # A partial export skips unlabelled frames and keeps a separate test set.
+        for name in ("images", "labels"):
+            (root / name / "test").mkdir()
+        cv2.imwrite(str(root / "images/test/reserved.jpg"), np.full((64,64,3), 231, np.uint8))
+        (root / "labels/test/reserved.txt").write_text(example)
+        items[0][2].unlink()
+        update.export(root, reviewed, labelled_only=True)
+        with zipfile.ZipFile(reviewed) as archive:
+            assert b"test: images/test" in archive.read("poultry.yaml")
+            assert "images/test/reserved.jpg" in archive.namelist()
+            assert items[0][1].relative_to(root).as_posix() not in archive.namelist()
         # A failed decode must not claim the recording or alter the previous export.
         bad = videos / "broken.mp4"
         bad.write_bytes(b"invalid")

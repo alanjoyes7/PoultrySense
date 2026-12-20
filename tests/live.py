@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 import httpx
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 url = "http://127.0.0.1:18761"
 admin = secrets.token_hex(32)
@@ -91,9 +91,7 @@ with tempfile.TemporaryDirectory() as data:
                 page.get_by_text("Register your first RFID tag", exact=False).wait_for()
                 page.get_by_text("Settings", exact=True).click()
                 page.locator("[data-reset]").click()
-                page.wait_for_function(
-                    "document.querySelector('#egg-today')?.textContent === '0'"
-                )
+                expect(page.locator("#egg-today")).to_have_text("0")
                 page.get_by_text("Settings", exact=True).click()
                 page.get_by_text("Sign out").click()
                 page.get_by_text("Sign in").wait_for()

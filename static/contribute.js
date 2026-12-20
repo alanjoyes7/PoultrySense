@@ -41,7 +41,7 @@ for (const button of document.querySelectorAll("[data-download]")) {
       const res = await request("/training/" + item, byId("trainer").value);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());
-      a.download = item === "dataset" ? "PoultrySense-Shed.zip" : "PoultrySense_Retry.ipynb";
+      a.download = item === "dataset" ? "PoultrySense-Shed.zip" : "PoultrySense_Colab.ipynb";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       status.textContent = "Download started.";

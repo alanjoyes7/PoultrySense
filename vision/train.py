@@ -7,13 +7,18 @@ import cv2
 import yaml
 
 
-def validate(root):
+def dataset_spec(root, labelled_only=False):
     seen = set()
-    for split in ("train", "val"):
+    splits = ["train", "val"]
+    if (root / "images/test").is_dir():
+        splits.append("test")
+    for split in splits:
         folder = root / "images" / split
         images = [
             f for f in folder.iterdir() if f.suffix.lower() in (".jpg", ".jpeg", ".png")
         ]
+        if labelled_only:
+            images = [p for p in images if (root / "labels" / split / (p.stem + ".txt")).is_file()]
         if not images:
             raise ValueError(f"Add labelled images under {folder}")
         counts = [0, 0]
@@ -45,18 +50,16 @@ def validate(root):
         print(split, len(images), "images,", counts[0], "birds,", counts[1], "eggs")
         if not all(counts):
             raise ValueError(f"Missing class in {split}")
+    return {
+        "path": root.resolve().as_posix(),
+        **{split: "images/" + split for split in splits},
+        "names": {0: "bird", 1: "egg"},
+    }
+
+
+def validate(root):
     config = root / "poultry.yaml"
-    config.write_text(
-        yaml.safe_dump(
-            dict(
-                path=root.resolve().as_posix(),
-                train="images/train",
-                val="images/val",
-                names={0: "bird", 1: "egg"},
-            )
-        ),
-        encoding="utf8",
-    )
+    config.write_text(yaml.safe_dump(dataset_spec(root)), encoding="utf8")
     return config
 
 

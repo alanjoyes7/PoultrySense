@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data
 WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home poultry && mkdir /data && chown poultry /data
-COPY app.py mongo_store.py cloud_media.py PoultrySense_Retry.ipynb ./
+COPY app.py mongo_store.py cloud_media.py PoultrySense_Colab.ipynb ./
 COPY static/ static/
 COPY models/shed-best.onnx models/
 USER poultry

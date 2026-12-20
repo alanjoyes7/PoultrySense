@@ -37,6 +37,7 @@ async function api(path, body, method = "POST") {
     $("#camera").hidden = true;
     $("#nest-workspace").hidden = $("#egg-history").hidden = true;
     $("#login").hidden = false;
+    $("#page-heading").hidden = true;
     $("#guest-exit").hidden = true;
     content.innerHTML = "";
     $("nav").hidden = true;
@@ -150,15 +151,16 @@ function render() {
   $("#camera").dataset.browser = String(!farm.local_camera);
   $("#camera-model").textContent = farm.camera_model
     ? "Webcam only · " + farm.camera_model
-    : "On-device YOLO · First load about 22 MB";
+    : "On-device YOLO · 22 MB first load";
   const { hens, alerts, latest: l, limits, stale, events } = farm;
+  $("#mode").dataset.stale = String(stale);
   $("#mode").textContent = stale
-      ? "Shed offline"
+      ? "Sensors offline"
       : "Connected";
   document
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", b.dataset.page === page));
-  let html =
+  $("#page-heading").innerHTML =
     '<div class="row"><div><h1>' +
     {
       Overview: "Farm overview",
@@ -169,8 +171,9 @@ function render() {
     "</h1><p>" +
     (l.t
         ? "Last shed reading · " + stamp(l.t)
-        : "Waiting for the first shed reading") +
+        : "Awaiting sensor data") +
     '</p></div><button class="primary" data-refresh>↻ Refresh</button></div>';
+  let html = "";
   if (page === "Overview") {
     html +=
       '<div class="grid">' +
@@ -349,11 +352,11 @@ async function refresh() {
       farm = {guest:true,cloud:true};
       $("#login").hidden = $("nav").hidden = $("#production").hidden = $("#egg-history").hidden = true;
       $("#sync-counts").parentElement.hidden = true;
-      $("#sync-note").textContent = "Camera pass · Private preview only";
+      if (!$("#egg-check").checked) $("#sync-note").textContent = "Camera pass · Private preview only";
       $("#error").textContent = "";
       $("#mode").textContent = "Camera guest";
       $("#camera").dataset.browser = "true";
-      $("#camera-model").textContent = "On-device YOLO · First load about 22 MB";
+      $("#camera-model").textContent = "On-device YOLO · 22 MB first load";
       $("#guest-exit").hidden = $("#mobile-options").hidden = $("#nest-workspace").hidden = $("#camera").hidden = false;
       content.innerHTML = "";
       return;
@@ -362,6 +365,7 @@ async function refresh() {
     $("#guest-exit").hidden = true;
     $("#production").hidden = $("#sync-counts").parentElement.hidden = false;
     $("#login").hidden = true;
+    $("#page-heading").hidden = false;
     $("nav").hidden = false;
     $("#error").textContent = "";
     render();
@@ -374,6 +378,7 @@ async function refresh() {
       $("nav").hidden = true;
     }
     $("#mode").textContent = "Disconnected";
+    $("#page-heading").hidden = true;
     if (!farm) $("#login").hidden = false;
   } finally {
     busy = false;
@@ -409,6 +414,11 @@ document.addEventListener("click", async (e) => {
   if (d.page) {
     page = d.page;
     render();
+    window.scrollTo(0,0);
+    if (matchMedia("(prefers-reduced-motion:no-preference)").matches) {
+      $("main").animate([{opacity:0.55,transform:"translateY(8px)"},{opacity:1,transform:"none"}],
+        {duration:380,easing:"cubic-bezier(.16,1,.3,1)"});
+    }
   }
   if ("refresh" in d) refresh();
   if ("logout" in d) {

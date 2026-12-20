@@ -8,11 +8,11 @@ import zipfile
 from pathlib import Path
 
 import yaml
-from train import validate
+from train import dataset_spec
 
 
-def export(root, dest):
-    config = yaml.safe_load(validate(root).read_text())
+def export(root, dest, labelled_only=False):
+    config = dataset_spec(root, labelled_only=labelled_only)
     config["path"] = "."
     summary = []
     gallery = []
@@ -24,11 +24,16 @@ def export(root, dest):
             json.loads(index.read_text(encoding="utf8")) if index.exists() else {}
         ).items()
     }
-    for split in ("train", "val"):
+    groups = {}
+    for split in ("train", "val", "test"):
+        if split not in config:
+            continue
         for p in sorted((root / "images" / split).iterdir()):
             if p.suffix.lower() not in (".jpg", ".jpeg", ".png"):
                 continue
             lp = root / "labels" / split / (p.stem + ".txt")
+            if labelled_only and not lp.is_file():
+                continue
             paths.extend([p, lp])
             rows = [
                 list(map(float, line.split()))
@@ -40,6 +45,9 @@ def export(root, dest):
             pp = root / "proposals" / split / (p.stem + ".json")
             proposed = json.loads(pp.read_text()) if pp.exists() else []
             source, _, frame = p.stem.rpartition("_")
+            if source.startswith("clip_") or source.startswith(("shed","egg")):
+                if groups.setdefault(source, split) != split:
+                    raise ValueError(f"Recording crosses splits: {source}")
             source = sources.get(source, source)
             if source.startswith(("=", "+", "-", "@")):
                 source = "'" + source
@@ -107,5 +115,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=Path("shed_dataset"))
     parser.add_argument("--output", type=Path, default=Path("PoultrySense-Shed.zip"))
+    parser.add_argument("--labelled-only", action="store_true", help="Exclude pending frames from this ZIP")
     args = parser.parse_args()
-    export(args.dataset, args.output)
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory(dir=args.output.parent) as folder:
+        staged = Path(folder) / args.output.name
+        export(args.dataset, staged, args.labelled_only)
+        staged.replace(args.output)

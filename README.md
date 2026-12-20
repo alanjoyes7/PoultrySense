@@ -1,200 +1,299 @@
 # PoultrySense
 
-**[Hosted dashboard](https://poultrysense.onrender.com/dashboard) and [contributions](https://poultrysense.onrender.com/contribute)** • Follow [the Render and MongoDB Atlas guide](CLOUD.md) to send clips, invite trainers and publish camera counts. The Cloudflare instructions below apply only to the local SQLite installation.
+Monitor a poultry shed from a phone or computer. Detect birds and eggs, estimate production in one nest, log collections and review sensor readings.
 
-PoultrySense combines local bird tracking, egg detection, a single-nest production estimate, flock records and optional ESP32 readings. The application works as a prototype. Reliable detection on new shed footage and physical hardware operation are still pending.
+[Website](https://poultrysense.onrender.com/) · [Dashboard](https://poultrysense.onrender.com/dashboard) · [Contribute clips](https://poultrysense.onrender.com/contribute) · [Colab notebook](PoultrySense_Colab.ipynb) · [Service health](https://poultrysense.onrender.com/health)
 
-| I want to… | Open |
-|---|---|
-| Run the app, install on another PC or troubleshoot | [Step-by-step user guide](README2.md) |
-| Copy a command and understand its purpose | [PowerShell reference](POWERSHELL.md) |
-| Add new clips, label, export, train in Colab and compare models | [Shed training workflow](SHED_TRAINING.md) |
-| Learn the algorithms and prepare for a viva | [Study guide](STUDY_GUIDE.md) |
-| Locate implementation files and generated outputs | [Project structure](PROJECT_STRUCTURE.md) |
-| Explore webcam and standalone preview options | [Vision guide](VISION.md) |
+**Pilot status** · Check the camera against a hand count. The model has seen mostly small, speckled eggs and caged birds. It can miss white eggs, count background objects or confuse hands with birds. This is a learning project. Keep an independent farm log and supervise hardware.
 
-**Current status.** The six recordings produced 41 reviewed training images and 20 validation images. The first Colab run reached 19.4% mAP50. At the application's confidence thresholds its raw predictions matched none of the 61 birds or 15 eggs in the validation images at IoU 0.50. Use it as a comparison. The [retry notebook](PoultrySense_Retry.ipynb) is ready for a new experiment. No second checkpoint has been installed.
+| Task | Go to |
+| --- | --- |
+| Use the phone camera or grant access | [Camera and sign-in](#camera-and-sign-in) |
+| Start the project in VS Code | [Local setup](#local-setup) |
+| Add videos, check boxes, export a ZIP | [Build the dataset](#build-the-dataset) |
+| Train in Google Colab | [Train on a GPU](#train-on-a-gpu) |
+| Train offline, measure and install a model | [Test and replace the detector](#test-and-replace-the-detector) |
+| Share videos, connect a camera or deploy | [Hosting and collaboration](#hosting-and-collaboration) |
+| Study the system and find files | [How the parts fit](#how-the-parts-fit) |
+| Troubleshoot | [Checks and common problems](#checks-and-common-problems) |
 
-## Camera on a phone or computer
+## Camera and sign-in
 
-1. Open [the hosted dashboard](https://poultrysense.onrender.com/dashboard) directly in an up-to-date browser. Use the farm key or a camera pass.
-2. In Overview, tap **Start camera**. Allow camera access and wait for the first model load (about 22 MB including the runtime). The browser prefers the rear camera. Use the switch for selfies if available.
-3. Keep the tab visible and screen awake. Changing tabs, switching dashboard pages or locking the phone can stop capture. Press **Stop camera** when finished. The first pilot model can miss birds and mistake other objects for eggs. Verify counts visually.
-4. Preview runs on your device. The owner can drag a box around a fixed nest and enable **Save counts to farm** on **one device only**. Stable egg counts feed the shared production ledger. Avoid simultaneous publishing from another camera or laptop worker. Switching cameras resets saving. Guests only get detection previews.
-5. For a guest, use **Request access** on the login screen. In **Settings → Demo requests**, the owner verifies the requester, selects **Grant camera access**, copies the invitation and sends it privately. There is no automatic email. Anyone holding that pass can use the preview for seven days. Replace or revoke a pass, or delete its request, to end access. Active tabs recheck access every 30 seconds. Downloaded model copies cannot be recalled.
+### Try a single egg
 
-## One farm, one sign-in
+1. Open the [dashboard](https://poultrysense.onrender.com/dashboard) directly in Chrome or Safari over HTTPS. The public homepage shows an illustrative image.
+2. Enter the farm owner's access key or a private camera pass. On your phone you can leave the laptop switched off.
+3. In **Overview**, tap **Start camera** and allow camera permission. Wait for the model and runtime to load (about 22 MB initially). Switch to the rear camera if needed.
+4. Turn on **Egg check** for a handheld trial. It shows possible eggs down to a 25% model score, hides bird detections and disables saving. A score is a model output, not a measured probability of correctness.
+5. Put one egg on a dark, matte surface in diffuse light. Keep its whole outline visible, roughly one sixth of the picture height, away from glare and fingers. Move slowly, let focus settle and try a second distance. Compare an empty frame too.
+6. Keep the screen awake and the dashboard visible. Leaving Overview, hiding the tab or pressing **Stop camera** stops capture. Video is processed on the device. The app only sends counts when the owner turns on saving. Uploading a recording is a separate action.
 
-Use `.\.edge\Scripts\python start.py --camera` from the project root. Open [the dashboard](http://127.0.0.1:8000/dashboard) and sign in with the existing `ADMIN_TOKEN` from your private `.env`. The launcher creates unique keys on a new installation. All local sessions use `data/farm.db` and retain records after shutdown. No sample data is inserted. Previously discarded in-memory sessions cannot be recovered.
+### Record production
 
-**Start fresh** through **Settings → Reset farm records**. Confirm and type `RESET`. The app stops the webcam, clears hens, events, sensor readings, egg counts, history and nest selection, and restores default limits. This cannot be undone. Pause any external device reports first if you want the database to stay empty. Access keys, models, annotations, the video inbox, recordings, notebook and ZIP remain intact. Use **Stop sharing** separately to revoke invitations.
+- Turn off **Egg check**, fix the camera above **one** nest and start with an empty view. Drag a rectangle around the nest or choose **Use full frame**. The egg centre must lie inside the box.
+- Enable **Save counts to farm** on one device only. Multiple people can preview, but simultaneous writers share a single ledger. The browser requires at least four consistent observations spanning two seconds. The normal thresholds are 60% for eggs and 36% for birds.
+- If the visible count goes from 0 to 2, the ledger adds 2. If one egg is covered and then reappears, the balance remains 2. A new high of 3 adds 1. An underestimated or inflated count can still make the ledger wrong.
+- Remove all the eggs and tap **Collect eggs**. The collection reduces the nest balance and keeps today's production. Leave the empty nest visible until counting resumes. **Undo last increase** corrects a false increase.
+- **Egg history** shows estimated production, collections and recent actions. Days use IST (UTC+05:30). Hosted summaries may take about 15 seconds to refresh.
+- **My flock** registers and removes tagged hens. **Event log** shows observations. **Settings** controls thresholds, camera passes, contributions and farm reset. Reset clears farm records and restores defaults. It leaves access keys, demo requests, shared files, videos and training models intact. Revoke invitations separately.
 
-## Share footage and train with friends
+### Who gets access?
 
-1. Open **Settings → Video contributions → Start sharing**. The local launcher uses [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) to publish just the contribution page. On this PC the verified executable is in `.local/cloudflared.exe`. On a fresh Windows installation install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/) on PATH and restart VS Code. Keep the laptop awake, online and running the server. Quick Tunnels are temporary and intended for testing.
-2. Send trusted friends the generated HTTPS link and **upload code** privately. Each code is shared across its role. Never send `.env`, the farm key or the device key. Friends need no GitHub access. The link can be visited by anyone who has it. Uploads require the code. Cloudflare handles tunnel traffic.
-3. Friends choose short MP4 or MOV clips and select **Send videos**. Maximum 80 MiB per file, one transfer at a time, 2 GiB inbox. Avoid bystanders, private audio and location metadata. Use material you have permission to share for training.
-4. Select **Refresh inbox**. Check the random filenames in `data/inbox` and approve only trusted clips. The file signature check does not guarantee safe content. Remove unwanted files from that folder locally. **Approve clip** moves the recording into `videos`. Move related sessions into the same split before import. Run `.\.edge\Scripts\python vision/update_dataset.py`, review boxes and wait for the new ZIP.
-5. To let trusted friends train, click **Enable training downloads** and give trainers the separate **training code** privately. It grants the notebook and the complete current reviewed ZIP, including future updates while enabled. Only enable this with permission to distribute all those images. Trainers choose **Get dataset** and **Get notebook**, run the notebook on their own Colab account, then report their metrics. No training runs on the web server. Never load untrusted checkpoints. Reproduce promising runs yourself before using them.
-6. **Disable training downloads** revokes the training code. **Stop sharing** closes the tunnel. Sign-out alone leaves the link active. Starting again generates fresh codes and a new link. Downloaded copies cannot be recalled. The farm dashboard, camera and database are never routed through the contribution link.
+| Credential | Purpose |
+| --- | --- |
+| Owner access key, `ADMIN_TOKEN` | Manage the farm, invitations and reporting. Keep private. |
+| Camera pass | Preview detection on the guest's own device for seven days. No farm data or count writes. |
+| Upload code | Submit videos via the contributor page. |
+| Training code | Download the dataset and notebook when enabled by the owner. |
+| `DEVICE_TOKEN` | Authorize sensor or Python worker packets. Never send it to a browser guest. |
 
-GitHub holds the source code. Keep separate private backups of the database, credentials, models, videos and annotations. Docker is optional for a remote sensor API and does not include the laptop's sharing launcher or camera controls.
+Guests use **Request access** on the login page. The owner opens **Settings → Demo requests**, verifies the contact, selects **Grant camera access** and copies the one-time display of the invitation. Send it privately. No email is sent automatically. Replacing or revoking a pass, or deleting its request, blocks future access. Active guest pages recheck periodically. Downloaded model copies cannot be recalled. Sign out on shared devices.
 
-## Live dashboard with one command
+## Local setup
 
-On this configured PC, close the standalone preview with Q. In VS Code open the project folder, then **Terminal → Run Task → PoultrySense · Live dashboard**. Alternatively run this in PowerShell.
+All commands below are **PowerShell** commands run from the project root. If this is an existing installation, keep the current environment, private keys and dataset.
 
 ```powershell
 Set-Location 'D:\Mini Project'
-.\.edge\Scripts\python start.py --camera
+.\.edge\Scripts\python start.py
 ```
 
-1. Open [the local dashboard](http://127.0.0.1:8000/dashboard). FastAPI serves the web page and API together. No Live Server, npm, separate camera command or ESP32 is required.
-2. Sign in with the value after `ADMIN_TOKEN=` in the local `.env`. Keep the key private.
-3. On **Overview**, click **Start camera**. Allow a few seconds for both models to load. Hold the entire egg in view with a little space around it. The dashboard starts with the full frame and draws a yellow egg box when the model is confident. Green tracks are birds.
-4. **Live** shows instantaneous detections. Stable counts drive the production estimate. These are observations, not eggs laid. **Shed offline** means the ESP32 has not reported recently. The camera works independently.
-5. Click **Stop camera** when finished. Leaving Overview or hiding the tab also stops the camera. Press Ctrl+C in the terminal to shut down the server.
+Open [localhost dashboard](http://127.0.0.1:8000/dashboard). Use the value of `ADMIN_TOKEN` from your private `.env` file. Stop the server with **Ctrl+C** before running another command on the same port. The local version defaults to SQLite in `data/farm.db`. Its records are separate from the hosted farm.
 
-Only the latest annotated frame is held in memory. This mode runs locally on loopback. Do not proxy the camera-enabled process to the internet. The ordinary server and Docker deployment do not include webcam controls. Only one process should use the webcam at a time. For an existing installation missing FastAPI in .edge, install the updated vision/requirements.txt.
+### Fresh Windows installation
 
-
-## One-command dataset update
-
-Copy new recordings into `videos`. Keep final tests in `videos/test`. Finish copying before starting. In VS Code select **Terminal → Run Task → PoultrySense · Update shed dataset**, or run this from the project root.
+Install Git, Python 3.12 and VS Code with the Python extension. Clone the repository if you do not already have it.
 
 ```powershell
-Set-Location 'D:\Mini Project'
+git clone https://github.com/alanjoyes7/PoultrySense.git
+Set-Location PoultrySense
+py -3.12 -m venv .edge
+.\.edge\Scripts\python -m pip install --upgrade pip
+.\.edge\Scripts\python -m pip install -r vision/requirements.txt
+.\.edge\Scripts\python vision/download.py
+.\.edge\Scripts\python start.py --keys-only
+code .
+```
+
+In VS Code select **Python → Select Interpreter** and choose `.edge\Scripts\python.exe`. The commands use that interpreter explicitly. The download helper checks the hashes of the baseline bird and egg models. The browser ONNX file is tracked. Source video, custom PyTorch checkpoints, database and training dataset are private and must be restored separately on a fresh PC.
+
+| Command | Purpose |
+| --- | --- |
+| `.\.edge\Scripts\python start.py` | Local dashboard with the same browser detector as the hosted site. |
+| `.\.edge\Scripts\python start.py --camera` | Server webcam, Python tracking and automatic local reporting with the two baseline models. |
+| `.\.edge\Scripts\python start.py --camera --weights models/shed-v2.pt` | Python camera with this machine's new custom checkpoint. |
+| `.\.edge\Scripts\python start.py --port 8001` | Use a different port if 8000 is busy. Open the matching dashboard URL. |
+| `Invoke-RestMethod http://127.0.0.1:8000/health` | Check storage connectivity. |
+| `git status --short` | Inspect changes before committing. |
+
+FastAPI serves HTML, CSS, JavaScript and API routes together. No separate frontend process is needed. The launcher binds to the local computer. Use the hosted HTTPS URL on your phone.
+
+## Build the dataset
+
+### What is in this release?
+
+22 video files represented 16 unique recordings after byte-level duplicate checks. Sampling produced 144 distinct frames. The current **PoultrySense-Shed.zip** contains 118 labelled frames from 14 recordings. 26 crowded, obscured or ambiguous frames remain outside the export for review. Some boxes are approximate. Check the gallery before relying on fine-grained measurements.
+
+| Split | Frames | Bird boxes | Egg boxes | Use |
+| --- | ---: | ---: | ---: | --- |
+| Train | 82 | 241 | 172 | Learn weights |
+| Validation | 25 | 61 | 56 | Select a checkpoint and thresholds |
+| Test | 11 | 48 | 35 | Report final performance |
+| Total | 118 | 350 | 263 | Labelled export |
+
+Each source recording stays in one split. The old mixed `egg1` frames now all belong to training. The test set contains two separate clips. The split is by recording, with similar tabletop egg scenes in validation and test. Some clips show similar locations, so these results do not establish performance on another farm. For a future final evaluation, reserve new footage from a different recording session.
+
+### Add recordings
+
+1. Record short steady clips at the distance and angle you will use. Include empty nests, single white and brown eggs, more than one egg, shadows, partly covered eggs, hens and confusing objects. Include hands without eggs if the camera will see them. Avoid identifiable people and private audio.
+2. Copy original videos into `videos\` and wait for copying to finish. Supported extensions are MP4, MOV, MKV, AVI, M4V and WebM, subject to local decoding support.
+3. For explicit assignment use `videos\train\` or `videos\val\`. For loose files, every fifth new unique recording goes to validation. `videos\test\` reserves **new** clips for independent manual testing and skips automatic import. The existing labelled test set is under `shed_dataset\images\test\`. Moving an already imported video does not undo its prior use.
+4. Run the following commands in order. The first prints the plan. The second samples one frame every three seconds by default, proposes boxes and opens the label editor.
+
+```powershell
+.\.edge\Scripts\python vision/update_dataset.py --dry-run
 .\.edge\Scripts\python vision/update_dataset.py
 ```
 
-1. The importer checks file contents and skips previously processed videos, including renamed copies. It samples every three seconds, skips identical JPEGs and keeps each new recording in one split. Every fifth new loose video goes to validation across runs. For related clips from one session, put them all in `videos/train` or all in `videos/val` before import.
-2. YOLO suggests boxes for new frames. You do not have to type coordinates. **Review each new frame.** Press S to accept correct boxes. Press C for bird or E for egg and drag to add missing boxes. Right-click to remove errors. Press N only for a genuinely empty image. Space skips. Q pauses. Rerun the same command to resume.
-3. Once every frame is saved, the script validates the complete set and updates [the gallery](shed_dataset/review.html), [manifest](shed_dataset/manifest.csv) and **PoultrySense-Shed.zip**. Wait for `Ready: PoultrySense-Shed.zip`. An unfinished review leaves the previous ZIP in place. Keep `shed_dataset/imports.json` with your dataset.
-4. Upload [PoultrySense_Retry.ipynb](PoultrySense_Retry.ipynb) to [Colab](https://colab.research.google.com/), select a GPU and run cells in order. Supply **PoultrySense-Shed.zip** when prompted. Save the new model as `models/shed-v2.pt` and keep the results ZIP as a report. Each run starts from pretrained weights and uses all exported examples.
-5. Compare the new model on a recording reserved for testing. Replace the example filename. Close the preview with Q. Then start the webcam dashboard on [port 8000](http://127.0.0.1:8000/dashboard).
+The importer records SHA-256 fingerprints in `shed_dataset/imports.json`. An identical renamed file is skipped. Re-encoded copies can have new fingerprints. Keep related clips from the same recording session together. Back up the entire dataset directory, including imports, image files and labels. For this working copy, 26 frames remain pending. Use the labelled-only export below if you want to keep them out of training.
+
+### Review boxes
+
+Use **0 = bird** and **1 = egg**. Draw one tight rectangle around each visible object. Avoid inventing hidden outlines or accepting a frame as empty when the model missed objects.
+
+| Action | Key |
+| --- | --- |
+| Choose bird or egg | C or E |
+| Add a box | Left-drag |
+| Remove a box | Right-click inside it |
+| Undo most recent box | U |
+| Save current labels | S |
+| Confirm genuinely empty frame | N with no boxes |
+| Leave undecided | Space |
+| Exit and resume later | Q |
 
 ```powershell
-.\.edge\Scripts\python vision/monitor.py --source videos/test/day11_test.mp4 --weights models/shed-v2.pt
-.\.edge\Scripts\python start.py --camera --weights models/shed-v2.pt
+# Prepare only, without opening the editor
+.\.edge\Scripts\python vision/update_dataset.py --prepare-only
+
+# Alternative for future footage, use your trusted model for new proposals
+.\.edge\Scripts\python vision/update_dataset.py --prepare-only --weights models/shed-v2.pt
+
+# Resume pending labels, or inspect saved labels with backups
+.\.edge\Scripts\python vision/annotate.py --dataset shed_dataset
+.\.edge\Scripts\python vision/annotate.py --dataset shed_dataset --review
+
+# Export only existing labels while skipping pending frames
+.\.edge\Scripts\python vision/export_shed.py --labelled-only
+Start-Process .\shed_dataset\review.html
 ```
 
-**Hands-free option.** Append `--draft` to the update command to build a separate experimental `PoultrySense-Draft.zip` using reviewed pairs plus positive training suggestions. It omits unsaved validation images and unverified empty frames. It can miss real objects. Use the normal reviewed ZIP for the main experiment. See [training details](SHED_TRAINING.md) and [PowerShell options](POWERSHELL.md).
+The regular update exports when every pending frame is labelled. The labelled-only command deliberately excludes pending images. Inspect the gallery and `manifest.csv` to see exactly what was included. Green boxes indicate birds and gold boxes indicate eggs. Images and labels share a stem. Each YOLO line contains class, centre x, centre y, width and height, normalized to the image. The experimental draft option includes unverified predictions. Use **PoultrySense-Shed.zip** for Colab.
 
-## Test the egg counter
+## Train on a GPU
 
-1. Start the authenticated camera dashboard and refresh the browser. On Overview, click **Start camera**. Drag around a fixed tray or nest to restrict the count. Use **Use full frame** to clear the selection. Selection lasts until the process restarts.
-2. Begin with an empty nest. Show one egg for several seconds. The local camera requires agreement in four of five frames and another 1.5 seconds of stability. Preview counts change before the daily totals.
-3. Hide the egg and show it again. The production total should remain at one. Show a second egg beside the first to increase the count to two. A stable increase above the outstanding balance counts as estimated production. Starting with existing eggs will count those eggs on first observation.
-4. Remove all eggs, click **Collect eggs** (the button shows the quantity), then confirm. The full outstanding balance moves to collected. Production stays unchanged. Keep the empty nest in view until the waiting message clears before adding another egg. Partial collections and unrecorded removals cannot be inferred from video.
-5. Use **Undo last increase** for an erroneous uncollected increase. It reverses that whole increase on its original date. Clear the false detection so the camera can resume. It cannot reverse a collection.
-6. Select 7 or 30 days in **Egg history**. Expand recent counts to review events. Midnight in India resets daily totals. Uncollected eggs carry over. Zero means no recorded increase, which can also happen when the camera is off. No previous test observations were imported. Manual hen confirmations remain separate.
+Use [Google Colab](https://colab.research.google.com/) and the [project notebook](PoultrySense_Colab.ipynb). Both files for this run are in the project root. The dataset ZIP is intentionally excluded from Git.
 
-This is a single-nest estimate. Keep the camera position fixed and use only one counting source at a time. The system cannot distinguish a new egg from the same egg returned after collection. Dashboard observations are persistent. Use standalone video previews for experiments without changing farm records.
-
-## Install on another PC
-
-Follow [the fresh installation commands](POWERSHELL.md). Restore your private models and reviewed dataset separately. GitHub excludes local recordings, model files and generated exports.
-
-## Standalone API and dashboard without webcam controls
+1. Choose **File → Upload notebook** and open `PoultrySense_Colab.ipynb`.
+2. Choose **Runtime → Change runtime type → GPU**. Select a free GPU if available. Check the [Colab FAQ](https://research.google.com/colaboratory/faq.html) for allocation limits. The notebook stops when no GPU is available.
+3. Connect and run each cell in order using **Shift+Enter**. The first cells install dependencies and print the accelerator. Restart the runtime if the installer requests it.
+4. At the upload prompt choose only **PoultrySense-Shed.zip**. Do not upload `.env`, your whole repository or raw videos. Wait for the split counts. For this release expect **82 / 25 / 11**.
+5. Inspect the sample boxes. Correct significant errors locally and rebuild the ZIP before continuing.
+6. Run training. The notebook fine-tunes YOLO11n with 416-pixel inputs, batch 8, up to 60 epochs and early stopping. If GPU memory runs out, try batch 4 or 2. It starts from the general pretrained checkpoint using all exported training examples.
+7. Download `candidate.pt` when prompted. Inspect validation precision, recall and prediction examples. A larger mAP alone does not guarantee fewer counting mistakes.
+8. Run final evaluation and export after choosing the model. Save `PoultrySense-results.zip` before the runtime closes. It includes `candidate.pt`, `candidate.onnx`, metrics and plots. Keep these private because plots can contain footage.
+9. Extract the result to a new folder. If your browser renamed the ZIP, adjust the source path.
 
 ```powershell
-.\.venv\Scripts\python start.py
+Expand-Archive "$HOME\Downloads\PoultrySense-results.zip" -DestinationPath .\runs\colab-candidate
 ```
 
-Open http://127.0.0.1:8000/dashboard and enter the ADMIN_TOKEN from the private .env file created on first run. The DEVICE_TOKEN is only for hardware and the camera host. Keep .env private and restrict filesystem access. Use different random keys for each installation. Restart the server and update the devices after rotation. The local database is data/farm.db. Settings contains sign out. Browser sessions keep the admin key in session storage, so use a trusted device.
+## Test and replace the detector
 
-Register each hen using the uppercase hexadecimal UID printed by the RFID reader. For a desk test use H01, H02 and H03. Set alert thresholds for your shed. The supplied values are examples only. The site polls every 30 seconds when visible outside Settings. Alerts are in-app only.
-
-## Deploy on one server
-
-Use a persistent disk and a single process. Do not use an ephemeral filesystem or multiple replicas. Install Docker Compose on the target host, copy the source without local data or secrets, then run from the project directory.
-
-```sh
-python3 start.py --keys-only
-docker compose up -d --build
-curl -fsS http://127.0.0.1:8000/health
-docker compose ps
-```
-
-Install the Python requirements first if the launcher needs them. The container runs as UID 10001 and stores its database on the farmdata volume. Keep port 8000 bound to localhost. Point your DNS name at the host and configure a TLS reverse proxy such as Caddy with the following Caddyfile, replacing the hostname.
-
-```
-farm.example.org {
-    request_body {
-        max_size 16KB
-    }
-    reverse_proxy 127.0.0.1:8000
-}
-```
-
-Restrict access to trusted networks, configure request rate limits at the perimeter and verify HTTPS from the camera host. Check /health returns ok true and /api/state returns 401 without credentials. Stop with docker compose down without -v. For a consistent backup run the following and copy the resulting file to private storage off the server.
-
-```sh
-docker compose exec farm python -c "import sqlite3; sqlite3.connect('/data/farm.db').backup(sqlite3.connect('/tmp/farm-backup.db'))"
-docker compose cp farm:/tmp/farm-backup.db ./farm-backup.db
-```
-
-Test recovery on an isolated installation before going live. With the service stopped, restore a backup as farm.db into a fresh volume writable by UID 10001. Avoid mixing old WAL files with the backup. Reading and event retention is 90 days, pruned on new writes. Hen registrations and settings persist.
-
-## ESP32 bench setup
-
-Use a classic ESP32 DevKit. The firmware uses DHT22 data GPIO27, HX711 DT 16 and SCK 17, MFRC522 SS 5 and RST 22 with SPI SCK 18, MISO 19, MOSI 23, servo signal 26, manual button GPIO32 to ground, optional raw gas input GPIO34. Check board-specific pin constraints. Use 3.3 V compatible signals, appropriate sensor conditioning and a separately rated servo supply with common ground. Verify your electronics with the motor disconnected first.
+Only load checkpoints you created or trust. Training and deploying are separate steps.
 
 ```powershell
-py -3.12 -m venv .edge
-.\.edge\Scripts\python -m pip install platformio==6.2.0 -r vision/requirements.txt
-Copy-Item firmware/src/config.example.h firmware/src/farm_config.h
-.\firmware\build.ps1
+# Compare candidates on validation first
+.\.edge\Scripts\python vision/evaluate.py --weights models/shed-v2.pt
+.\.edge\Scripts\python vision/evaluate.py --weights runs/colab-candidate/candidate.pt
+
+# Check a separate new video without publishing anything (replace filename)
+.\.edge\Scripts\python vision/monitor.py --weights runs/colab-candidate/candidate.pt --source "videos/test/new-clip.mp4" --conf 0.36
+
+# Optional live Python webcam test. Draw a nest and press Enter. Q exits.
+.\.edge\Scripts\python vision/monitor.py --weights models/shed-v2.pt --source 0 --select-nest --conf 0.36
+
+# Final evaluation on the labelled test set
+.\.edge\Scripts\python vision/evaluate.py --weights runs/colab-candidate/candidate.pt --split test
 ```
 
-On this PC .edge is already installed. The build helper resolves missing Windows assembler and linker names locally. On other platforms run pio run -d firmware. Edit the private farm_config.h with Wi-Fi, an HTTPS BASE_URL without trailing slash, DEVICE_TOKEN and your server's root CA certificate in PEM format. Keep it and compiled binaries private. Run .\firmware\build.ps1 -Upload only with the intended device connected. Monitor serial at 115200 baud. Check for HTTP 200. Internet time sync and a valid certificate are required.
+The evaluation script uses the ZIP directly, square 416-pixel preprocessing and one match per ground-truth box at IoU ≥ 0.5. Compare models on validation. Repeatedly tuning on the test score makes it less useful as an independent check.
 
-Record the scale's empty raw count and count with a known mass. Set EMPTY_COUNTS and COUNTS_PER_KG using (loaded minus empty) divided by known kilograms. Rebuild and verify several masses. Missing values use null. Gas is optional raw ADC 0–4095, never a calibrated concentration or a safety alarm.
-
-The servo is disabled by default. Verify a mechanically fail-closed gate, independent manual access to feed, physical stops and a power cut-off. Calibrate angles and pulse duration on an empty bench rig. Set ENABLE_FEEDER to 1 only under supervision. The default schedule is 08:00–08:04 IST once daily, configured at compile time. A local pushbutton requests a cycle. Both require a synchronized clock and share a one-hour lockout persisted before movement. A manual cycle can suppress the scheduled one. A reboot before time sync, jam, failed write or missed window can prevent dispensing. A cycle log only confirms a command. Check actual mass delivered. There is no jam detection or delivery guarantee. Network calls can interrupt RFID polling. Offline events are dropped. Never rely on this prototype as the only source of feed or monitoring.
-
-## Computer vision
-See [the VS Code and YOLO guide](VISION.md) for the live bird tracker, automatic nest observations, annotation and training. Use one camera process at a time.
-
-## Alternative marker-only worker
-
-Copy vision/tags.example.json to vision/tags.json. Map each DICT_4X4_50 ArUco marker number to a registered RFID tag. Use printed cards on a tabletop first. Generate a test marker with the following command.
+**Local training option** · For an existing dataset with pending labels, extract the curated ZIP to a fresh folder first. The command regenerates a local YAML path. CPU training can be slow.
 
 ```powershell
-.\.edge\Scripts\python -c "import cv2; a=cv2.aruco; cv2.imwrite('marker.png',a.generateImageMarker(a.getPredefinedDictionary(a.DICT_4X4_50),0,400))"
-.\.edge\Scripts\python vision/check.py
-$env:FARM_URL='http://127.0.0.1:8000'
-$env:DEVICE_TOKEN=((Get-Content .env | Select-String '^DEVICE_TOKEN=').Line -split '=',2)[1]
-.\.edge\Scripts\python vision/worker.py --camera 0 --pixels 8
+Expand-Archive .\PoultrySense-Shed.zip -DestinationPath .\runs\labelled
+.\.edge\Scripts\python vision/train.py --dataset runs/labelled --check
+.\.edge\Scripts\python vision/train.py --dataset runs/labelled --epochs 30 --size 416 --batch 4
 ```
 
-For a remote camera use the HTTPS farm URL and provision just DEVICE_TOKEN. Use a fixed overhead view with good light, a white border around each marker and no camera movement. Set --pixels after measuring stationary jitter. The marker-only mode works without model weights. For optional YOLO and ByteTrack gating add --weights followed by a trusted local model path with a bird, chicken or hen class. Validate model performance and licensing before use. Weights are not bundled. Identity always comes from the configured marker mapping. RFID reads track feeder checkpoint presence separately. There is no automatic matching of unmarked birds across cameras.
+### Current model and limitations
 
-The worker samples roughly twice a second. Activity is the percentage of consecutive observations moving by at least the pixel threshold. At least 30 usable comparisons per minute are needed. Ambiguous detections are discarded. If no bird qualifies the worker reports uncertain. No video is uploaded. Measure coverage, missed reads and identity errors with manually annotated video before relying on results. Use appropriate animal welfare supervision before any live trial.
+The local pilot used YOLO11n at 416 px, batch 8, frozen first 10 layers, AdamW and seed 17. Training stopped at epoch 20 of 22 and kept epoch 12. The best validation mAP50 was 0.618. The current PyTorch checkpoint is `models/shed-v2.pt` on the training PC. The older `models/shed-best.pt` is separate. The web service loads **models/shed-best.onnx**.
 
-## Data interpretation and interfaces
+| Held-out class | Matched | Missed | Extra | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bird | 15 | 33 | 41 | 26.8% | 31.2% |
+| Egg | 28 | 7 | 1 | 96.6% | 80.0% |
 
-POST /api/readings and /api/events accept JSON with Authorization Bearer DEVICE_TOKEN. Use a distinct id for each packet, reused only on retries. The server records receipt time. Examples follow.
+These are frame-level measurements against approximate labels on **11 frames**. They do not measure unique birds, daily production or performance on all phones. False bird detections are common. Prioritize more independent, carefully labelled clips and negative examples before automating decisions.
 
-```json
-{"id":"shed-001","temp":26.4,"humidity":62,"feed":3.5,"gas":null}
-{"id":"camera-001","kind":"activity","tag":"H01","value":47}
-{"id":"rfid-001","kind":"visit","tag":"H01"}
-{"id":"camera-002","kind":"uncertain"}
-{"id":"motor-001","kind":"cycle"}
-```
+### Switch the web model
 
-Feed is remaining hopper mass in kg. Reads are checkpoint detections and can repeat. Per-hen eggs require manual confirmation. Nest totals use the camera ledger. The last six hours are compared with the same window on up to five earlier days. Each valid hour needs ten activity packets. Four valid hours and three prior valid days are needed. Below 60% of mean baseline activity triggers Watch, combined with reads below 60% of their baseline triggers Inspect. These rules are unvalidated screening heuristics. Missing camera data, RFID outages, lighting and handling can distort them. Check the equipment and the animal before acting. No disease diagnosis is provided.
-
-## Verification
+1. Confirm the candidate uses class 0 bird, class 1 egg, fixed input `[1,3,416,416]` and raw output `[1,6,3549]`. The supplied notebook checks output dimensions. Replacing a PyTorch file alone does not update the site.
+2. With a clean Git working tree and the old browser model backed up, copy the new export. Test on localhost using the browser camera.
 
 ```powershell
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python -m pytest -q
-.\.venv\Scripts\python tests/live.py
-.\.edge\Scripts\python vision/check.py
+Copy-Item models/shed-best.onnx runs/colab-candidate/previous.onnx
+Copy-Item runs/colab-candidate/candidate.onnx models/shed-best.onnx
+.\.edge\Scripts\python start.py
 ```
 
-Chrome is required for tests/live.py and tests/browser.py. Both scripts use isolated temporary test data.
+3. Compare egg, empty-nest and crowded scenes. Stop the server. If worse, copy `previous.onnx` back. If better, commit the tracked browser model.
 
-Before a supervised pilot, test network loss, power loss, stale sensor alerts, identity swaps, unknown tags, false alerts, feed mass variance, button lockout and database recovery. Keep a manual log for comparison. The container, hardware and trained model still need verification on the target installation.
+```powershell
+git add -- models/shed-best.onnx
+git diff --cached --stat
+git commit -m "Update validated browser detector"
+git push origin main
+```
+
+4. In Render open the web service and choose **Manual Deploy → Deploy latest commit** if automatic deploys are off. Wait for Live, reload the dashboard and retest. Keep the previous version for rollback.
+
+## Hosting and collaboration
+
+The website, dashboard and API share one Docker image. The current hosted app uses MongoDB Atlas for farm data and GridFS for uploads. The local default uses SQLite. A free service can take time to wake after inactivity.
+
+- **Receive clips** · Settings → Video contributions → Start sharing. Send the contributor link and upload code privately. Cloud uploads accept MP4 or MOV up to 24 MiB each. Refresh the inbox, download trusted clips, inspect and copy them to `videos\`. Keep a verified backup before deleting remote copies.
+- **Invite a trainer** · Upload the labelled ZIP under Settings, enable training downloads and send the separate training code. The hosted archive limit is 48 MiB and the app's combined media limit is 200 MiB. Stop sharing or disable downloads when done.
+- **Local sharing** · The optional local tunnel uses `cloudflared` on PATH or in `.local\cloudflared.exe`. The laptop must stay online. Only approve clips you trust.
+- **Deploy your own instance** · Connect the private repository to a Render Docker web service. Set distinct random alphanumeric `ADMIN_TOKEN` and `DEVICE_TOKEN` values of at least 32 characters. Set `MONGODB_URI` privately. Grant the app database user `readWrite` on `poultrysense` only, allow the service's outbound networks in Atlas and keep credentials out of Git. Use `/live` for liveness and `/health` for database connectivity.
+- **Local Docker** · With private keys in `.env`, run `docker compose up --build` and later `docker compose down`. The named volume keeps local farm records. Browser inference is available without exposing the laptop webcam to Docker.
+
+To report counts to the original hosted farm from a separate Python camera worker, first verify the HTTPS origin and matching device credential. Use this only for a real nest. It writes to the shared ledger.
+
+```powershell
+$env:FARM_URL = 'https://poultrysense.onrender.com'
+$env:DEVICE_TOKEN = ((Get-Content .env | Where-Object { $_ -match '^DEVICE_TOKEN=' }) -split '=', 2)[1].Trim()
+.\.edge\Scripts\python vision/monitor.py --weights models/shed-v2.pt --source 0 --select-nest --publish
+Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
+```
+
+## How the parts fit
+
+| Path | Responsibility |
+| --- | --- |
+| `app.py`, `start.py` | FastAPI routes, authentication, local SQLite, counters and local startup |
+| `mongo_store.py`, `cloud_media.py`, `sharing.py` | Atlas persistence, cloud media, invitations and optional local sharing |
+| `static/landing.*`, `static/index.html`, `static/app.js`, `static/style.css` | Public site, sign-in, navigation, flock and settings |
+| `static/mobile.js`, `static/detector.mjs`, `static/ort/` | Browser camera, image padding, ONNX Runtime Web worker and duplicate-box suppression |
+| `static/camera.js`, `static/production.js` | Python preview bridge, nest selection, totals, graphs and collection actions |
+| `static/contribute.*`, `static/sharing.js` | Guest uploads, training downloads and owner inbox |
+| `vision/update_dataset.py`, `extract.py`, `auto_label.py`, `annotate.py` | Recording fingerprints, frame sampling, draft boxes and review |
+| `vision/export_shed.py`, `train.py`, `evaluate.py`, `PoultrySense_Colab.ipynb` | Gallery, validation, ZIP packaging, training and evaluation |
+| `vision/monitor.py`, `live.py`, `worker.py` | Python YOLO, ByteTrack, camera lifetime and optional marker reporting |
+| `models/`, `videos/`, `shed_dataset/`, `runs/`, `data/` | Models, original footage, labelled data, experiment outputs and local farm storage |
+| `firmware/`, `tests/`, `.vscode/` | ESP32 prototype, checks and VS Code run tasks |
+
+The browser processes each frame independently. Python ByteTrack IDs are temporary. For persistent identity map printed ArUco markers to registered tags in a private copy of `vision/tags.example.json` named `vision/tags.json`. Test with `.\.edge\Scripts\python vision/check.py`. RFID feeder visits and visible camera counts are separate observations.
+
+### Optional hardware
+
+Install PlatformIO in the Python environment, copy `firmware/src/config.example.h` to `firmware/src/farm_config.h` and supply private Wi-Fi settings, HTTPS base URL, root certificate and device token. Use `.\firmware\build.ps1` to build and add `-Upload` only with the intended board connected. The source defines pins for DHT22, HX711, RFID, optional raw gas input and a feeder servo. Calibrate the scale using empty counts and a known mass. The gas reading is raw ADC. Keep the feeder disabled during setup. Verify independently on a disconnected bench rig and retain manual feeding. A logged cycle cannot prove feed delivery.
+
+## Checks and common problems
+
+```powershell
+.\.edge\Scripts\python -m pip install -r requirements-dev.txt
+.\.edge\Scripts\python -m pytest -q
+.\.edge\Scripts\python tests/dataset_update.py
+.\.edge\Scripts\python tests/live.py
+.\.edge\Scripts\python tests/cloud_browser.py
+.\.edge\Scripts\python tests/mobile.py
+.\.edge\Scripts\python tests/browser.py
+```
+
+Browser tests require Chrome. The mobile test uses a simulated camera. `tests/webcam.py` is an optional physical webcam check. Run tests in a separate shell without production database variables.
+
+| Symptom | What to check |
+| --- | --- |
+| Camera unavailable | Allow permission in the browser and OS, close other camera apps and use HTTPS or localhost. |
+| Egg missed | Try Egg check, reset the nest region, remove glare, vary distance and collect similar labelled footage. |
+| Birds reported in an empty room | Treat bird numbers as experimental. Collect genuinely empty examples and review false detections. |
+| Video visible but no history | Check owner access, saving switch, active nest, network, stable counts and collection pause. Egg check always stays private. |
+| Sensors offline | The server has no recent sensor packet. Camera inference can still work. |
+| ZIP unchanged | Review skipped frames or explicitly run the labelled-only export. Training never runs automatically after uploading. |
+| Upload or training fails | Check invitation code, storage, file format, GPU allocation and label validation. Restore the complete dataset backup if the import index is missing. |
+| Site still shows the previous detector | Check the deployed commit, restart the camera and reload the tab. Ensure the tracked ONNX model was updated. |
+
+Keep recordings, local databases, training archives, API keys, device configuration and training outputs out of commits. Check model and runtime licensing before wider distribution.

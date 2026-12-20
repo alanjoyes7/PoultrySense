@@ -1,7 +1,7 @@
 import * as ort from "./ort/ort.wasm.min.mjs";
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL("./ort/", self.location.href).href;
-const size = 640,
+const size = 416,
   area = size * size;
 const rgb = new Float32Array(area * 3);
 let session;
@@ -12,15 +12,15 @@ function overlap(a, b) {
   return (w * h) / (a.w * a.h + b.w * b.h - w * h);
 }
 
-// YOLO11 raw output [1, 6, 8400] in padded input pixels.
+// YOLO11 raw output [1, 6, 3549] in padded input pixels.
 function decode({ data, dims }, { left, top, width, height }) {
   const n = dims[2],
     candidates = [];
-  if (dims[1] !== 6 || n !== 8400) throw Error("Unexpected model");
+  if (dims[1] !== 6 || n !== 3549) throw Error("Unexpected model");
   for (let i = 0; i < n; i++) {
     const egg = data[5 * n + i] > data[4 * n + i];
     const score = data[(egg ? 5 : 4) * n + i];
-    if (score < (egg ? 0.35 : 0.3)) continue;
+    if (score < (egg ? 0.25 : 0.36)) continue;
     const cx = (data[i] - left) / width,
       cy = (data[n + i] - top) / height;
     if (cx < 0 || cx > 1 || cy < 0 || cy > 1) continue;

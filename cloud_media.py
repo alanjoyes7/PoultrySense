@@ -171,7 +171,7 @@ def install(app, admin, farm):
         require("training", authorization)
         if item == "notebook":
             return FileResponse(
-                "PoultrySense_Retry.ipynb", filename="PoultrySense_Retry.ipynb"
+                "PoultrySense_Colab.ipynb", filename="PoultrySense_Colab.ipynb"
             )
         if item == "dataset":
             try:

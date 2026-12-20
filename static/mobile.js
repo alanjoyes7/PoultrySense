@@ -2,9 +2,17 @@ function browserCamera(panel, canvas, status, button) {
   const flip = panel.querySelector("#flip"),
     sync = panel.querySelector("#sync-counts");
   const note = panel.querySelector("#sync-note");
+  const eggCheck = panel.querySelector("#egg-check");
+  eggCheck.onchange = () => {
+    sync.checked = false;
+    sync.disabled = eggCheck.checked;
+    select([]);
+    panel.querySelector("#zone-note").textContent =
+      "Full frame · Drag to select a nest.";
+  };
   const context = canvas.getContext("2d");
   const input = document.createElement("canvas");
-  input.width = input.height = 640;
+  input.width = input.height = 416;
   const ctx = input.getContext("2d", { willReadFrequently: true });
   let current,
     facing = "environment",
@@ -15,11 +23,13 @@ function browserCamera(panel, canvas, status, button) {
     pending = false;
   function reset() {
     candidate = saved = null;
-    note.textContent = farm?.guest
-      ? "Camera pass · Private preview only"
-      : sync.checked
-        ? "Keep the nest steady. Stable counts update the farm ledger."
-        : "Preview only. Enable saving for a fixed nest view on one device.";
+    note.textContent = eggCheck.checked
+      ? "Preview only. Show one whole egg against a dark, plain background."
+      : farm?.guest
+        ? "Camera pass · Private preview only"
+        : sync.checked
+          ? "Keep the nest steady. Stable counts update the farm ledger."
+          : "Preview only. Enable saving for a fixed nest view on one device.";
   }
   sync.onchange = reset;
   function stop(message = "Camera off") {
@@ -64,7 +74,7 @@ function browserCamera(panel, canvas, status, button) {
   };
 
   async function observe(run, birds, eggs) {
-    if (!sync.checked || pending || gesture) return;
+    if (eggCheck.checked || !sync.checked || pending || gesture) return;
     const now = performance.now();
     if (!candidate || candidate.eggs !== eggs)
       candidate = { eggs, since: now, frames: 0 };
@@ -98,11 +108,11 @@ function browserCamera(panel, canvas, status, button) {
       run.timer = setTimeout(() => capture(run), 100);
       return;
     }
-    const scale = 640 / Math.max(video.videoWidth, video.videoHeight);
+    const scale = 416 / Math.max(video.videoWidth, video.videoHeight);
     const width = Math.round(video.videoWidth * scale),
       height = Math.round(video.videoHeight * scale);
-    const left = Math.floor((640 - width) / 2),
-      top = Math.floor((640 - height) / 2);
+    const left = Math.floor((416 - width) / 2),
+      top = Math.floor((416 - height) / 2);
     if (run.width && run.width !== width) {
       select([]);
       sync.checked = false;
@@ -112,9 +122,9 @@ function browserCamera(panel, canvas, status, button) {
     }
     Object.assign(run, { width, height, left, top });
     ctx.fillStyle = "#727272";
-    ctx.fillRect(0, 0, 640, 640);
+    ctx.fillRect(0, 0, 416, 416);
     ctx.drawImage(video, left, top, width, height);
-    const pixels = ctx.getImageData(0, 0, 640, 640).data;
+    const pixels = ctx.getImageData(0, 0, 416, 416).data;
     run.worker.postMessage({ pixels, left, top, width, height }, [
       pixels.buffer,
     ]);
@@ -130,6 +140,8 @@ function browserCamera(panel, canvas, status, button) {
     let birds = 0,
       eggs = 0;
     for (const box of boxes) {
+      // Single-egg mode allows weaker candidates, never writing them to the ledger.
+      if (eggCheck.checked ? !box.egg : box.egg && box.score < 0.6) continue;
       if (
         box.egg &&
         region.length &&
@@ -164,7 +176,9 @@ function browserCamera(panel, canvas, status, button) {
         (b - y) * height,
       );
     }
-    status.textContent = "Live · Birds " + birds + " · Eggs " + eggs;
+    status.textContent = eggCheck.checked
+      ? "Live · Possible eggs " + eggs
+      : "Live · Birds " + birds + " · Eggs " + eggs;
     observe(run, birds, eggs);
   }
   async function toggle() {
@@ -178,6 +192,7 @@ function browserCamera(panel, canvas, status, button) {
         "Open the HTTPS dashboard directly in an updated Chrome or Safari browser.";
       return;
     }
+    reset();
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;

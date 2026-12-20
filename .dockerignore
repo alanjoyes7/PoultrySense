@@ -5,6 +5,6 @@
 !static/**
 !mongo_store.py
 !cloud_media.py
-!PoultrySense_Retry.ipynb
+!PoultrySense_Colab.ipynb
 !models/
 !models/shed-best.onnx

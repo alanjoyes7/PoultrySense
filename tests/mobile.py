@@ -62,6 +62,10 @@ try:
             page.evaluate("window.fixture='/fixture.jpg'")
         page.locator("#flip").click()
         live()
+        page.locator("#egg-check").check()
+        page.get_by_text("Possible eggs", exact=False).wait_for()
+        assert page.locator("#sync-counts").is_disabled()
+        page.locator("#egg-check").uncheck()
         page.locator("#sync-counts").check()
         page.get_by_text("Saved to farm",exact=False).wait_for()
         with app.connect() as db:

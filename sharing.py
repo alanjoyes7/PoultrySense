@@ -17,7 +17,7 @@ MAX_FILE = 80 * 1024**2
 MAX_INBOX = 2 * 1024**3
 INBOX = Path("data/inbox")
 ARCHIVE = Path("PoultrySense-Shed.zip")
-NOTEBOOK = Path("PoultrySense_Retry.ipynb")
+NOTEBOOK = Path("PoultrySense_Colab.ipynb")
 
 
 def require_key(header, key):

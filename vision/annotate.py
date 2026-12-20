@@ -125,7 +125,7 @@ def main():
     )
     args = parser.parse_args()
     root = args.dataset
-    for split in ("train", "val"):
+    for split in ("train", "val", "test"):
         for image in sorted((root / "images" / split).glob("*")):
             path = root / "labels" / split / (image.stem + ".txt")
             if (path.exists() and not args.review) or image.suffix.lower() not in (
