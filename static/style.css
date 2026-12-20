@@ -354,3 +354,10 @@ dialog::backdrop {
 #share-controls code {display:block;padding:12px;background:#eef4ed;border-radius:8px;user-select:all}
 button.remove {color:#9e3728;padding:8px 10px}
 button.remove:hover {background:#ffe0d7}
+#sync-counts {width:18px;height:18px;padding:0;vertical-align:middle;accent-color:#194838}
+#mobile-options label {display:flex;align-items:center;gap:6px;margin:0}
+#camera[data-browser="true"] #preview {width:auto;max-width:100%;max-height:58vh}
+#mobile-options {margin-block:12px}
+#inbox textarea {display:block;width:100%;padding:10px;margin:10px 0}
+#inbox button {margin:4px}
+#nest-workspace:has(#production[hidden]) {grid-template-columns:minmax(0,1fr)}

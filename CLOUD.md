@@ -4,6 +4,14 @@
 
 The cloud deployment uses one FastAPI process and a MongoDB Atlas database named `poultrysense`. Browser access, the farm ledger, contributions and invitation codes continue to work when the owner’s laptop is off. Free Render hosting can sleep while idle. The first visit after a break may take time. This is a small pilot. Check your [Render usage](https://dashboard.render.com/) and [Atlas usage](https://cloud.mongodb.com/) before adding more data.
 
+## Camera on a phone or computer
+
+1. Open [the hosted dashboard](https://poultrysense.onrender.com/dashboard) directly in an up-to-date browser. Use the farm key or a camera pass.
+2. In Overview, tap **Start camera**. Allow camera access and wait for the first model load (about 22 MB including the runtime). The browser prefers the rear camera. Use the switch for selfies if available.
+3. Keep the tab visible and screen awake. Changing tabs, switching dashboard pages or locking the phone can stop capture. Press **Stop camera** when finished. The first pilot model can miss birds and mistake other objects for eggs. Verify counts visually.
+4. Preview runs on your device. The owner can drag a box around a fixed nest and enable **Save counts to farm** on **one device only**. Stable egg counts feed the shared production ledger. Avoid simultaneous publishing from another camera or laptop worker. Switching cameras resets saving. Guests only get detection previews.
+5. For a guest, use **Request access** on the login screen. In **Settings → Demo requests**, the owner verifies the requester, selects **Grant camera access**, copies the invitation and sends it privately. There is no automatic email. Anyone holding that pass can use the preview for seven days. Replace or revoke a pass, or delete its request, to end access. Active tabs recheck access every 30 seconds. Downloaded model copies cannot be recalled.
+
 ## Public site and login
 
 [The public homepage](https://poultrysense.onrender.com/) uses an illustrative camera frame. **Sign in** opens `/dashboard`. The Dockerfile copies the frontend into the server image. FastAPI serves HTML, `/static` and `/api` from one domain. Redeploy the same service for frontend or backend changes.
@@ -30,7 +38,7 @@ Set-Location 'D:\Mini Project'
 
 ## Camera
 
-The hosted server cannot access a webcam on another machine. For live counts, run the existing vision worker on the laptop or shed computer connected to the camera. Confirm the URL is your own HTTPS service before transmitting the device credential. The command targets the original PoultrySense service. If you are using a different deployment, substitute your own verified HTTPS origin without a path. Run this from the project folder in a private PowerShell window.
+For the optional separate Python camera pipeline, run the existing vision worker on the laptop or shed computer connected to the camera. Confirm the URL is your own HTTPS service before transmitting the device credential. The command targets the original PoultrySense service. If you are using a different deployment, substitute your own verified HTTPS origin without a path. Run this from the project folder in a private PowerShell window.
 
 ```powershell
 $env:FARM_URL = 'https://poultrysense.onrender.com'

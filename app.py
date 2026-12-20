@@ -1,3 +1,5 @@
+import hashlib
+import mimetypes
 import os
 import threading
 from collections import deque
@@ -33,6 +35,7 @@ FARM_TZ = timezone(timedelta(hours=5, minutes=30))
 def connect():
     db = sqlite3.connect(DB, timeout=10)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
     try:
         with db:
             yield db
@@ -57,6 +60,9 @@ async def lifespan(app):
         with connect() as db:
             db.executescript("""
             PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS camera_passes(
+                request_id TEXT PRIMARY KEY REFERENCES demo_requests(id) ON DELETE CASCADE,
+                digest TEXT UNIQUE, expires INTEGER);
             CREATE TABLE IF NOT EXISTS demo_requests(
                 id TEXT PRIMARY KEY, name TEXT, email TEXT, t INTEGER);
             CREATE TABLE IF NOT EXISTS hens(tag TEXT PRIMARY KEY,name TEXT);
@@ -88,6 +94,8 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("text/javascript", ".mjs")
 app.mount("/static", StaticFiles(directory="static"))
 
 
@@ -102,6 +110,10 @@ async def headers(request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
+    if request.url.path == "/static/detector.mjs":
+        response.headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
+    if request.url.path.startswith("/static/ort/"):
+        response.headers["Cache-Control"] = "public, max-age=86400"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
@@ -202,9 +214,61 @@ def request_demo(contact: DemoRequest):
 @app.get("/api/demo", dependencies=[Depends(admin)])
 def demo_inbox():
     if mongo is not None:
-        return list(mongo.db.demo_requests.find({}, {"_id": 0}).sort("t", -1))
+        return list(mongo.db.demo_requests.find({}, {"_id": 0, "digest": 0}).sort("t", -1))
     with connect() as db:
-        return [dict(row) for row in db.execute("SELECT * FROM demo_requests ORDER BY t DESC")]
+        return [dict(row) for row in db.execute("SELECT d.*,p.expires FROM demo_requests d LEFT JOIN camera_passes p ON d.id=p.request_id ORDER BY d.t DESC")]
+
+
+@app.post("/api/demo/{item_id}/pass", dependencies=[Depends(admin)])
+def issue_pass(item_id: str):
+    key = "cam_" + secrets.token_urlsafe(24)
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    expires = int(time.time()) + 7 * DAY
+    if mongo is not None:
+        result = mongo.db.demo_requests.update_one(
+            {"id": item_id}, {"$set": {"digest": digest, "expires": expires}}
+        )
+        if not result.matched_count:
+            raise HTTPException(404, "Request no longer exists")
+    else:
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM demo_requests WHERE id=?", (item_id,)).fetchone():
+                raise HTTPException(404, "Request no longer exists")
+            db.execute("INSERT OR REPLACE INTO camera_passes VALUES(?,?,?)", (item_id, digest, expires))
+    return {"key": key, "expires": expires}
+
+
+@app.delete("/api/demo/{item_id}/pass", dependencies=[Depends(admin)])
+def revoke_pass(item_id: str):
+    if mongo is not None:
+        mongo.db.demo_requests.update_one(
+            {"id": item_id}, {"$unset": {"digest": "", "expires": ""}}
+        )
+    else:
+        with connect() as db:
+            db.execute("DELETE FROM camera_passes WHERE request_id=?", (item_id,))
+    return {"ok": True}
+
+
+def camera_access(authorization: str = Header("")):
+    if not authorization.startswith("Bearer cam_"):
+        admin(authorization)
+        return
+    digest = hashlib.sha256(authorization[7:].encode()).hexdigest()
+    now = int(time.time())
+    if mongo is not None:
+        valid = mongo.db.demo_requests.find_one({"digest": digest, "expires": {"$gt": now}})
+    else:
+        with connect() as db:
+            valid = db.execute("SELECT 1 FROM camera_passes WHERE digest=? AND expires>?", (digest, now)).fetchone()
+    if not valid:
+        raise HTTPException(401, "Camera pass expired or revoked")
+
+
+@app.get("/api/mobile/session", dependencies=[Depends(camera_access)])
+def camera_session():
+    return {"ok": True}
 
 
 @app.delete("/api/demo/{item_id}", dependencies=[Depends(admin)])
@@ -343,6 +407,23 @@ def add_event(data):
             observe_eggs(db, now, int(data.value))
         db.execute("DELETE FROM events WHERE t<?", (now - 90 * DAY,))
     return {"added": bool(added)}
+
+
+@app.get("/api/mobile/model", dependencies=[Depends(camera_access)])
+def mobile_model():
+    return FileResponse("models/shed-best.onnx", media_type="application/octet-stream")
+
+
+class CameraObservation(Model):
+    birds: int = Field(ge=0, le=100, strict=True)
+    eggs: int = Field(ge=0, le=100, strict=True)
+
+
+@app.post("/api/mobile/counts", dependencies=[Depends(admin)])
+def mobile_counts(counts: CameraObservation):
+    for kind, value in (("birds_visible", counts.birds), ("eggs_visible", counts.eggs)):
+        add_event(Event(id=secrets.token_hex(16), kind=kind, value=value))
+    return {"saved": True}
 
 
 def observe_eggs(db, now, count):

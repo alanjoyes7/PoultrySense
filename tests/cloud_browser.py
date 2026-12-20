@@ -69,6 +69,25 @@ try:
         owner.get_by_text("Sign in").click()
         owner.get_by_text("Settings", exact=True).click()
         owner.get_by_text("farmer@example.org", exact=False).wait_for()
+        owner.get_by_text("Grant camera access").click()
+        invitation = owner.locator("#inbox textarea").input_value()
+        token = invitation.split("Camera pass: ")[1]
+        guest = browser.new_page(viewport={"width":390, "height":844})
+        guest.goto(url+"/dashboard")
+        guest.locator("[name=key]").fill(token)
+        guest.get_by_text("Sign in").click()
+        guest.get_by_text("Start camera", exact=True).wait_for()
+        assert not guest.locator("#production").is_visible()
+        assert not guest.locator("#sync-counts").is_visible()
+        headers = {"Authorization": "Bearer " + token}
+        assert guest.request.get(url+"/api/mobile/model",headers=headers).status == 200
+        for endpoint in ("state","demo","production"):
+            assert guest.request.get(url+"/api/"+endpoint,headers=headers).status == 401
+        assert guest.request.post(url+"/api/mobile/counts",headers=headers,data={"birds":1,"eggs":2}).status == 401
+        owner.get_by_text("Revoke access").click()
+        owner.get_by_text("Grant camera access").wait_for()
+        assert guest.request.get(url+"/api/mobile/model",headers=headers).status == 401
+        guest.close()
         owner.get_by_text("Delete request").click()
         owner.get_by_text("No requests yet.").wait_for()
         owner.get_by_text("Start sharing", exact=True).click()

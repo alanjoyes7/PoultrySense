@@ -11,9 +11,12 @@
     const rect = canvas.getBoundingClientRect();
     return [(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height].map(v=>Math.min(1,Math.max(0,v)));
   };
+  const mobile = browserCamera(panel, canvas, status, button);
+  const isMobile = () => panel.dataset.browser === "true";
   async function select(bounds) {
     try {
-      await api("camera/region",bounds);
+      if (isMobile()) mobile.select(bounds);
+      else await api("camera/region",bounds);
       note.textContent = bounds.length ? "Only egg centers inside the blue box count." : "Full frame · Drag on the video to select a nest.";
     } catch(e) {note.textContent=e.message;}
   }
@@ -22,17 +25,20 @@
     if(!e.isPrimary || e.button!==0)return;
     canvas.setPointerCapture(e.pointerId);
     drag={start:point(e),end:point(e)};
+    mobile.drag(drag);
   };
   canvas.onpointermove=e=>{if(drag && e.isPrimary)drag.end=point(e);};
-  canvas.onpointercancel=()=>{drag=null;};
+  canvas.onpointercancel=()=>{drag=null;mobile.drag(null);};
   canvas.onpointerup=e=>{
     if(!drag || !e.isPrimary)return;
     const [x,y]=drag.start,[r,b]=point(e);
     drag=null;
+    mobile.drag(null);
     select([Math.min(x,r),Math.min(y,b),Math.max(x,r),Math.max(y,b)]);
   };
 
   function stop(message = "Camera off") {
+    if (isMobile()) return mobile.stop(message);
     if (!running) return;
     running = false;
     drag=null;
@@ -86,6 +92,7 @@
   }
 
   button.onclick = () => {
+    if (isMobile()) return mobile.toggle();
     if (running) return stop();
     running = true;
     button.textContent = "Stop camera";

@@ -6,3 +6,5 @@
 !mongo_store.py
 !cloud_media.py
 !PoultrySense_Retry.ipynb
+!models/
+!models/shed-best.onnx

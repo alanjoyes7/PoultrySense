@@ -15,6 +15,14 @@ PoultrySense combines local bird tracking, egg detection, a single-nest producti
 
 **Current status.** The six recordings produced 41 reviewed training images and 20 validation images. The first Colab run reached 19.4% mAP50. At the application's confidence thresholds its raw predictions matched none of the 61 birds or 15 eggs in the validation images at IoU 0.50. Use it as a comparison. The [retry notebook](PoultrySense_Retry.ipynb) is ready for a new experiment. No second checkpoint has been installed.
 
+## Camera on a phone or computer
+
+1. Open [the hosted dashboard](https://poultrysense.onrender.com/dashboard) directly in an up-to-date browser. Use the farm key or a camera pass.
+2. In Overview, tap **Start camera**. Allow camera access and wait for the first model load (about 22 MB including the runtime). The browser prefers the rear camera. Use the switch for selfies if available.
+3. Keep the tab visible and screen awake. Changing tabs, switching dashboard pages or locking the phone can stop capture. Press **Stop camera** when finished. The first pilot model can miss birds and mistake other objects for eggs. Verify counts visually.
+4. Preview runs on your device. The owner can drag a box around a fixed nest and enable **Save counts to farm** on **one device only**. Stable egg counts feed the shared production ledger. Avoid simultaneous publishing from another camera or laptop worker. Switching cameras resets saving. Guests only get detection previews.
+5. For a guest, use **Request access** on the login screen. In **Settings → Demo requests**, the owner verifies the requester, selects **Grant camera access**, copies the invitation and sends it privately. There is no automatic email. Anyone holding that pass can use the preview for seven days. Replace or revoke a pass, or delete its request, to end access. Active tabs recheck access every 30 seconds. Downloaded model copies cannot be recalled.
+
 ## One farm, one sign-in
 
 Use `.\.edge\Scripts\python start.py --camera` from the project root. Open [the dashboard](http://127.0.0.1:8000/dashboard) and sign in with the existing `ADMIN_TOKEN` from your private `.env`. The launcher creates unique keys on a new installation. All local sessions use `data/farm.db` and retain records after shutdown. No sample data is inserted. Previously discarded in-memory sessions cannot be recovered.

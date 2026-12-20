@@ -1,0 +1,78 @@
+"""Real WebAssembly detector with a simulated camera and isolated farm storage."""
+import os
+import secrets
+import socket
+import sys
+import tempfile
+import threading
+from pathlib import Path
+import uvicorn
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+data = tempfile.TemporaryDirectory()
+os.environ.update(ADMIN_TOKEN=secrets.token_hex(32), DEVICE_TOKEN=secrets.token_hex(32),
+                  MONGODB_URI="", DATA_DIR=data.name)
+import app
+
+sock = socket.socket()
+sock.bind(("127.0.0.1", 0))
+url = "http://127.0.0.1:" + str(sock.getsockname()[1])
+sock.listen()
+server = uvicorn.Server(uvicorn.Config(app.app, log_level="error"))
+thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+thread.start()
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width":390,"height":844}, is_mobile=True,has_touch=True)
+        page.on("pageerror", lambda e: print(str(e)))
+        page.on("console", lambda m: print(m.text[:250]) if m.type=="error" else None)
+        page.set_default_timeout(15000)
+        page.add_init_script("""navigator.mediaDevices.getUserMedia=async opts=>{
+          const img=new Image();
+          img.src=window.fixture||'/static/coop.webp';
+          await img.decode();
+          const canvas=document.createElement('canvas');
+          canvas.width=img.width; canvas.height=img.height;
+          const draw=()=>canvas.getContext('2d').drawImage(img,0,0);
+          draw();
+          window.stream=canvas.captureStream(10);
+          setInterval(draw,100);
+          return window.stream;
+        }""")
+        page.goto(url+"/dashboard")
+        assert page.request.get(url+"/api/mobile/model").status==401
+        assert page.request.post(url+"/api/mobile/counts",data={"birds":1,"eggs":2}).status==401
+        page.locator("[name=key]").fill(os.environ["ADMIN_TOKEN"])
+        page.get_by_text("Sign in").click()
+        page.locator("#camera-toggle").click()
+        def live():
+            page.wait_for_function("""()=>/Live|unavailable|Cannot/.test(document.querySelector('#camera-status').textContent)""")
+            status=page.locator("#camera-status").inner_text()
+            print(status)
+            assert status.startswith("Live")
+        live()
+        assert "Birds 2" in page.locator("#camera-status").inner_text()
+        page.wait_for_timeout(2400)
+        with app.connect() as db:
+            assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]==0
+        if os.environ.get("EGG_FRAME"):
+            page.route("**/fixture.jpg",lambda route:route.fulfill(path=os.environ["EGG_FRAME"]))
+            page.evaluate("window.fixture='/fixture.jpg'")
+        page.locator("#flip").click()
+        live()
+        page.locator("#sync-counts").check()
+        page.get_by_text("Saved to farm",exact=False).wait_for()
+        with app.connect() as db:
+            assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]>=2
+            if os.environ.get("EGG_FRAME"):
+                assert db.execute("SELECT balance FROM nest").fetchone()[0]>0
+        page.get_by_text("Settings",exact=True).click()
+        page.wait_for_function("()=>window.stream.getTracks()[0].readyState==='ended'")
+        browser.close()
+        print("Mobile camera test passed")
+finally:
+    server.should_exit=True
+    thread.join(timeout=5)
+    data.cleanup()

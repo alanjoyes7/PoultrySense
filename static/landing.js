@@ -125,3 +125,6 @@ if (
       observer.observe(el);
     });
 }
+if (new URLSearchParams(location.search).get("demo") === "1") {
+  document.querySelector("header [data-demo]").click();
+}

@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/static/style.css" />
     <script defer src="/static/app.js"></script>
     <script defer src="/static/sharing.js"></script>
+    <script defer src="/static/mobile.js"></script>
     <script defer src="/static/camera.js"></script>
     <script defer src="/static/production.js"></script>
   </head>
@@ -29,19 +30,19 @@
           ><button data-page="Activity">Event log</button
           ><button data-page="Settings">Settings</button>
         </nav>
-        <span id="mode"></span>
+        <button data-logout id="guest-exit" hidden>Exit preview</button><span id="mode"></span>
       </div>
     </header>
     <main class="wrap">
       <form id="login" hidden class="panel">
         <h1>Farm access</h1>
         <label
-          >Access key<input
+          >Access key or camera pass<input
             type="password"
             required
             autocomplete="current-password"
             name="key" /></label
-        ><button class="primary">Sign in</button>
+        ><button class="primary">Sign in</button><p>Need a camera pass? <a href="/?demo=1">Request access</a></p>
       </form>
       <div id="error" role="alert"></div>
       <div id="nest-workspace" hidden>
@@ -51,9 +52,16 @@
           <button class="primary" id="camera-toggle">Start camera</button>
         </div>
         <p id="camera-model"></p>
-        <canvas id="preview" hidden aria-label="Local camera with bird tracks and egg detections"></canvas>
+        <div id="mobile-options" hidden>
+          <div class="row">
+            <button id="flip" class="link">Switch to front camera</button>
+            <label><input id="sync-counts" type="checkbox"> Save counts to farm</label>
+          </div>
+          <small id="sync-note">Preview only. Enable saving for a fixed nest view on one device.</small>
+        </div>
+        <canvas id="preview" hidden aria-label="Camera with hen and egg detections"></canvas>
         <div class="row"><small id="zone-note">Drag on the video to limit egg counting to the nest.</small><button id="full-frame" class="link">Use full frame</button></div>
-        <small>Video stays on this PC. The event log saves counts only.</small>
+        <small>Video stays on this device. The event log saves counts only.</small>
       </section>
       <section class="panel" id="production">
         <div class="row"><h2>Egg production</h2><span class="chip">Today · IST</span></div>

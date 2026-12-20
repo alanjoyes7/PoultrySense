@@ -175,3 +175,9 @@ These folders serve different purposes. Resetting farm records leaves model weig
 Inside the Python environments, `Scripts/` contains executables, `Lib/` contains installed libraries, `Include/` and `share/` hold supporting files where present, and `pyvenv.cfg` identifies the environment. Files such as `.lock`, `CACHEDIR.TAG` and nested `.gitignore` files are managed by the environment tools. Edit project source and dependency lists instead of editing installed libraries.
 
 **Cleanup rule.** After stopping the relevant programs, old logs, caches and build outputs can be regenerated. Keep source, configuration, datasets, trained checkpoints and any database you need. Removing either Python environment breaks its shortcuts until you reinstall the dependencies.
+## Browser camera
+
+- `static/mobile.js` manages camera permission, switching, frames, overlays, nest selection and optional reporting. `static/camera.js` chooses this mode on hosted dashboards and preserves the Python preview for local camera servers.
+- `static/detector.mjs` runs YOLO11 in a Web Worker and filters overlapping detections. `static/ort/` contains the ONNX Runtime Web 1.22.0 WebAssembly files and license.
+- `models/shed-best.onnx` is the authenticated mobile model. Its input is a 640-pixel square and its outputs are bird then egg. To rebuild from a trusted matching checkpoint use Ultralytics export with format onnx, imgsz 640, simplify False and opset 17. Verify in Chrome before deployment.
+- `app.py` issues hashed camera passes, protects the model and accepts owner-only counts. `tests/mobile.py` exercises actual inference with a simulated camera. `tests/cloud_browser.py` checks guest permissions.

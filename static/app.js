@@ -37,9 +37,10 @@ async function api(path, body, method = "POST") {
     $("#camera").hidden = true;
     $("#nest-workspace").hidden = $("#egg-history").hidden = true;
     $("#login").hidden = false;
+    $("#guest-exit").hidden = true;
     content.innerHTML = "";
     $("nav").hidden = true;
-    throw Error(sessionStorage.keyFarm ? "Invalid access key" : "");
+    throw Error(sessionStorage.keyFarm ? "Invalid or expired access key" : "");
   }
   const data = await res.json();
   if (!res.ok)
@@ -144,10 +145,12 @@ function flock() {
 }
 function render() {
   $("#nest-workspace").hidden = $("#egg-history").hidden = page !== "Overview";
-  $("#camera").hidden = !farm.local_camera || page !== "Overview";
+  $("#camera").hidden = page !== "Overview";
+  $("#mobile-options").hidden = !!farm.local_camera;
+  $("#camera").dataset.browser = String(!farm.local_camera);
   $("#camera-model").textContent = farm.camera_model
     ? "Webcam only · " + farm.camera_model
-    : "";
+    : "On-device YOLO · First load about 22 MB";
   const { hens, alerts, latest: l, limits, stale, events } = farm;
   $("#mode").textContent = stale
       ? "Shed offline"
@@ -274,7 +277,7 @@ async function showInbox(inbox) {
       const button = document.createElement("button");
       button.textContent = "Delete request";
       button.onclick = async () => {
-        if (!confirm("Delete this contact permanently?")) return;
+        if (!confirm("Delete this contact and revoke any camera pass?")) return;
         try {
           await api("demo/" + item.id, null, "DELETE");
           await showInbox(inbox);
@@ -282,6 +285,54 @@ async function showInbox(inbox) {
           alert("Could not delete this request.");
         }
       };
+      const path = "demo/" + item.id + "/pass";
+      const active = item.expires * 1000 > Date.now();
+      const grant = document.createElement("button");
+      grant.className = "primary";
+      grant.textContent = active ? "Replace camera pass" : "Grant camera access";
+      grant.onclick = async () => {
+        if (active && !confirm("Invalidate the previous camera pass?")) return;
+        grant.disabled = true;
+        try {
+          const pass = await api(path, {});
+          await showInbox(inbox);
+          const message = document.createElement("section");
+          const info = document.createElement("p");
+          info.textContent = "Camera preview only for 7 days. Verify " + item.email +
+            " and send this sign-in information privately. The pass is shown once.";
+          const text = document.createElement("textarea");
+          text.readOnly = true;
+          text.rows = 4;
+          text.value = location.origin + "/dashboard\nCamera pass: " + pass.key;
+          const copy = document.createElement("button");
+          copy.textContent = "Copy invitation";
+          copy.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(text.value);
+              copy.textContent = "Copied";
+            } catch {
+              text.select();
+              copy.textContent = "Select and copy the text";
+            }
+          };
+          message.append(info,text,copy);
+          inbox.prepend(message);
+        } catch {
+          alert("Could not create pass. Refresh and try again.");
+        } finally { grant.disabled = false; }
+      };
+      row.append(grant);
+      if (active) {
+        const revoke = document.createElement("button");
+        revoke.textContent = "Revoke access";
+        revoke.onclick = async () => {
+          try {
+            await api(path, null, "DELETE");
+            await showInbox(inbox);
+          } catch { alert("Unable to revoke access."); }
+        };
+        row.append(" Expires " + stamp(item.expires) + " ", revoke);
+      }
       row.append(button);
       inbox.append(row);
     }
@@ -293,7 +344,23 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
+    if (sessionStorage.keyFarm?.startsWith("cam_")) {
+      await api("mobile/session");
+      farm = {guest:true,cloud:true};
+      $("#login").hidden = $("nav").hidden = $("#production").hidden = $("#egg-history").hidden = true;
+      $("#sync-counts").parentElement.hidden = true;
+      $("#sync-note").textContent = "Camera pass · Private preview only";
+      $("#error").textContent = "";
+      $("#mode").textContent = "Camera guest";
+      $("#camera").dataset.browser = "true";
+      $("#camera-model").textContent = "On-device YOLO · First load about 22 MB";
+      $("#guest-exit").hidden = $("#mobile-options").hidden = $("#nest-workspace").hidden = $("#camera").hidden = false;
+      content.innerHTML = "";
+      return;
+    }
     farm = await api("state");
+    $("#guest-exit").hidden = true;
+    $("#production").hidden = $("#sync-counts").parentElement.hidden = false;
     $("#login").hidden = true;
     $("nav").hidden = false;
     $("#error").textContent = "";

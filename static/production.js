@@ -51,7 +51,7 @@
   }
 
   async function update(action) {
-    if (busy || workspace.hidden || document.hidden) return;
+    if (farm?.guest || busy || workspace.hidden || document.hidden) return;
     busy=true;
     try {
       const result=await api("production",action?{action,revision:data.revision}:undefined);
