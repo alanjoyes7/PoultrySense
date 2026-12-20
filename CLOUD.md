@@ -32,6 +32,12 @@ $env:DEVICE_TOKEN = ((Get-Content .env | Where-Object { $_ -match '^DEVICE_TOKEN
 
 Press Q to exit and close that terminal. Start with an empty fixed tray. Only counts and events go to the API. When the camera computer is off, the web service still receives contributions but has no new webcam observations. The standalone preview with no publish flag is useful for offline tests.
 
+## Keep access limited
+
+Use the dedicated PoultrySense Atlas project for this app only. In **Database & Network Access → Database Users**, edit the application user. Under **Specific Privileges** choose `readWrite` for `poultrysense` with the collection field empty. Remove the broader `readWriteAnyDatabase` built-in role before saving. Verify that the dashboard and uploads still work. Keep a separate, restricted user for unrelated services. The Atlas organization’s AI client access is separate from the Render service account.
+
+The two Singapore ranges supplied during setup are `74.220.52.0/24` and `74.220.60.0/24`. Verify current values in Render if network access changes. Never grant global IP access to troubleshoot a failure.
+
 ## Deployment configuration
 
 - Use the private GitHub repository, Docker runtime, Singapore, one worker, Free compute. Render must have read access to this repository. The image contains app code and a blank training notebook. No recordings or credentials are baked in.
