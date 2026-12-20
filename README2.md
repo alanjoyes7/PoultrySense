@@ -1,6 +1,6 @@
 # PoultrySense user guide
 
-**Online** • [Dashboard](https://poultrysense.onrender.com) and [MongoDB sharing instructions](CLOUD.md). The online instance stores records and uploaded clips independently of the local SQLite database. Use the laptop for local webcam inference or sending counts. The steps below describe local setup.
+**Online** • [Dashboard](https://poultrysense.onrender.com/dashboard) and [MongoDB sharing instructions](CLOUD.md). The online instance stores records and uploaded clips independently of the local SQLite database. Use the laptop for local webcam inference or sending counts. The steps below describe local setup.
 
 [PowerShell commands](POWERSHELL.md) · [How the system works](STUDY_GUIDE.md) · [File map](PROJECT_STRUCTURE.md) · [New video and Colab workflow](SHED_TRAINING.md)
 
@@ -11,14 +11,14 @@ PoultrySense is a working single-nest monitoring prototype. You can try the loca
 ## Run the app on this PC
 
 1. Open **VS Code → File → Open Folder → D:\Mini Project**.
-2. Try [the live dashboard](http://127.0.0.1:8000) first. If it opens, skip the command below. Otherwise choose **Terminal → Run Task → PoultrySense · Live dashboard** or run the following in a PowerShell terminal.
+2. Try [the live dashboard](http://127.0.0.1:8000/dashboard) first. If it opens, skip the command below. Otherwise choose **Terminal → Run Task → PoultrySense · Live dashboard** or run the following in a PowerShell terminal.
 
 ```powershell
 Set-Location 'D:\Mini Project'
 .\.edge\Scripts\python start.py --camera
 ```
 
-3. Keep the terminal running. Open http://127.0.0.1:8000 and enter the value after `ADMIN_TOKEN=` from the private `.env` file. The launcher creates this file on first use. Keep both access keys private.
+3. Keep the terminal running. Open http://127.0.0.1:8000/dashboard and enter the value after `ADMIN_TOKEN=` from the private `.env` file. The launcher creates this file on first use. Keep both access keys private.
 4. Go to **Overview → Start camera**. Wait for the models to load. Drag a box around a single empty tray or nest. Click **Use full frame** to remove the selection.
 5. Click **Stop camera** when finished. Changing tabs or leaving Overview also stops capture. **Settings → Sign out** ends your browser session. To shut down a server you started, press **Ctrl+C** in its terminal.
 
@@ -26,7 +26,7 @@ FastAPI serves the webpage and API together. One command starts both and enables
 
 ## One farm, one sign-in
 
-Use `.\.edge\Scripts\python start.py --camera` from the project root. Open [the dashboard](http://127.0.0.1:8000) and sign in with the existing `ADMIN_TOKEN` from your private `.env`. The launcher creates unique keys on a new installation. All local sessions use `data/farm.db` and retain records after shutdown. No sample data is inserted. Previously discarded in-memory sessions cannot be recovered.
+Use `.\.edge\Scripts\python start.py --camera` from the project root. Open [the dashboard](http://127.0.0.1:8000/dashboard) and sign in with the existing `ADMIN_TOKEN` from your private `.env`. The launcher creates unique keys on a new installation. All local sessions use `data/farm.db` and retain records after shutdown. No sample data is inserted. Previously discarded in-memory sessions cannot be recovered.
 
 **Start fresh** through **Settings → Reset farm records**. Confirm and type `RESET`. The app stops the webcam, clears hens, events, sensor readings, egg counts, history and nest selection, and restores default limits. This cannot be undone. Pause any external device reports first if you want the database to stay empty. Access keys, models, annotations, the video inbox, recordings, notebook and ZIP remain intact. Use **Stop sharing** separately to revoke invitations.
 
@@ -160,7 +160,7 @@ The separate worker connects to the same authenticated app. In terminal 1 run th
 .\.venv\Scripts\python start.py
 ```
 
-Open http://127.0.0.1:8000 and enter the ADMIN_TOKEN from the private .env file created on first run. The DEVICE_TOKEN is only for hardware and the camera host. Keep .env private and restrict filesystem access. Use different random keys for each installation. Restart the server and update the devices after rotation. The local database is data/farm.db. Settings contains sign out. Browser sessions keep the admin key in session storage, so use a trusted device.
+Open http://127.0.0.1:8000/dashboard and enter the ADMIN_TOKEN from the private .env file created on first run. The DEVICE_TOKEN is only for hardware and the camera host. Keep .env private and restrict filesystem access. Use different random keys for each installation. Restart the server and update the devices after rotation. The local database is data/farm.db. Settings contains sign out. Browser sessions keep the admin key in session storage, so use a trusted device.
 
 Register each hen using the uppercase hexadecimal UID printed by the RFID reader. For a desk test use H01, H02 and H03. Set alert thresholds for your shed. The supplied values are examples only. The site polls every 30 seconds when visible outside Settings. Alerts are in-app only.
 
@@ -213,7 +213,7 @@ Set-Location 'D:\Mini Project'
 2. YOLO suggests boxes for new frames. You do not have to type coordinates. **Review each new frame.** Press S to accept correct boxes. Press C for bird or E for egg and drag to add missing boxes. Right-click to remove errors. Press N only for a genuinely empty image. Space skips. Q pauses. Rerun the same command to resume.
 3. Once every frame is saved, the script validates the complete set and updates [the gallery](shed_dataset/review.html), [manifest](shed_dataset/manifest.csv) and **PoultrySense-Shed.zip**. Wait for `Ready: PoultrySense-Shed.zip`. An unfinished review leaves the previous ZIP in place. Keep `shed_dataset/imports.json` with your dataset.
 4. Upload [PoultrySense_Retry.ipynb](PoultrySense_Retry.ipynb) to [Colab](https://colab.research.google.com/), select a GPU and run cells in order. Supply **PoultrySense-Shed.zip** when prompted. Save the new model as `models/shed-v2.pt` and keep the results ZIP as a report. Each run starts from pretrained weights and uses all exported examples.
-5. Compare the new model on a recording reserved for testing. Replace the example filename. Close the preview with Q. Then start the webcam dashboard on [port 8000](http://127.0.0.1:8000).
+5. Compare the new model on a recording reserved for testing. Replace the example filename. Close the preview with Q. Then start the webcam dashboard on [port 8000](http://127.0.0.1:8000/dashboard).
 
 ```powershell
 .\.edge\Scripts\python vision/monitor.py --source videos/test/day11_test.mp4 --weights models/shed-v2.pt

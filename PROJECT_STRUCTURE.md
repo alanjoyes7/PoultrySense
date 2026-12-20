@@ -1,5 +1,13 @@
 # PoultrySense project structure
 
+## Public website
+
+- `static/landing.html` defines the homepage at `/`. Sign in opens the original `static/index.html` dashboard at `/dashboard`.
+- `static/landing.css` handles responsive layouts, focus styles and reduced motion. `static/fonts/` includes Inter and JetBrains Mono with their licenses.
+- `static/coop.webp` is an AI-generated illustration of a camera view. It is excluded from training.
+- `static/landing.js` controls the sample overlays, workflow previews, menu, dialogs, copy button and contact form.
+- `app.py` stores demo requests in SQLite or MongoDB. The public form can submit contacts. Only the authenticated dashboard in `static/app.js` can read or delete them through the API.
+
 ## Hosted deployment
 
 - [CLOUD.md](CLOUD.md) explains the hosted URL, roles, media budget and remote camera workflow.

@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 browser = pw.chromium.launch(channel="chrome")
                 page = browser.new_page()
                 page.on("pageerror", lambda err: print(err))
-                page.goto(url)
+                page.goto(url + "/dashboard")
                 page.locator("[name=key]").fill(key)
                 page.get_by_text("Sign in").click()
                 page.get_by_text("Start camera", exact=True).click()

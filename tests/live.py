@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as data:
                 browser = pw.chromium.launch(channel="chrome")
                 page = browser.new_page()
                 page.set_default_timeout(6000)
-                page.goto(url)
+                page.goto(url + "/dashboard")
                 page.locator("[name=key]").fill(admin)
                 page.get_by_text("Sign in").click()
                 page.get_by_text("Farm overview").wait_for()

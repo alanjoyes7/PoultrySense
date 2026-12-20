@@ -1,12 +1,20 @@
 # PoultrySense online • Render and MongoDB Atlas
 
-[Dashboard](https://poultrysense.onrender.com) · [Contributor page](https://poultrysense.onrender.com/contribute) · [Database health](https://poultrysense.onrender.com/health)
+[Dashboard](https://poultrysense.onrender.com/dashboard) · [Contributor page](https://poultrysense.onrender.com/contribute) · [Database health](https://poultrysense.onrender.com/health)
 
 The cloud deployment uses one FastAPI process and a MongoDB Atlas database named `poultrysense`. Browser access, the farm ledger, contributions and invitation codes continue to work when the owner’s laptop is off. Free Render hosting can sleep while idle. The first visit after a break may take time. This is a small pilot. Check your [Render usage](https://dashboard.render.com/) and [Atlas usage](https://cloud.mongodb.com/) before adding more data.
 
+## Public site and login
+
+[The public homepage](https://poultrysense.onrender.com/) uses an illustrative camera frame. **Sign in** opens `/dashboard`. The Dockerfile copies the frontend into the server image. FastAPI serves HTML, `/static` and `/api` from one domain. Redeploy the same service for frontend or backend changes.
+
+**Request a demo** stores a name and email in the instance's private inbox. Check **Settings → Demo requests**, follow up manually and delete each contact when finished. This does not send email or schedule a meeting. Farm reset leaves requests intact. The inbox holds 250 contacts with up to 10 submissions per minute across the single worker.
+
+In [Atlas](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/), edit the database user `poultrysense_web`. Under **Specific Privileges** add `readWrite` for database `poultrysense` with collection empty. Remove the built-in all-database role before saving. Check that sign-in and saving alert limits still work.
+
 ## Owner workflow
 
-1. Open the Render HTTPS address. Use your administrator access key from the private local `.env`. Never send that key or the device key to contributors.
+1. Open the dashboard link above. Use your administrator access key from the private local `.env`. Never send that key or the device key to contributors.
 2. Open **Settings → Video contributions → Start sharing**. The hosted link ends in `/contribute`. Share it with the upload code privately. Stop sharing to revoke invitations. Starting again issues new codes at the same URL.
 3. Friends can send MP4 or MOV files up to **24 MiB each**. Only upload permitted, non-sensitive footage. Cloud clips appear in Settings after **Refresh inbox**. Download only trusted clips. Inspect each locally before adding it to `videos/`. Remove its cloud copy after verifying a local backup. Deletion is permanent.
 4. Run the update command in the project folder. Review the new boxes, save all frames and wait for the completed ZIP.

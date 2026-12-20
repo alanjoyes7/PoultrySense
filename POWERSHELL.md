@@ -27,7 +27,7 @@ Leave this terminal running. In another terminal you can check the service and o
 
 ```powershell
 Invoke-RestMethod 'http://127.0.0.1:8000/health'
-Start-Process 'http://127.0.0.1:8000'
+Start-Process 'http://127.0.0.1:8000/dashboard'
 # Find the process occupying port 8000 if startup fails
 Get-NetTCPConnection -LocalPort 8000 -State Listen | Select-Object LocalPort,OwningProcess
 ```

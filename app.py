@@ -1,4 +1,6 @@
 import os
+import threading
+from collections import deque
 import secrets
 import sqlite3
 import time
@@ -55,6 +57,8 @@ async def lifespan(app):
         with connect() as db:
             db.executescript("""
             PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS demo_requests(
+                id TEXT PRIMARY KEY, name TEXT, email TEXT, t INTEGER);
             CREATE TABLE IF NOT EXISTS hens(tag TEXT PRIMARY KEY,name TEXT);
             CREATE TABLE IF NOT EXISTS readings(id TEXT PRIMARY KEY,t INTEGER,temp REAL,humidity REAL,feed REAL,gas REAL);
             CREATE INDEX IF NOT EXISTS rt ON readings(t);
@@ -159,6 +163,62 @@ class Event(Packet):
 
 @app.get("/")
 def home():
+    return FileResponse("static/landing.html")
+
+
+class DemoRequest(Model):
+    name: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f]+$")
+    email: str = Field(max_length=254, pattern=r"^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$")
+
+
+# Single worker. Bound both submission rate and inbox storage.
+inbox_lock = threading.Lock()
+submissions = deque()
+
+
+@app.post("/api/demo", status_code=201)
+def request_demo(contact: DemoRequest):
+    with inbox_lock:
+        now = time.monotonic()
+        while submissions and submissions[0] < now - 60:
+            submissions.popleft()
+        if len(submissions) >= 10:
+            raise HTTPException(429, "Try again in a minute.")
+        submissions.append(now)
+        item = dict(id=secrets.token_hex(16), t=int(time.time()), **contact.model_dump())
+        if mongo is not None:
+            inbox = mongo.db.demo_requests
+            if inbox.count_documents({}) >= 250:
+                raise HTTPException(503, "Inbox full")
+            inbox.insert_one(item)
+        else:
+            with connect() as db:
+                if db.execute("SELECT COUNT(*) FROM demo_requests").fetchone()[0] >= 250:
+                    raise HTTPException(503, "Inbox full")
+                db.execute("INSERT INTO demo_requests VALUES(:id,:name,:email,:t)", item)
+    return {"saved": True}
+
+
+@app.get("/api/demo", dependencies=[Depends(admin)])
+def demo_inbox():
+    if mongo is not None:
+        return list(mongo.db.demo_requests.find({}, {"_id": 0}).sort("t", -1))
+    with connect() as db:
+        return [dict(row) for row in db.execute("SELECT * FROM demo_requests ORDER BY t DESC")]
+
+
+@app.delete("/api/demo/{item_id}", dependencies=[Depends(admin)])
+def delete_demo(item_id: str):
+    if mongo is not None:
+        mongo.db.demo_requests.delete_one({"id": item_id})
+    else:
+        with connect() as db:
+            db.execute("DELETE FROM demo_requests WHERE id=?", (item_id,))
+    return {"ok": True}
+
+
+@app.get("/dashboard")
+def dashboard():
     return FileResponse("static/index.html")
 
 

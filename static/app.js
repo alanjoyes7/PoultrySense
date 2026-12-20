@@ -254,11 +254,40 @@ function render() {
         )
         .join("") +
       '<button class="primary">Save limits</button> <span id="saved"></span></form></section>' +
+      '<section class="panel section"><h2>Demo requests</h2><div id="inbox">Loading…</div></section>' +
       (farm.sharing_available ? '<section class="panel section" id="sharing"><h2>Video contributions</h2><div id="share-controls">Checking link…</div></section>' : '') +
       '<section class="panel section"><h2>Reset farm</h2><p>Erase hens, events, readings, egg history and the nest balance. Restore default alert limits. Your login, models, videos and training dataset stay intact.</p><button class="remove" data-reset>Reset farm records</button></section>' +
       "<button data-logout>Sign out</button>";
   content.innerHTML = html;
   if ($("#sharing")) showSharing();
+  if ($("#inbox")) showInbox($("#inbox"));
+}
+
+async function showInbox(inbox) {
+  try {
+    const items = await api("demo");
+    inbox.textContent = items.length ? "" : "No requests yet.";
+    for (const item of items) {
+      const row = document.createElement("p");
+      row.style.overflowWrap = "anywhere";
+      row.textContent = [stamp(item.t), item.name, item.email].join(" · ") + " ";
+      const button = document.createElement("button");
+      button.textContent = "Delete request";
+      button.onclick = async () => {
+        if (!confirm("Delete this contact permanently?")) return;
+        try {
+          await api("demo/" + item.id, null, "DELETE");
+          await showInbox(inbox);
+        } catch {
+          alert("Could not delete this request.");
+        }
+      };
+      row.append(button);
+      inbox.append(row);
+    }
+  } catch {
+    inbox.textContent = "Could not load demo requests.";
+  }
 }
 async function refresh() {
   if (busy) return;

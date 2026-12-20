@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PoultrySense | Flock monitoring and egg counts</title>
+    <meta
+      name="description"
+      content="Follow hens on camera, record egg collections and check shed conditions with PoultrySense."
+    />
+    <link
+      rel="preload"
+      href="/static/fonts/inter.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/static/landing.css" />
+    <script defer src="/static/landing.js"></script>
+  </head>
+  <body id="top">
+    <header>
+      <div class="wrap bar">
+        <a href="/" class="brand"
+          ><svg viewBox="0 0 40 40" aria-hidden="true">
+            <path
+              fill="currentColor"
+              stroke="none"
+              d="M1 11q7 1 12 7 3-1 5-5 1-3 5-4-6-6 1-5 3-7 6 0 7-2 3 6l6 5-6 2q2 7-3 6Q26 36 12 31 5 29 4 22L0 18l6 1Q1 16 1 11"
+            />
+            <circle cx="28" cy="12" r="1.7" fill="white" stroke="none" />
+            <path stroke="white" d="M10 22q5 7 12 0" />
+            <path d="M17 31v5h4m2-6v5h4" /></svg
+          >PoultrySense</a
+        >
+        <nav>
+          <a href="#features">Features</a><a href="#workflow">How it works</a
+          ><a href="#pilot">Field data</a><a href="#faq">FAQ</a>
+        </nav>
+        <div class="actions">
+          <a href="/dashboard">Sign in</a
+          ><button class="primary btn" data-demo>
+            Request a demo
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M4 12h16m-7-7 7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+        <button id="menu" aria-label="Open menu" aria-controls="drawer">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M3 8h18M3 16h18" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <dialog id="drawer" aria-label="Navigation">
+      <button class="close" aria-label="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M5 5l14 14M19 5 5 19" />
+        </svg>
+      </button>
+      <nav>
+        <a href="#features">Features</a><a href="#workflow">How it works</a
+        ><a href="#pilot">Field data</a><a href="#faq">FAQ</a
+        ><a href="/dashboard">Sign in</a
+        ><button class="primary btn" data-demo>
+          Request a demo
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 12h16m-7-7 7 7-7 7" />
+          </svg>
+        </button>
+      </nav>
+    </dialog>
+    <main>
+      <section class="wrap hero">
+        <div>
+          <div class="kicker">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M2 12h4l3-8 5 16 3-8h5" />
+            </svg>
+            Poultry monitoring
+          </div>
+          <h1>Your flock,<br />in focus.</h1>
+          <p>
+            Track hens on camera, count eggs and check shed conditions from one
+            dashboard.
+          </p>
+          <div class="buttons">
+            <button class="primary btn" data-demo>
+              Request a demo
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M4 12h16m-7-7 7 7-7 7" />
+              </svg></button
+            ><a class="btn" href="#workflow"
+              >How it works
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M12 4v16m-7-7 7 7 7-7" /></svg
+            ></a>
+          </div>
+        </div>
+        <figure>
+          <div class="frame">
+            <img
+              src="/static/coop.webp"
+              width="1448"
+              height="1086"
+              fetchpriority="high"
+              alt="Sample view of two hens standing on straw in a sunlit coop"
+            />
+            <div class="tracking"><span>Hen 01</span></div>
+            <div class="tracking second"><span>Hen 02</span></div>
+            <div class="sample">Sample view</div>
+          </div>
+          <figcaption>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 6h12v12H3zM15 10l6-3v10l-6-3" />
+            </svg>
+            Coop 01
+            <button role="switch" aria-checked="true">Tracking <i></i></button>
+            <button id="expand" aria-label="Expand camera preview">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5" />
+              </svg>
+            </button>
+          </figcaption>
+        </figure>
+      </section>
+      <div class="surface">
+        <section id="features" class="wrap">
+          <div class="kicker">Features</div>
+          <h2>Inside the coop</h2>
+          <div class="grid">
+            <article>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 3v18h18M8 16v-5m5 5V6m5 10V9" />
+              </svg>
+              <h3>Egg production</h3>
+              <p>Compare daily counts and see when production dips.</p>
+              <div class="chart" aria-label="Sample daily egg production">
+                <div>
+                  <b>14</b
+                  ><svg
+                    viewBox="0 0 40 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect y="44" width="40" height="56" rx="3" /></svg
+                  >Mon
+                </div>
+                <div>
+                  <b>18</b
+                  ><svg
+                    viewBox="0 0 40 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect y="28" width="40" height="72" rx="3" /></svg
+                  >Tue
+                </div>
+                <div>
+                  <b>16</b
+                  ><svg
+                    viewBox="0 0 40 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect y="36" width="40" height="64" rx="3" /></svg
+                  >Wed
+                </div>
+                <div>
+                  <b>21</b
+                  ><svg
+                    viewBox="0 0 40 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect y="16" width="40" height="84" rx="3" /></svg
+                  >Thu
+                </div>
+                <div>
+                  <b>19</b
+                  ><svg
+                    viewBox="0 0 40 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect y="24" width="40" height="76" rx="3" /></svg
+                  >Fri
+                </div>
+                <div>
+                  <b>23</b
+                  ><svg
+                    viewBox="0 0 40 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect y="8" width="40" height="92" rx="3" /></svg
+                  >Sat
+                </div>
+                <div>
+                  <b>20</b
+                  ><svg
+                    viewBox="0 0 40 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect y="20" width="40" height="80" rx="3" /></svg
+                  >Sun
+                </div>
+              </div>
+            </article>
+            <article>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
+                />
+              </svg>
+              <h3>Hen tracking</h3>
+              <p>Follow individual birds with temporary camera IDs.</p>
+              <div class="hens">
+                <div></div>
+                <div></div>
+              </div>
+            </article>
+            <article>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M12 9v9" />
+              </svg>
+              <h3>Shed readings</h3>
+              <p>
+                Connect sensors to check temperature, humidity and feed levels.
+              </p>
+            </article>
+            <article>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d="M12 2C7 2 4 12 4 14a8 8 0 0 0 16 0C20 12 17 2 12 2ZM8 14l3 3 5-6"
+                />
+              </svg>
+              <h3>Collection log</h3>
+              <p>
+                Record the eggs you pick up and check the balance left in the
+                nest.
+              </p>
+            </article>
+            <article>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M12 16V3M6 9l6-6 6 6M3 15v6h18v-6" />
+              </svg>
+              <h3>Shared footage</h3>
+              <p>
+                Invite contributors to upload shed clips for your next training
+                run.
+              </p>
+            </article>
+          </div>
+          <small>Illustrative data and camera image</small>
+        </section>
+      </div>
+      <section id="workflow" class="wrap">
+        <div class="kicker">How it works</div>
+        <h2>From camera to collection</h2>
+        <div class="split">
+          <div class="steps">
+            <button aria-pressed="true" aria-controls="preview">
+              <span>01</span><strong>Connect your camera</strong><br />Run
+              detection on a local computer and select the nest area.</button
+            ><button aria-pressed="false" aria-controls="preview">
+              <span>02</span><strong>Review the count</strong><br />Check the
+              estimate against the eggs you can see. Correct any missed
+              detections.</button
+            ><button aria-pressed="false" aria-controls="preview">
+              <span>03</span><strong>Log a collection</strong><br />Record your
+              pickup in the dashboard. Today’s production stays in your history.
+            </button>
+          </div>
+          <div id="preview" aria-live="polite">
+            <div class="scene active">
+              <img
+                src="/static/coop.webp"
+                alt="Sample coop camera"
+                width="1448"
+                height="1086"
+              /><span class="sample">Coop 01 · Sample</span>
+            </div>
+            <div class="scene" aria-hidden="true">
+              <div class="sheet">
+                <small>Sample · Nest 01</small>
+                <h3>Eggs in the nest</h3>
+                <b>04</b
+                ><svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path
+                    d="M12 2C7 2 4 12 4 14a8 8 0 0 0 16 0C20 12 17 2 12 2Z"
+                  /></svg
+                ><svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path
+                    d="M12 2C7 2 4 12 4 14a8 8 0 0 0 16 0C20 12 17 2 12 2Z"
+                  /></svg
+                ><svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path
+                    d="M12 2C7 2 4 12 4 14a8 8 0 0 0 16 0C20 12 17 2 12 2Z"
+                  /></svg
+                ><svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path
+                    d="M12 2C7 2 4 12 4 14a8 8 0 0 0 16 0C20 12 17 2 12 2Z"
+                  />
+                </svg>
+                <hr />
+                Count verified by hand
+              </div>
+            </div>
+            <div class="scene" aria-hidden="true">
+              <div class="sheet">
+                <small>Sample · Daily log</small>
+                <h3>Collection recorded</h3>
+                <hr />
+                Morning pickup <strong>16 eggs</strong>
+                <hr />
+                Afternoon pickup <strong>4 eggs</strong>
+                <hr />
+                Produced today <strong>20 eggs</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="surface">
+        <section id="pilot" class="wrap">
+          <div class="kicker">Field data</div>
+          <h2>Our first training set</h2>
+          <p>
+            These counts describe the pilot footage. Detection accuracy still
+            varies with lighting, camera position and crowding.
+          </p>
+          <div class="stats">
+            <div><b>6</b>Shed clips</div>
+            <div><b>61</b>Labeled frames</div>
+            <div><b>198</b>Bird labels</div>
+            <div><b>124</b>Egg labels</div>
+          </div>
+        </section>
+      </div>
+      <section id="faq" class="wrap split">
+        <div>
+          <div class="kicker">FAQ</div>
+          <h2>Common questions</h2>
+          <button class="primary btn" data-demo>
+            Request a demo
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M4 12h16m-7-7 7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+        <div>
+          <details name="faq">
+            <summary>Can I use a laptop webcam?</summary>
+            <p>
+              Yes. Start the local camera monitor and point it at the nest. The
+              hosted dashboard can receive counts from that computer. This page
+              only shows a sample image.
+            </p>
+          </details>
+          <details name="faq">
+            <summary>Does each hen keep the same ID?</summary>
+            <p>
+              Camera tracking IDs can change when hens overlap or leave the
+              frame. Use physical tags for long-term identification.
+            </p>
+          </details>
+          <details name="faq">
+            <summary>How reliable is the egg count?</summary>
+            <p>
+              The camera estimates visible eggs. Shadows, similar objects and
+              covered eggs can affect the result. Check the count before logging
+              each collection.
+            </p>
+          </details>
+          <details name="faq">
+            <summary>How can I contribute footage?</summary>
+            <p>
+              Ask the owner for an upload code, then use the contributor page.
+              Only upload clips you have permission to share. The team reviews
+              labels before training in Colab.
+            </p>
+          </details>
+          <details name="faq">
+            <summary>Who can see the farm dashboard?</summary>
+            <p>
+              The dashboard requires the farm access key. Contributors use
+              separate codes. Keep your farm key private.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="surface">
+      <div class="wrap">
+        <div class="foot">
+          <div>
+            <a href="/" class="brand"
+              ><svg viewBox="0 0 40 40" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  stroke="none"
+                  d="M1 11q7 1 12 7 3-1 5-5 1-3 5-4-6-6 1-5 3-7 6 0 7-2 3 6l6 5-6 2q2 7-3 6Q26 36 12 31 5 29 4 22L0 18l6 1Q1 16 1 11"
+                />
+                <circle cx="28" cy="12" r="1.7" fill="white" stroke="none" />
+                <path stroke="white" d="M10 22q5 7 12 0" />
+                <path d="M17 31v5h4m2-6v5h4" /></svg
+              >PoultrySense</a
+            >
+          </div>
+          <div>
+            <strong>Product</strong><a href="#features">Features</a
+            ><a href="#workflow">How it works</a><a href="#pilot">Field data</a
+            ><a href="#faq">FAQ</a>
+          </div>
+          <div>
+            <strong>Farm</strong><a href="/dashboard">Dashboard</a
+            ><a href="https://poultrysense.onrender.com/contribute"
+              >Contribute footage</a
+            >
+          </div>
+          <div>
+            <strong>Connect</strong><button data-demo>Request a demo</button
+            ><button id="copy">Copy site link</button>
+          </div>
+        </div>
+        <div class="bottom">© PoultrySense<a href="#top">Back to top ↑</a></div>
+      </div>
+    </footer>
+    <dialog id="zoom" aria-label="Expanded sample camera">
+      <button class="close" aria-label="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M5 5l14 14M19 5 5 19" />
+        </svg>
+      </button>
+    </dialog>
+    <dialog id="demo" aria-labelledby="title">
+      <button class="close" aria-label="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M5 5l14 14M19 5 5 19" />
+        </svg>
+      </button>
+      <h2 id="title">Request a demo</h2>
+      <form>
+        <p>
+          Leave your contact details so the farm owner can reach you about a
+          walkthrough.
+        </p>
+        <label
+          >Name<input
+            name="name"
+            required
+            autocomplete="name"
+            maxlength="80"
+            pattern=".*\S.*"
+        /></label>
+        <label
+          >Email<input
+            name="email"
+            type="email"
+            autocomplete="email"
+            maxlength="254"
+            pattern=".+@.+\..+"
+            required
+        /></label>
+        <p role="alert"></p>
+        <button class="btn primary">Send request</button>
+      </form>
+      <p hidden tabindex="-1">
+        Your request is in the farm owner’s inbox. They can contact you by email
+        to arrange a time.
+      </p>
+    </dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

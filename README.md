@@ -1,6 +1,6 @@
 # PoultrySense
 
-**[Hosted dashboard](https://poultrysense.onrender.com) and [contributions](https://poultrysense.onrender.com/contribute)** • Follow [the Render and MongoDB Atlas guide](CLOUD.md) to send clips, invite trainers and publish camera counts. The Cloudflare instructions below apply only to the local SQLite installation.
+**[Hosted dashboard](https://poultrysense.onrender.com/dashboard) and [contributions](https://poultrysense.onrender.com/contribute)** • Follow [the Render and MongoDB Atlas guide](CLOUD.md) to send clips, invite trainers and publish camera counts. The Cloudflare instructions below apply only to the local SQLite installation.
 
 PoultrySense combines local bird tracking, egg detection, a single-nest production estimate, flock records and optional ESP32 readings. The application works as a prototype. Reliable detection on new shed footage and physical hardware operation are still pending.
 
@@ -17,7 +17,7 @@ PoultrySense combines local bird tracking, egg detection, a single-nest producti
 
 ## One farm, one sign-in
 
-Use `.\.edge\Scripts\python start.py --camera` from the project root. Open [the dashboard](http://127.0.0.1:8000) and sign in with the existing `ADMIN_TOKEN` from your private `.env`. The launcher creates unique keys on a new installation. All local sessions use `data/farm.db` and retain records after shutdown. No sample data is inserted. Previously discarded in-memory sessions cannot be recovered.
+Use `.\.edge\Scripts\python start.py --camera` from the project root. Open [the dashboard](http://127.0.0.1:8000/dashboard) and sign in with the existing `ADMIN_TOKEN` from your private `.env`. The launcher creates unique keys on a new installation. All local sessions use `data/farm.db` and retain records after shutdown. No sample data is inserted. Previously discarded in-memory sessions cannot be recovered.
 
 **Start fresh** through **Settings → Reset farm records**. Confirm and type `RESET`. The app stops the webcam, clears hens, events, sensor readings, egg counts, history and nest selection, and restores default limits. This cannot be undone. Pause any external device reports first if you want the database to stay empty. Access keys, models, annotations, the video inbox, recordings, notebook and ZIP remain intact. Use **Stop sharing** separately to revoke invitations.
 
@@ -41,7 +41,7 @@ Set-Location 'D:\Mini Project'
 .\.edge\Scripts\python start.py --camera
 ```
 
-1. Open [the local dashboard](http://127.0.0.1:8000). FastAPI serves the web page and API together. No Live Server, npm, separate camera command or ESP32 is required.
+1. Open [the local dashboard](http://127.0.0.1:8000/dashboard). FastAPI serves the web page and API together. No Live Server, npm, separate camera command or ESP32 is required.
 2. Sign in with the value after `ADMIN_TOKEN=` in the local `.env`. Keep the key private.
 3. On **Overview**, click **Start camera**. Allow a few seconds for both models to load. Hold the entire egg in view with a little space around it. The dashboard starts with the full frame and draws a yellow egg box when the model is confident. Green tracks are birds.
 4. **Live** shows instantaneous detections. Stable counts drive the production estimate. These are observations, not eggs laid. **Shed offline** means the ESP32 has not reported recently. The camera works independently.
@@ -63,7 +63,7 @@ Set-Location 'D:\Mini Project'
 2. YOLO suggests boxes for new frames. You do not have to type coordinates. **Review each new frame.** Press S to accept correct boxes. Press C for bird or E for egg and drag to add missing boxes. Right-click to remove errors. Press N only for a genuinely empty image. Space skips. Q pauses. Rerun the same command to resume.
 3. Once every frame is saved, the script validates the complete set and updates [the gallery](shed_dataset/review.html), [manifest](shed_dataset/manifest.csv) and **PoultrySense-Shed.zip**. Wait for `Ready: PoultrySense-Shed.zip`. An unfinished review leaves the previous ZIP in place. Keep `shed_dataset/imports.json` with your dataset.
 4. Upload [PoultrySense_Retry.ipynb](PoultrySense_Retry.ipynb) to [Colab](https://colab.research.google.com/), select a GPU and run cells in order. Supply **PoultrySense-Shed.zip** when prompted. Save the new model as `models/shed-v2.pt` and keep the results ZIP as a report. Each run starts from pretrained weights and uses all exported examples.
-5. Compare the new model on a recording reserved for testing. Replace the example filename. Close the preview with Q. Then start the webcam dashboard on [port 8000](http://127.0.0.1:8000).
+5. Compare the new model on a recording reserved for testing. Replace the example filename. Close the preview with Q. Then start the webcam dashboard on [port 8000](http://127.0.0.1:8000/dashboard).
 
 ```powershell
 .\.edge\Scripts\python vision/monitor.py --source videos/test/day11_test.mp4 --weights models/shed-v2.pt
@@ -93,7 +93,7 @@ Follow [the fresh installation commands](POWERSHELL.md). Restore your private mo
 .\.venv\Scripts\python start.py
 ```
 
-Open http://127.0.0.1:8000 and enter the ADMIN_TOKEN from the private .env file created on first run. The DEVICE_TOKEN is only for hardware and the camera host. Keep .env private and restrict filesystem access. Use different random keys for each installation. Restart the server and update the devices after rotation. The local database is data/farm.db. Settings contains sign out. Browser sessions keep the admin key in session storage, so use a trusted device.
+Open http://127.0.0.1:8000/dashboard and enter the ADMIN_TOKEN from the private .env file created on first run. The DEVICE_TOKEN is only for hardware and the camera host. Keep .env private and restrict filesystem access. Use different random keys for each installation. Restart the server and update the devices after rotation. The local database is data/farm.db. Settings contains sign out. Browser sessions keep the admin key in session storage, so use a trusted device.
 
 Register each hen using the uppercase hexadecimal UID printed by the RFID reader. For a desk test use H01, H02 and H03. Set alert thresholds for your shed. The supplied values are examples only. The site polls every 30 seconds when visible outside Settings. Alerts are in-app only.
 
