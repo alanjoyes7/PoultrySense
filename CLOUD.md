@@ -1,5 +1,7 @@
 # PoultrySense online • Render and MongoDB Atlas
 
+[Dashboard](https://poultrysense.onrender.com) · [Contributor page](https://poultrysense.onrender.com/contribute) · [Database health](https://poultrysense.onrender.com/health)
+
 The cloud deployment uses one FastAPI process and a MongoDB Atlas database named `poultrysense`. Browser access, the farm ledger, contributions and invitation codes continue to work when the owner’s laptop is off. Free Render hosting can sleep while idle. The first visit after a break may take time. This is a small pilot. Check your [Render usage](https://dashboard.render.com/) and [Atlas usage](https://cloud.mongodb.com/) before adding more data.
 
 ## Owner workflow
@@ -20,10 +22,10 @@ Set-Location 'D:\Mini Project'
 
 ## Camera
 
-The hosted server cannot access a webcam on another machine. For live counts, run the existing vision worker on the laptop or shed computer connected to the camera. Confirm the URL is your own HTTPS service before transmitting the device credential. Set the URL below to the real origin without a trailing slash or path. Run this from the project folder in a private PowerShell window.
+The hosted server cannot access a webcam on another machine. For live counts, run the existing vision worker on the laptop or shed computer connected to the camera. Confirm the URL is your own HTTPS service before transmitting the device credential. The command targets the original PoultrySense service. If you are using a different deployment, substitute your own verified HTTPS origin without a path. Run this from the project folder in a private PowerShell window.
 
 ```powershell
-$env:FARM_URL = 'https://REPLACE-WITH-YOUR-SERVICE.onrender.com'
+$env:FARM_URL = 'https://poultrysense.onrender.com'
 $env:DEVICE_TOKEN = ((Get-Content .env | Where-Object { $_ -match '^DEVICE_TOKEN=' }) -split '=', 2)[1].Trim()
 .\.edge\Scripts\python vision/monitor.py --source 0 --select-nest --publish
 ```

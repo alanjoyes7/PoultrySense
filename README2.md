@@ -1,5 +1,7 @@
 # PoultrySense user guide
 
+**Online** • [Dashboard](https://poultrysense.onrender.com) and [MongoDB sharing instructions](CLOUD.md). The online instance stores records and uploaded clips independently of the local SQLite database. Use the laptop for local webcam inference or sending counts. The steps below describe local setup.
+
 [PowerShell commands](POWERSHELL.md) · [How the system works](STUDY_GUIDE.md) · [File map](PROJECT_STRUCTURE.md) · [New video and Colab workflow](SHED_TRAINING.md)
 
 The first custom detector `models/shed-best.pt` is installed. Its validation result was 19.4% mAP50. The normal live dashboard uses the default pair. The VS Code task **Test trained shed video** selects the first custom model. The second experiment is pending.
