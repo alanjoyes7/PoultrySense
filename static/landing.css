@@ -13,8 +13,10 @@
 :root {
   --ink: #113d31;
   --muted: #4d665b;
-  --surface: #eaf2e5;
-  --line: 1px solid #dce7d9;
+  --surface: #e6ecd8;
+  --parchment: #efe4cf;
+  --cream: #fff7e8;
+  --line: 1px solid #d8d8c0;
   --accent: #14543f;
   --mono: "JetBrains Mono", monospace;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -33,8 +35,8 @@ p {
 }
 body {
   background:
-    radial-gradient(ellipse at 85% 19%, #d8e9d5 0, transparent 48%) fixed,
-    #fcfbf4;
+    radial-gradient(ellipse at 85% 19%, #d5e1c5 0, transparent 48%) fixed,
+    var(--parchment);
   color: var(--ink);
   font:
     16px/1.6 Inter,
@@ -95,7 +97,7 @@ header {
   position: sticky;
   z-index: 5;
   top: 0;
-  background: #fbfcf4c7;
+  background: #faefdccf;
   backdrop-filter: blur(12px);
   border-bottom: 1px solid transparent;
 }
@@ -226,8 +228,8 @@ h1 {
 }
 figure {
   border-radius: 26px;
-  border: 1px solid #ffffffec;
-  background: #ffffff87;
+  border: 1px solid #fff9ecec;
+  background: #fff7e8af;
   backdrop-filter: blur(22px);
   padding: 8px 8px 0;
   box-shadow:
@@ -260,7 +262,7 @@ img {
   position: absolute;
   bottom: 100%;
   left: -1px;
-  background: white;
+  background: var(--cream);
   border-radius: 4px 4px 0 0;
   padding: 2px 7px;
   font-size: clamp(10px, 1vw, 12px);
@@ -301,7 +303,7 @@ i:before {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: white;
+  background: var(--cream);
 }
 [aria-checked="true"] i {
   background: var(--ink);
@@ -318,7 +320,7 @@ figure:has([aria-checked="false"]) .tracking {
   border-left: var(--line);
 }
 .surface {
-  background: #eaf2e5b5;
+  background: #e2e9d4c4;
   border-block: var(--line);
 }
 h2 {
@@ -334,8 +336,8 @@ h2 {
 article,
 .sheet {
   border-radius: 22px;
-  background: #fffef9d9;
-  border: 1px solid #ffffffdd;
+  background: #fff7e8db;
+  border: 1px solid #fff9ecdd;
   backdrop-filter: blur(16px);
   padding: 28px;
   position: relative;
@@ -564,7 +566,7 @@ body:has(dialog[open]) {
   right: 12px;
   top: 12px;
   padding: 8px;
-  background: white;
+  background: var(--cream);
   border-radius: 50%;
   z-index: 1;
 }
@@ -805,11 +807,11 @@ h1 em {
   display: inline-flex;
   border: var(--line);
   padding: 6px 12px;
-  background: #ffffff70;
+  background: #fff7e89e;
   border-radius: 30px;
 }
 .btn:not(.primary) {
-  background: #ffffff75;
+  background: #fff7e89f;
   border: var(--line);
 }
 .primary {
@@ -818,7 +820,7 @@ h1 em {
 }
 #demo,
 #drawer {
-  background: #fffef7f5;
+  background: #fff7e8fa;
   backdrop-filter: blur(20px);
 }
 dialog::backdrop {

@@ -14,7 +14,9 @@
   --ink: #103f32;
   --muted: #50695c;
   --line: 1px solid #1747341a;
-  --glass: rgba(255, 255, 250, 0.8);
+  --parchment: #efe4cf;
+  --cream: #fff7e8;
+  --glass: rgba(255, 247, 232, 0.83);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 * {
@@ -24,8 +26,8 @@ body {
   margin: 0;
   color: var(--ink);
   background:
-    radial-gradient(ellipse at 85% 5%, #dcebd9, transparent 48%),
-    radial-gradient(ellipse at 0 62%, #e2eddf, transparent 38%), #faf9f2;
+    radial-gradient(ellipse at 85% 5%, #d5e1c5, transparent 48%),
+    radial-gradient(ellipse at 0 62%, #f0d9b7, transparent 38%), var(--parchment);
   background-attachment: fixed;
   min-height: 100vh;
   font:
@@ -37,7 +39,7 @@ header {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: rgba(251, 252, 245, 0.78);
+  background: rgba(250, 239, 220, 0.81);
   backdrop-filter: blur(22px) saturate(140%);
   border-bottom: var(--line);
 }
@@ -149,7 +151,7 @@ small {
 }
 .panel,
 dialog {
-  border: 1px solid #fffffff2;
+  border: 1px solid #fff8eae6;
   border-radius: 23px;
   background: var(--glass);
   backdrop-filter: blur(18px) saturate(130%);
@@ -313,7 +315,7 @@ select {
   border: 1px solid #cbd9cf;
   padding: 10px;
   border-radius: 9px;
-  background: white;
+  background: var(--cream);
   color: inherit;
 }
 input {
@@ -439,11 +441,11 @@ dialog::backdrop {
   padding: 14px 10px;
 }
 .egg-totals div:nth-child(2) {
-  background: #f1f3df;
+  background: #efdfbd;
   color: #42562d;
 }
 .egg-totals div:last-child {
-  background: #f3f5f2;
+  background: #e7eddb;
 }
 .egg-totals strong {
   display: block;
@@ -587,11 +589,11 @@ body:has(#login:not([hidden])) #mode {
   vertical-align: 2px;
 }
 #mode[data-stale="true"] {
-  background: #f3ecdf;
+  background: #f3e4cc;
   color: #785835;
 }
 nav {
-  background: #edf1e9;
+  background: #e6e7d4;
   border: var(--line);
   border-radius: 100px;
   padding: 4px;
@@ -657,7 +659,7 @@ h2 {
   font-size: 13px;
 }
 [data-refresh] {
-  background: #ffffff80;
+  background: #fff7e8ad;
   color: var(--ink);
   border: var(--line);
   box-shadow: none;
@@ -753,7 +755,7 @@ h2 {
 }
 #egg-graphs > div {
   border: var(--line);
-  background: #fafbf690;
+  background: #fffaf094;
 }
 #egg-graphs strong {
   font:
@@ -767,7 +769,7 @@ h2 {
   margin-block: 20px;
 }
 dialog {
-  background: #fffef7f5;
+  background: #fff7e8fa;
 }
 dialog::backdrop {
   backdrop-filter: blur(6px);
