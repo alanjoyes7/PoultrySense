@@ -71,6 +71,7 @@
   undo.onclick=()=>confirmAction("undo");
   get("egg-days").onchange=()=>{if(data) draw();};
   new MutationObserver(()=>{if(!workspace.hidden)update();}).observe(workspace,{attributes:true,attributeFilter:["hidden"]});
-  setInterval(()=>update(),1500);
+  function poll() { update(); setTimeout(poll, typeof farm !== "undefined" && farm.cloud ? 15000 : 1500); }
+  setTimeout(poll,1500);
   update();
 })();

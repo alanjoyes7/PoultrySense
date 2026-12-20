@@ -16,6 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field
 ADMIN = os.getenv("ADMIN_TOKEN", "")
 DEVICE = os.getenv("DEVICE_TOKEN", "")
 DB = Path(os.getenv("DATA_DIR", "data")) / "farm.db"
+hosted = bool(os.getenv("RENDER") or os.getenv("REQUIRE_MONGO"))
+mongo = None
+if os.getenv("MONGODB_URI"):
+    from mongo_store import Farm
+
+    mongo = Farm(os.environ["MONGODB_URI"])
+
 DAY = 86400
 FARM_TZ = timezone(timedelta(hours=5, minutes=30))
 
@@ -41,30 +48,35 @@ async def lifespan(app):
         raise RuntimeError(
             "Set two distinct alphanumeric tokens of at least 32 characters"
         )
-    DB.parent.mkdir(parents=True, exist_ok=True)
-    with connect() as db:
-        db.executescript("""
-        PRAGMA journal_mode=WAL;
-        CREATE TABLE IF NOT EXISTS hens(tag TEXT PRIMARY KEY,name TEXT);
-        CREATE TABLE IF NOT EXISTS readings(id TEXT PRIMARY KEY,t INTEGER,temp REAL,humidity REAL,feed REAL,gas REAL);
-        CREATE INDEX IF NOT EXISTS rt ON readings(t);
-        CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,t INTEGER,kind TEXT,tag TEXT,value REAL);
-        CREATE INDEX IF NOT EXISTS et ON events(tag,t);
-        CREATE INDEX IF NOT EXISTS event_time ON events(t);
-        CREATE TABLE IF NOT EXISTS nest(
-            id INTEGER PRIMARY KEY CHECK(id=1), balance INTEGER NOT NULL,
-            paused INTEGER NOT NULL, revision INTEGER NOT NULL);
-        INSERT OR IGNORE INTO nest VALUES(1,0,0,0);
-        CREATE TABLE IF NOT EXISTS egg_log(
-            id INTEGER PRIMARY KEY, t INTEGER NOT NULL, kind TEXT NOT NULL,
-            qty INTEGER NOT NULL, voided INTEGER DEFAULT 0);
-        CREATE INDEX IF NOT EXISTS egg_time ON egg_log(t);
-        CREATE TABLE IF NOT EXISTS limits(id INTEGER PRIMARY KEY,temp REAL,humidity REAL,feed REAL,gas REAL);
-        INSERT OR IGNORE INTO limits VALUES(1,32,80,1,NULL);
-        """)
+    if mongo is not None:
+        mongo.initialize()
+    elif not hosted:
+        DB.parent.mkdir(parents=True, exist_ok=True)
+        with connect() as db:
+            db.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS hens(tag TEXT PRIMARY KEY,name TEXT);
+            CREATE TABLE IF NOT EXISTS readings(id TEXT PRIMARY KEY,t INTEGER,temp REAL,humidity REAL,feed REAL,gas REAL);
+            CREATE INDEX IF NOT EXISTS rt ON readings(t);
+            CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,t INTEGER,kind TEXT,tag TEXT,value REAL);
+            CREATE INDEX IF NOT EXISTS et ON events(tag,t);
+            CREATE INDEX IF NOT EXISTS event_time ON events(t);
+            CREATE TABLE IF NOT EXISTS nest(
+                id INTEGER PRIMARY KEY CHECK(id=1), balance INTEGER NOT NULL,
+                paused INTEGER NOT NULL, revision INTEGER NOT NULL);
+            INSERT OR IGNORE INTO nest VALUES(1,0,0,0);
+            CREATE TABLE IF NOT EXISTS egg_log(
+                id INTEGER PRIMARY KEY, t INTEGER NOT NULL, kind TEXT NOT NULL,
+                qty INTEGER NOT NULL, voided INTEGER DEFAULT 0);
+            CREATE INDEX IF NOT EXISTS egg_time ON egg_log(t);
+            CREATE TABLE IF NOT EXISTS limits(id INTEGER PRIMARY KEY,temp REAL,humidity REAL,feed REAL,gas REAL);
+            INSERT OR IGNORE INTO limits VALUES(1,32,80,1,NULL);
+            """)
     try:
         yield
     finally:
+        if mongo is not None:
+            mongo.client.close()
         if hasattr(app.state, "camera"):
             app.state.camera.close()
         if hasattr(app.state, "sharing"):
@@ -77,7 +89,11 @@ app.mount("/static", StaticFiles(directory="static"))
 
 @app.middleware("http")
 async def headers(request, call_next):
-    response = await call_next(request)
+    if hosted and mongo is None and request.url.path.startswith("/api/"):
+        from fastapi.responses import JSONResponse
+        response = JSONResponse({"detail": "Cloud database setup is pending. Please try again later."}, status_code=503)
+    else:
+        response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -146,8 +162,18 @@ def home():
     return FileResponse("static/index.html")
 
 
+@app.get("/live")
+def live():
+    return {"running":True}
+
+
 @app.get("/health")
 def health():
+    if hosted and mongo is None:
+        raise HTTPException(503,"Database setup pending")
+    if mongo is not None:
+        mongo.client.admin.command("ping")
+        return {"ok": True, "storage": "mongodb"}
     with connect() as db:
         db.execute("SELECT 1 FROM hens").fetchone()
     return {"ok": True}
@@ -155,6 +181,8 @@ def health():
 
 @app.post("/api/hens", dependencies=[Depends(admin)])
 def register(hen: Hen):
+    if mongo is not None:
+        return mongo.register(hen)
     with connect() as db:
         if not db.execute(
             "INSERT OR IGNORE INTO hens VALUES(?,?)", (hen.tag, hen.name)
@@ -165,6 +193,9 @@ def register(hen: Hen):
 
 @app.put("/api/limits", dependencies=[Depends(admin)])
 def configure(data: Limits):
+    if mongo is not None:
+        mongo.db.settings.update_one({"_id": "limits"}, {"$set": data.model_dump()})
+        return {"ok": True}
     with connect() as db:
         db.execute(
             "UPDATE limits SET temp=?,humidity=?,feed=?,gas=? WHERE id=1",
@@ -175,6 +206,8 @@ def configure(data: Limits):
 
 @app.delete("/api/hens/{tag}", dependencies=[Depends(admin)])
 def remove_hen(tag: str):
+    if mongo is not None:
+        return mongo.remove(tag)
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("DELETE FROM hens WHERE tag=?", (tag,)).rowcount:
@@ -192,6 +225,8 @@ def reset_farm(data: FarmReset):
     if hasattr(app.state, "camera"):
         app.state.camera.close()
         app.state.camera.region = None
+    if mongo is not None:
+        return mongo.reset()
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM hens")
@@ -205,6 +240,8 @@ def reset_farm(data: FarmReset):
 
 @app.post("/api/readings", dependencies=[Depends(device)])
 def reading(data: Reading):
+    if mongo is not None:
+        return mongo.record(data, reading=True)
     with connect() as db:
         now = int(time.time())
         added = db.execute(
@@ -216,20 +253,22 @@ def reading(data: Reading):
 
 
 def add_event(data):
+    if data.kind in ("activity", "visit", "egg") and not data.tag:
+        raise HTTPException(422, "Tag required")
+    if data.kind.endswith("_visible"):
+        if data.tag or data.value is None or not data.value.is_integer():
+            raise HTTPException(422, "Camera counts require an unassigned integer")
+    elif data.kind == "activity":
+        if data.value is None or data.value > 100:
+            raise HTTPException(422, "Activity requires a percentage")
+    elif data.value is not None:
+        raise HTTPException(422, "Unexpected value")
+    if data.kind in ("cycle", "uncertain") and data.tag:
+        raise HTTPException(422, "Unassigned event required")
+    if mongo is not None:
+        return mongo.record(data)
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
-        if data.kind in ("activity", "visit", "egg") and not data.tag:
-            raise HTTPException(422, "Tag required")
-        if data.kind.endswith("_visible"):
-            if data.tag or data.value is None or not data.value.is_integer():
-                raise HTTPException(422, "Camera counts require an unassigned integer")
-        elif data.kind == "activity":
-            if data.value is None or data.value > 100:
-                raise HTTPException(422, "Activity requires a percentage")
-        elif data.value is not None:
-            raise HTTPException(422, "Unexpected value")
-        if data.kind in ("cycle", "uncertain") and data.tag:
-            raise HTTPException(422, "Unassigned event required")
         if (
             data.tag
             and not db.execute("SELECT 1 FROM hens WHERE tag=?", (data.tag,)).fetchone()
@@ -297,6 +336,8 @@ def egg_summary(db, now):
 
 @app.get("/api/production", dependencies=[Depends(admin)])
 def production():
+    if mongo is not None:
+        return mongo.production(FARM_TZ)
     with connect() as db:
         db.execute("BEGIN")
         return egg_summary(db, int(time.time()))
@@ -304,6 +345,8 @@ def production():
 
 @app.post("/api/production", dependencies=[Depends(admin)])
 def change_nest(data: NestAction):
+    if mongo is not None:
+        return mongo.production(FARM_TZ, data)
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         nest = db.execute("SELECT * FROM nest").fetchone()
@@ -349,6 +392,17 @@ def profile(db, hen, now):
         WHERE tag=? AND t>? AND (? - t)%86400 < 21600 GROUP BY d,h""",
         (now, now, hen["tag"], now - 6 * DAY, now),
     ).fetchall()
+    last_seen = db.execute(
+        "SELECT max(t) FROM events WHERE tag=? AND kind='activity'", (hen["tag"],)
+    ).fetchone()[0]
+    eggs = db.execute(
+        "SELECT count(*) FROM events WHERE tag=? AND kind='egg' AND t>?",
+        (hen["tag"], now - DAY),
+    ).fetchone()[0]
+    return describe(hen, now, hours, last_seen, eggs)
+
+
+def describe(hen, now, hours, last_seen, eggs):
     samples = []
     for day in range(6):
         rows = [r for r in hours if r["d"] == day]
@@ -374,18 +428,11 @@ def profile(db, hen, now):
         reason = f"Activity {current['activity']}% vs usual {baseline}%"
         if low and fewer:
             reason += f" · {current['visits']} feeder reads vs usual {mean(s['visits'] for s in prior):.1f}"
-    last_seen = db.execute(
-        "SELECT max(t) FROM events WHERE tag=? AND kind='activity'", (hen["tag"],)
-    ).fetchone()[0]
     if last_seen and now - last_seen > 900:
         status, reason = (
             "Unseen",
             "No confirmed activity samples in the last 15 minutes",
         )
-    eggs = db.execute(
-        "SELECT count(*) FROM events WHERE tag=? AND kind='egg' AND t>?",
-        (hen["tag"], now - DAY),
-    ).fetchone()[0]
     return dict(
         hen,
         **current,
@@ -400,36 +447,42 @@ def profile(db, hen, now):
 @app.get("/api/state", dependencies=[Depends(admin)])
 def state():
     now = int(time.time())
-    with connect() as db:
-        db.execute("BEGIN")
-        limits = dict(db.execute("SELECT * FROM limits").fetchone())
-        hens = [
-            profile(db, h, now) for h in db.execute("SELECT * FROM hens ORDER BY tag")
-        ]
-        last = db.execute(
-            "SELECT * FROM readings ORDER BY t DESC,rowid DESC LIMIT 1"
-        ).fetchone()
-        chart = db.execute(
-            """SELECT max(t) t,round(avg(temp),1) temp,round(avg(humidity),1) humidity,
-                            round(avg(feed),2) feed FROM readings WHERE t>? GROUP BY t/3600 ORDER BY t""",
-            (now - DAY,),
-        ).fetchall()
-        events = db.execute(
-            "SELECT * FROM events ORDER BY t DESC,rowid DESC LIMIT 60"
-        ).fetchall()
-        visible = {}
-        for kind in ("birds_visible", "eggs_visible"):
-            row = db.execute(
-                "SELECT value FROM events WHERE kind=? AND t>? ORDER BY t DESC,rowid DESC LIMIT 1",
-                (kind, now - 60),
+    if mongo is not None:
+        limits, hens, last, chart, events, visible, confirmed, camera = mongo.state(
+            now, describe
+        )
+    else:
+        with connect() as db:
+            db.execute("BEGIN")
+            limits = dict(db.execute("SELECT * FROM limits").fetchone())
+            hens = [
+                profile(db, h, now)
+                for h in db.execute("SELECT * FROM hens ORDER BY tag")
+            ]
+            last = db.execute(
+                "SELECT * FROM readings ORDER BY t DESC,rowid DESC LIMIT 1"
             ).fetchone()
-            visible[kind] = int(row[0]) if row else None
-        confirmed = db.execute(
-            "SELECT max(t) FROM events WHERE kind='activity'"
-        ).fetchone()[0]
-        camera = db.execute(
-            "SELECT max(t) FROM events WHERE kind IN ('activity','uncertain','birds_visible')"
-        ).fetchone()[0]
+            chart = db.execute(
+                """SELECT max(t) t,round(avg(temp),1) temp,round(avg(humidity),1) humidity,
+                                round(avg(feed),2) feed FROM readings WHERE t>? GROUP BY t/3600 ORDER BY t""",
+                (now - DAY,),
+            ).fetchall()
+            events = db.execute(
+                "SELECT * FROM events ORDER BY t DESC,rowid DESC LIMIT 60"
+            ).fetchall()
+            visible = {}
+            for kind in ("birds_visible", "eggs_visible"):
+                row = db.execute(
+                    "SELECT value FROM events WHERE kind=? AND t>? ORDER BY t DESC,rowid DESC LIMIT 1",
+                    (kind, now - 60),
+                ).fetchone()
+                visible[kind] = int(row[0]) if row else None
+            confirmed = db.execute(
+                "SELECT max(t) FROM events WHERE kind='activity'"
+            ).fetchone()[0]
+            camera = db.execute(
+                "SELECT max(t) FROM events WHERE kind IN ('activity','uncertain','birds_visible')"
+            ).fetchone()[0]
     alerts = []
     stale = not last or now - last["t"] > 180
     if stale:
@@ -464,7 +517,8 @@ def state():
         if h["status"] in ("Inspect", "Watch")
     )
     return dict(
-        sharing_available=hasattr(app.state, "sharing"),
+        sharing_available=hasattr(app.state, "sharing") or mongo is not None,
+        cloud=mongo is not None,
         local_camera=hasattr(app.state, "camera"),
         camera_model=getattr(getattr(app.state, "camera", None), "model_name", None),
         stale=stale,
@@ -476,3 +530,9 @@ def state():
         alerts=alerts,
         limits=limits,
     )
+
+
+if mongo is not None:
+    from cloud_media import install
+
+    install(app, admin, mongo)

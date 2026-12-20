@@ -3,3 +3,6 @@
 !requirements.txt
 !static/
 !static/**
+!mongo_store.py
+!cloud_media.py
+!PoultrySense_Retry.ipynb

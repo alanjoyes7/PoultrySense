@@ -16,7 +16,7 @@ def keys():
         print("Created .env. Keep this file private.", flush=True)
     for line in file.read_text(encoding="utf-8-sig").splitlines():
         name, _, token = line.partition("=")
-        if name in ("ADMIN_TOKEN", "DEVICE_TOKEN"):
+        if name in ("ADMIN_TOKEN", "DEVICE_TOKEN", "MONGODB_URI"):
             os.environ.setdefault(name, token.strip())
 
 
@@ -48,7 +48,8 @@ if __name__ == "__main__":
 
         from sharing import install_sharing
 
-        install_sharing(app, admin)
+        if not os.getenv("MONGODB_URI"):
+            install_sharing(app, admin)
         if args.camera:
             from vision.live import install
 

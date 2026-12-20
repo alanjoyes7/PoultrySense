@@ -278,6 +278,7 @@ async function refresh() {
       $("nav").hidden = true;
     }
     $("#mode").textContent = "Disconnected";
+    if (!farm) $("#login").hidden = false;
   } finally {
     busy = false;
   }

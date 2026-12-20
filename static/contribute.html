@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>PoultrySense · Video contributions</title>
-  <link rel="stylesheet" href="/style.css">
-  <script defer src="/contribute.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="contribute.js"></script>
 </head>
 <body>
 <header><div class="wrap bar"><strong class="brand">PoultrySense</strong><span>Field recordings</span></div></header>
@@ -16,7 +16,7 @@
     <p>Choose short clips of birds, egg trays or empty nests. Send only footage you can share for training. Avoid people, voices and identifying details.</p>
     <form id="send">
       <label>Upload code<input id="code" type="password" required autocomplete="off"></label>
-      <label>MP4 or MOV · up to 80 MiB each<input id="clips" type="file" accept="video/mp4,video/quicktime,.mov,.mp4" multiple required></label>
+      <label>MP4 or MOV · up to <span id="max-size">80</span> MiB each<input id="clips" type="file" accept="video/mp4,video/quicktime,.mov,.mp4" multiple required></label>
       <button class="primary">Send videos</button>
     </form>
     <p id="result" role="status"></p>

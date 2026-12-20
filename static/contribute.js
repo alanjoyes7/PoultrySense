@@ -1,4 +1,6 @@
 const byId = id => document.getElementById(id);
+const maxSize = location.pathname === "/contribute" ? 24 : 80;
+byId("max-size").textContent = maxSize;
 async function request(path, code, body) {
   if (!code.trim()) throw Error("Enter your invitation code.");
   const response = await fetch(path, {
@@ -21,7 +23,7 @@ byId("send").onsubmit = async event => {
   try {
     for (const file of files) {
       result.textContent = "Sending " + (sent+1) + " of " + files.length + "…";
-      if (file.size > 80 * 1024 ** 2) throw Error("Shorten " + file.name + " to 80 MiB or less.");
+      if (file.size > maxSize * 1024 ** 2) throw Error("Shorten " + file.name + " to " + maxSize + " MiB or less.");
       await request("/upload", byId("code").value, file);
       sent++;
     }
