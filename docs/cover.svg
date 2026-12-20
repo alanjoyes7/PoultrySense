@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 316" width="1200" height="316" role="img" aria-labelledby="title desc">
+  <title id="title">PoultrySense</title>
+  <desc id="desc">On-device flock monitoring. A cream hen stands by three eggs in green fields at sunrise.</desc>
+  <defs>
+    <clipPath id="edge"><rect width="1200" height="316" rx="24"/></clipPath>
+    <pattern id="paper" width="13" height="13" patternUnits="userSpaceOnUse">
+      <path stroke="#faf9d6" stroke-opacity=".13" d="M2 1h1m5 6h1m2 4h1M3 9h1"/>
+      <path stroke="#0c3228" stroke-opacity=".15" d="M6 3h1m1 8h1M0 6h1"/>
+    </pattern>
+    <pattern id="rows" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(52)">
+      <path stroke="#fdf3c7" stroke-width="2" opacity=".34" d="M2 0v9"/>
+    </pattern>
+    <g id="tree"><path fill="#28624c" d="M0 0C-24-2-5-81 0-84C6-81 23-2 0 0"/><path stroke="#154738" stroke-width="3" d="M0-52v64"/></g>
+    <path id="hill" d="M591 248Q785 68 987 161T1220 116V335H548Z"/>
+    <path id="egg" d="M0 0C-22-1-24-21-14-39Q-1-60 12-40C26-18 18 1 0 0Z"/>
+    <path id="grass" fill="none" stroke="#a7c684" stroke-width="3" stroke-linecap="round" d="M0 0q-5-24-21-35M1 0q0-23-5-51M3 0q4-28 18-36"/>
+  </defs>
+  <g clip-path="url(#edge)">
+    <path fill="#f7ecc8" d="M0 0h1200v316H0z"/>
+    <circle cx="1117" cy="85" r="60" fill="#ffb84e"/>
+    <path d="M533 121Q676 32 865 106T1200 63V316H533Z" fill="#cad69b"/>
+    <path d="M664 170Q818 165 1002 114T1200 131V316H664Z" fill="#8bb184"/>
+    <use xlink:href="#hill" fill="#73a078"/>
+    <use xlink:href="#hill" fill="url(#rows)"/>
+    <g fill="none" stroke="#205743" stroke-width="2.8" stroke-linecap="round"><path d="M693 51q9-2 15 6q2-9 13-11m24 24q8-1 12 5q3-8 11-9m-40-31q6 0 9 4q3-6 10-6"/></g>
+    <use xlink:href="#tree" transform="translate(1122 158) scale(.79)"/>
+    <use xlink:href="#tree" transform="translate(1150 155) scale(1.12)"/>
+    <use xlink:href="#tree" transform="translate(1174 149) scale(.67)"/>
+    <path d="M540 250Q717 155 875 190T1200 139V316H540Z" fill="#3f7d5b"/>
+    <path d="M0 0H657C609 83 664 170 799 196C990 236 1122 176 1200 158V316H0Z" fill="#103f34"/>
+    <path d="M380 316Q571 208 797 221T1200 187V316Z" fill="#225940"/>
+    <path fill="#113f33" d="M530 316Q709 233 931 263T1200 211V316Z"/>
+    <g fill="none" stroke="#92b781" stroke-linecap="round" stroke-width="1.4" opacity=".45">
+      <path d="M332 329Q552 192 877 224"/>
+      <path d="M367 329Q570 200 877 231"/>
+      <path d="M402 329Q588 208 877 238"/>
+      <path d="M437 329Q606 216 877 245"/>
+      <path d="M472 329Q624 224 877 252"/>
+      <path d="M507 329Q642 232 877 259"/>
+      <path d="M542 329Q660 240 877 266"/>
+      <path d="M577 329Q678 248 877 273"/>
+      <path d="M612 329Q696 256 877 280"/>
+      <path d="M647 329Q714 264 877 287"/>
+      <path d="M682 329Q732 272 877 294"/>
+    </g>
+    <use xlink:href="#grass" transform="translate(1131 283) scale(1.6)"/>
+    <use xlink:href="#grass" transform="translate(1174 288) scale(.82)"/>
+    <use xlink:href="#grass" transform="translate(719 262) scale(.76)"/>
+    <ellipse fill="#082d25" cx="939" cy="275" rx="201" ry="13"/>
+    <g stroke="#e9a647" stroke-width="7" stroke-linecap="round" fill="none">
+      <path d="M941 223l-4 45h-24m24 0-15 6m63-54 9 49h-27m27 0-17 6"/>
+    </g>
+    <g transform="translate(0 -1)">
+      <path fill="#0b3027" d="M1010 159Q1034 63 1122 73Q1110 99 1084 114Q1111 102 1137 110Q1114 145 1082 157L1110 158Q1067 202 1023 196Z"/>
+      <path d="M1032 146Q1061 96 1100 83M1061 151Q1096 125 1115 123" fill="none" stroke="#77a779" stroke-width="4" stroke-linecap="round"/>
+      <path d="M866 85C848 84 830 59 842 54Q847 50 856 57C846 30 867 18 875 51C884 13 910 26 895 58C920 35 932 57 907 76Z" fill="#dc5537"/>
+      <path d="M855 88L807 107L858 114Z" fill="#efa834"/>
+      <path d="M851 106Q835 118 842 134C854 154 875 123 867 106Z" fill="#c7482e"/>
+      <path fill="#fff6d9" d="M837 92C843 52 898 48 919 82C956 137 983 106 1068 125Q1082 182 1031 227C997 255 909 251 874 222C834 189 865 140 849 110Z"/>
+      <path d="M918 134Q973 107 1063 130Q1035 148 1016 149L1055 151Q1027 172 1005 173L1038 176Q1005 206 960 207Q898 205 918 134Z" fill="#edbc68"/>
+      <g fill="none" stroke-linecap="round" stroke="#ba692d" stroke-width="3">
+        <path d="M939 143q6 14 15 0m8-5q6 14 15 0m-51 20q6 14 15 0m9 0q6 14 15 0m9-3q6 14 15 0m-48 20q6 14 15 0m9-1q6 14 15 0"/>
+      </g>
+      <path d="M869 126l6 17 6-14 8 14 5-17 10 10 2-16" fill="none" stroke="#d2b87a" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="865" cy="88" r="8" fill="#15372e"/><circle cx="863" cy="86" r="2.5" fill="white"/>
+      <circle cx="880" cy="103" r="6" fill="#f39c75"/>
+    </g>
+    <use xlink:href="#egg" transform="translate(783 262) rotate(-18)" fill="#f3c075"/>
+    <use xlink:href="#egg" transform="translate(822 259) rotate(11)" fill="#fffae2"/>
+    <use xlink:href="#egg" transform="translate(852 271) rotate(30) scale(.92)" fill="#d79a50"/>
+    <path d="M728 253Q804 270 895 249Q877 287 793 280Q742 278 728 253" fill="#b97b37"/>
+    <path d="M736 251Q816 282 886 247M749 262Q818 290 881 257M747 249Q815 269 897 256" fill="none" stroke="#efb851" stroke-width="4" stroke-linecap="round"/>
+    <path fill="url(#paper)" d="M0 0h1200v316H0Z"/>
+    <g font-family="Arial, sans-serif">
+      <g transform="translate(62 61)" fill="none" stroke="#efbd64" stroke-width="3"><path d="M0 9V0h9m10 0h9v9m0 10v9h-9M9 28H0v-9"/><circle cx="14" cy="14" r="5"/></g>
+      <text x="108" y="82" fill="#d0e5bc" font-size="17" font-weight="bold" letter-spacing="3.5">COMPUTER VISION</text>
+      <text x="55" y="178" font-size="90" fill="#fff9e9" font-weight="bold" letter-spacing="-5">Poultry<tspan fill="#efbc62">Sense</tspan></text>
+      <text x="62" y="231" fill="#ecf3d8" font-size="26">One nest. A camera. A daily egg count.</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 340" width="1000" height="340" role="img" aria-labelledby="heading">
+<title id="heading">In the live view, one blue region selects the two eggs in the nest. In the label editor all three visible eggs need individual boxes.</title>
+<defs>
+  <g id="egg">
+    <ellipse cx="5" cy="25" rx="28" ry="9" fill="#173f34" opacity=".22"/>
+    <path fill="#fff5d3" d="M-24 6C-23-10-12-33 0-33S23-10 24 6C26 39-26 39-24 6"/>
+    <path d="M-17 2Q-13-19-3-22" fill="none" stroke="white" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g id="scene">
+    <rect width="480" height="340" rx="20" fill="#113e33"/>
+    <path d="M0 82H480V256H0Z" fill="#46765a"/>
+    <ellipse cx="173" cy="179" rx="127" ry="60" fill="#e2a452"/>
+    <ellipse cx="173" cy="173" rx="114" ry="49" fill="#96582a"/>
+    <g fill="none" stroke-width="4" stroke-linecap="round" stroke="#f3c46d">
+      <path d="M47 159Q116 102 242 123M68 137Q209 79 302 170M52 195Q135 269 280 207M64 188Q131 248 279 201M88 217Q201 262 301 185"/>
+    </g>
+    <use xlink:href="#egg" x="131" y="169"/><use xlink:href="#egg" x="211" y="158"/><use xlink:href="#egg" x="397" y="177"/>
+  </g>
+</defs>
+<g font-family="Arial,sans-serif" text-anchor="middle" fill="#fff9e8">
+  <use xlink:href="#scene"/>
+  <text x="240" y="51" font-weight="bold" font-size="29">Live camera</text>
+  <rect x="27" y="94" width="291" height="151" rx="3" stroke="#61ddff" stroke-width="5" fill="none"/>
+  <text x="240" y="292" font-size="23">One nest region</text>
+  <text x="240" y="320" font-size="20" fill="#b9e9ef">2 eggs inside the blue box</text>
+  <g transform="translate(520)">
+    <use xlink:href="#scene"/>
+    <text x="240" y="51" font-weight="bold" font-size="29">Training labels</text>
+    <g fill="none" stroke="#ffdb54" stroke-width="4">
+      <rect x="104" y="133" width="54" height="68"/>
+      <rect x="184" y="122" width="54" height="68"/>
+      <rect x="370" y="141" width="54" height="68"/>
+    </g>
+    <text x="240" y="292" font-size="23">One label per object</text>
+    <text x="240" y="320" font-size="20" fill="#ffdb54">3 eggs visible in the image</text>
+  </g>
+</g></svg>

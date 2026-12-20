@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="225" viewBox="0 0 1080 225" role="img" aria-labelledby="title">
+<title id="title">Live camera frames are processed on device. Stable counts can be saved. Training uses sampled videos, reviewed labels and a separate training run.</title>
+<g font-family="Arial,sans-serif">
+<g transform="translate(0 0)" fill="#164937">
+<rect width="1080" height="106" rx="19" fill="#e6f1e3"/>
+<rect width="153" height="106" rx="19" fill="#174938"/>
+<text x="76" y="61" fill="#f4f8ed" font-size="24" font-weight="bold" text-anchor="middle">Live view</text>
+<g transform="translate(184 36)">
+<path d="M3 5h13v14H3zM16 10l6-4v12l-6-4" stroke="currentColor" color="#247250" fill="none" transform="scale(1.42)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="48" y="25" font-size="23" font-weight="bold">Camera frames</text>
+<path d="M248 17h26m-8-8 8 8-8 8" fill="none" stroke="#68a078" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(490 36)">
+<path d="M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5M12 6c-2 0-5 6-5 8a5 5 0 0010 0c0-2-3-8-5-8z" stroke="currentColor" color="#247250" fill="none" transform="scale(1.42)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="48" y="25" font-size="23" font-weight="bold">Run YOLO11n</text>
+<path d="M248 17h26m-8-8 8 8-8 8" fill="none" stroke="#68a078" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(796 36)">
+<path d="M4 5a8 3 0 0 0 16 0 8 3 0 0 0-16 0v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0016 0" stroke="currentColor" color="#247250" fill="none" transform="scale(1.42)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="48" y="25" font-size="23" font-weight="bold">Save if enabled</text>
+</g></g>
+<g transform="translate(0 119)" fill="#713c1d">
+<rect width="1080" height="106" rx="19" fill="#fff2d8"/>
+<rect width="153" height="106" rx="19" fill="#edb45a"/>
+<text x="76" y="61" fill="#523214" font-size="24" font-weight="bold" text-anchor="middle">Training</text>
+<g transform="translate(184 36)">
+<path d="M3 3h18v18H3zM7 3v18M17 3v18M3 9h4m-4 6h4m10-6h4m-4 6h4M10 9l4 3-4 3z" stroke="currentColor" color="#955317" fill="none" transform="scale(1.42)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="48" y="25" font-size="23" font-weight="bold">Sample videos</text>
+<path d="M248 17h26m-8-8 8 8-8 8" fill="none" stroke="#bc873f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(490 36)">
+<path d="M3 13V4h13v6M3 17v3h10m-4-8 3 3L22 5" stroke="currentColor" color="#955317" fill="none" transform="scale(1.42)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="48" y="25" font-size="23" font-weight="bold">Review labels</text>
+<path d="M248 17h26m-8-8 8 8-8 8" fill="none" stroke="#bc873f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(796 36)">
+<path d="M8 4H4v4m0-4 5 5m7-5h4v4m0-4-5 5M4 16v4h4m-4 0 5-5m11 1v4h-4m4 0-5-5M9 9h6v6H9z" stroke="currentColor" color="#955317" fill="none" transform="scale(1.42)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="48" y="25" font-size="23" font-weight="bold">Train in Colab</text>
+</g></g>
+</g></svg>
