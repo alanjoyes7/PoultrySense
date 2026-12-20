@@ -28,7 +28,7 @@ For production, turn off Egg check, draw one box around the **whole nest** and e
 | Start here | Explore |
 | --- | --- |
 | **Run locally** | [VS Code setup](GUIDE.md#local-setup) · [Camera controls](GUIDE.md#camera-and-sign-in) |
-| **Improve detection** | [Add videos](GUIDE.md#build-the-dataset) · [Review labels](GUIDE.md#review-boxes) · [Train in Colab](GUIDE.md#train-on-a-gpu) |
+| **Improve detection** | [Add videos](GUIDE.md#build-the-dataset) · [Review labels](GUIDE.md#review-boxes) · [Train in Colab](GUIDE.md#train-on-a-gpu) · [Compare models](GUIDE.md#test-and-replace-the-detector) |
 | **Understand the system** | [YOLO explained](GUIDE.md#what-yolo-predicts) · [Architecture](GUIDE.md#how-the-parts-fit) · [Deployment](GUIDE.md#hosting-and-collaboration) |
 
-**Pilot results** · On 11 held-out frames, the detector matched 28 of 35 egg labels and 15 of 48 bird labels. Bird counts are experimental. Check totals by hand. [Full results and limitations →](GUIDE.md#current-model-and-limitations)
+**Pilot results** · On 11 held-out frames, the packaged browser detector matched 28 of 35 egg labels and 16 of 48 bird labels. Bird counts are experimental. Check totals by hand. [Full results and limitations →](GUIDE.md#current-model-and-limitations)

@@ -176,9 +176,10 @@ function browserCamera(panel, canvas, status, button) {
         (b - y) * height,
       );
     }
-    status.textContent = eggCheck.checked
+    const counts = eggCheck.checked
       ? "Live · Possible eggs " + eggs
       : "Live · Birds " + birds + " · Eggs " + eggs;
+    status.textContent = run.version ? counts + " · " + run.version : counts;
     observe(run, birds, eggs);
   }
   async function toggle() {
@@ -241,6 +242,7 @@ function browserCamera(panel, canvas, status, button) {
         signal: run.controller.signal,
       });
       if (!res.ok) return fail();
+      run.version = res.headers.get("X-Model-Version");
       const model = await res.arrayBuffer();
       if (current === run) worker.postMessage({ model }, [model]);
     } catch (error) {

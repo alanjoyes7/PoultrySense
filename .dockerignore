@@ -7,4 +7,5 @@
 !cloud_media.py
 !PoultrySense_Colab.ipynb
 !models/
-!models/shed-best.onnx
+!models/model2.onnx
+!model_store.py

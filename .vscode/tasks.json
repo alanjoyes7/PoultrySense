@@ -235,13 +235,23 @@
       }
     },
     {
+      "label": "PoultrySense \u00b7 Import and compare latest Colab ZIP",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": ["vision/update_model.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
       "label": "PoultrySense \u00b7 Test trained shed video",
       "type": "process",
       "command": "${workspaceFolder}/.edge/Scripts/python.exe",
       "args": [
         "vision/monitor.py",
         "--weights",
-        "models/shed-best.pt",
+        "models/${input:model}.pt",
+        "--conf",
+        "0.36",
         "--source",
         "${input:source}"
       ],
@@ -250,6 +260,12 @@
     }
   ],
   "inputs": [
+    {
+      "id": "model",
+      "type": "promptString",
+      "description": "Trusted checkpoint name without extension, e.g. model3",
+      "default": "model2"
+    },
     {
       "id": "source",
       "type": "promptString",

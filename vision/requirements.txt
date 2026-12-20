@@ -3,4 +3,6 @@ requests==2.34.2
 ultralytics==8.4.249
 lap==0.5.14
 PyYAML==6.0.5
+playwright==1.66.1
+filelock>=3.16
 -r ../requirements.txt

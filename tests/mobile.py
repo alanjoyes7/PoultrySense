@@ -53,7 +53,10 @@ try:
             print(status)
             assert status.startswith("Live")
         live()
-        assert "Birds 2" in page.locator("#camera-status").inner_text()
+        status = page.locator("#camera-status").inner_text()
+        assert "Birds " in status and "Eggs " in status and " · model" in status
+        if status.endswith("model2"):
+            assert "Birds 2" in status
         page.wait_for_timeout(2400)
         with app.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]==0

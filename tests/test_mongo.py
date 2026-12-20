@@ -92,3 +92,44 @@ def test_media(cloud):
     assert cloud.post("/api/sharing/stop", headers=admin).is_success
     assert cloud.post("/upload", headers=code, content=video).status_code == 401
     assert cloud.get("/training/dataset", headers=training).status_code == 401
+
+
+def test_live_detector(cloud, tmp_path, monkeypatch):
+    import onnx
+    import requests
+    import model_store as store
+    from vision.update_model import SITE, hosted_upload
+
+    endpoint = "/api/mobile/model"
+    base = store.packaged()
+    assert cloud.get(endpoint + "/info", headers=admin).json() == base
+    assert cloud.put(endpoint, headers=device).status_code == 401
+    payload = store.model_path(base["version"]).read_bytes()
+    model = onnx.load_model_from_string(payload)
+    first = model.graph.initializer[0]
+    first.raw_data = bytes(len(first.raw_data))
+    candidate = model.SerializeToString()
+    target = {"version": "model4", "sha256": store.digest(candidate)}
+    assert target["sha256"] != base["sha256"]
+    headers = {**admin, "If-Match": base["sha256"], "X-Model-Version": "model4",
+               "X-Model-SHA256": target["sha256"]}
+    assert cloud.put(endpoint, headers=headers, content=b"bad").status_code == 422
+    wrong = {**headers, "X-Model-SHA256": store.digest(b"bad")}
+    assert cloud.put(endpoint, headers=wrong, content=b"bad").status_code == 422
+    assert cloud.get(endpoint, headers=admin).content == payload
+
+    def request(method, url, headers, allow_redirects, timeout, data=None):
+        assert url.startswith(SITE + "/") and not allow_redirects
+        return cloud.request(method, url.removeprefix(SITE), headers=headers, content=data)
+
+    monkeypatch.setattr(requests, "request", request)
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    (tmp_path / ".env").write_text(f"MODEL_SITE={SITE}\nADMIN_TOKEN={'a'*32}\n")
+    hosted_upload(base, target, candidate)
+    hosted_upload(base, target, candidate)  # recovery after interrupted verification
+    assert cloud.get(endpoint + "/info", headers=admin).json() == target
+    assert cloud.put(endpoint, headers=headers, content=candidate).status_code == 409
+    assert cloud.post("/api/reset", headers=admin, json={"confirmation": "RESET"}).is_success
+    assert cloud.get(endpoint, headers=admin).content == candidate
+    hosted_upload(target, base, payload)
+    assert cloud.get(endpoint, headers=admin).content == payload

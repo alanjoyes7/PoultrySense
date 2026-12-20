@@ -36,7 +36,7 @@ A score such as **Egg 93%** expresses the model's confidence for that candidate.
 ### What happens inside the browser
 
 1. [mobile.js](static/mobile.js) requests video permission, prefers the rear camera and captures one frame at a time. It keeps the aspect ratio and pads the input to 416 × 416 pixels.
-2. [detector.mjs](static/detector.mjs) loads the authenticated [ONNX model](models/shed-best.onnx) in a Web Worker. ONNX Runtime Web runs the model using WebAssembly. The worker converts red, green and blue values from 0–255 to 0–1.
+2. [detector.mjs](static/detector.mjs) loads the active ONNX model through an authenticated download in a Web Worker. ONNX Runtime Web runs the model using WebAssembly. The worker converts red, green and blue values from 0–255 to 0–1.
 3. The **backbone** extracts patterns such as edges, textures and shapes. The **neck** combines features at different scales. The **detection head** predicts box locations and class scores.
 4. This export has output shape `[1, 6, 3549]`. That means one frame, six values per candidate (centre x, centre y, width, height, bird score and egg score) and 3,549 candidates. Most candidates have low scores.
 5. The worker chooses the stronger class, filters low scores and applies **non-maximum suppression**. If two boxes of the same class overlap heavily, the stronger one survives. The overlap threshold is 0.45 intersection over union, or IoU. IoU is the area shared by the boxes divided by the total area they cover together.
@@ -61,7 +61,7 @@ The first number is the class ID. The remaining values are fractions of image wi
 3. Compute **loss**, a numerical measure of error. In the logs, `cls_loss` concerns class scores, `box_loss` concerns box alignment, and `dfl_loss` helps the model estimate the box edges more precisely.
 4. Backpropagation calculates how the trainable weights contributed to the error. The AdamW optimizer uses those gradients to adjust the weights. Frozen layers keep their weights.
 5. Repeat across the training set. One pass through it is an **epoch**. Check validation performance each epoch, keep the best checkpoint and stop when improvement stalls.
-6. Evaluate the chosen model on separate test footage. Export to ONNX, compare the browser output, then deploy the selected file. The web app keeps using its current model until that deliberate replacement.
+6. Evaluate the chosen model on separate test footage. Export to ONNX, compare the browser output, then deploy the selected file. The [model updater](#test-and-replace-the-detector) handles comparison and activation using only validation data.
 
 The local pilot used batch 8, 416-pixel inputs and a maximum of 22 epochs. Epoch 12 performed best. Training ended at epoch 20 after eight epochs without improvement. The Colab notebook is a **new experiment** with a different schedule. It can run for up to 60 epochs and starts from the general pretrained model again. Use the combined dataset so it sees the older examples too.
 
@@ -140,7 +140,7 @@ Five minutes at 30 fps contain **9,000 original frames**. The default interval g
 
 **Do I draw everything myself?** Review every image you include. Keep the correct proposals. Add the missing objects and fix incorrect boxes. If the image has two birds and three eggs and the editor proposes two birds and two eggs correctly, draw just the missing egg and save. If all five are correct, press **S**. If all are missed, draw all five. A blank proposal can mean the detector failed. Press **N** only when you have verified that neither class is present.
 
-The default proposal models are `models/yolo11n.pt` for birds and `models/poultry.pt` for eggs. With `--weights models/shed-v2.pt`, one trusted custom model proposes both classes. Existing labels and cached proposals are skipped. The command never silently replaces them. The preview you see on your phone uses a separate exported ONNX file.
+The default proposal models are `models/yolo11n.pt` for birds and `models/poultry.pt` for eggs. With `--weights models/model2.pt`, one trusted custom model proposes both classes. Existing labels and cached proposals are skipped. The command never silently replaces them. The preview you see on your phone uses a separate exported ONNX file.
 
 In this project 26 sampled frames are still pending. Finishing the new videos alone may leave the current ZIP unchanged. You can explicitly [export only the saved labels](#review-boxes) while postponing difficult frames. Consider returning to them later so crowded scenes are represented.
 
@@ -220,13 +220,13 @@ py -3.12 -m venv .edge
 code .
 ```
 
-In VS Code select **Python → Select Interpreter** and choose `.edge\Scripts\python.exe`. The commands use that interpreter explicitly. The download helper checks the hashes of the baseline bird and egg models. The browser ONNX file is tracked. Source video, custom PyTorch checkpoints, database and training dataset are private and must be restored separately on a fresh PC.
+In VS Code select **Python → Select Interpreter** and choose `.edge\Scripts\python.exe`. The commands use that interpreter explicitly. The download helper checks the hashes of the baseline bird and egg models. Git tracks the initial browser model. Install Google Chrome to compare models. Source video, custom PyTorch checkpoints, database and training dataset are private and must be restored separately on a fresh PC.
 
 | Command | Purpose |
 | --- | --- |
-| `.\.edge\Scripts\python start.py` | Local dashboard with the same browser detector as the hosted site. |
+| `.\.edge\Scripts\python start.py` | Local dashboard with the locally selected browser detector. |
 | `.\.edge\Scripts\python start.py --camera` | Server webcam, Python tracking and automatic local reporting with the two baseline models. |
-| `.\.edge\Scripts\python start.py --camera --weights models/shed-v2.pt` | Python camera with this machine's new custom checkpoint. |
+| `.\.edge\Scripts\python start.py --camera --weights models/model2.pt` | Python camera with this PC’s second checkpoint. |
 | `.\.edge\Scripts\python start.py --port 8001` | Use a different port if 8000 is busy. Open the matching dashboard URL. |
 | `Invoke-RestMethod http://127.0.0.1:8000/health` | Check storage connectivity. |
 | `git status --short` | Inspect changes before committing. |
@@ -282,7 +282,7 @@ Use **0 = bird** and **1 = egg**. Draw one tight rectangle around each visible o
 .\.edge\Scripts\python vision/update_dataset.py --prepare-only
 
 # Alternative for future footage, use your trusted model for new proposals
-.\.edge\Scripts\python vision/update_dataset.py --prepare-only --weights models/shed-v2.pt
+.\.edge\Scripts\python vision/update_dataset.py --prepare-only --weights models/model2.pt
 
 # Resume pending labels, or inspect saved labels with backups
 .\.edge\Scripts\python vision/annotate.py --dataset shed_dataset
@@ -305,34 +305,62 @@ Use [Google Colab](https://colab.research.google.com/) and the [project notebook
 4. At the upload prompt choose only **PoultrySense-Shed.zip**. Do not upload `.env`, your whole repository or raw videos. Wait for the split counts. For this release expect **82 / 25 / 11**.
 5. Inspect the sample boxes. Correct significant errors locally and rebuild the ZIP before continuing.
 6. Run training. The notebook fine-tunes YOLO11n with 416-pixel inputs, batch 8, up to 60 epochs and early stopping. If GPU memory runs out, try batch 4 or 2. It starts from the general pretrained checkpoint using all exported training examples.
-7. Download `candidate.pt` when prompted. Inspect validation precision, recall and prediction examples. A larger mAP alone does not guarantee fewer counting mistakes.
-8. Run final evaluation and export after choosing the model. Save `PoultrySense-results.zip` before the runtime closes. It includes `candidate.pt`, `candidate.onnx`, metrics and plots. Keep these private because plots can contain footage.
-9. Extract the result to a new folder. If your browser renamed the ZIP, adjust the source path.
-
-```powershell
-Expand-Archive "$HOME\Downloads\PoultrySense-results.zip" -DestinationPath .\runs\colab-candidate
-```
+7. Confirm the checkpoint exists and inspect the sample predictions. Run the final export cell. Download **PoultrySense-results.zip** to Downloads. Keep this ZIP private because its plots may show your footage.
+8. Keep the original **PoultrySense-Shed.zip** in the project root until the comparison finishes. Use the next command on the PC that holds your numbered models.
 
 ## Test and replace the detector
 
-Only load checkpoints you created or trust. Training and deploying are separate steps.
+### One command after Colab
+
+From the project folder, with Google Chrome installed, run this in PowerShell. The updater starts its own hidden browser. You can leave the dashboard closed.
 
 ```powershell
-# Compare candidates on validation first
-.\.edge\Scripts\python vision/evaluate.py --weights models/shed-v2.pt
-.\.edge\Scripts\python vision/evaluate.py --weights runs/colab-candidate/candidate.pt
-
-# Check a separate new video without publishing anything (replace filename)
-.\.edge\Scripts\python vision/monitor.py --weights runs/colab-candidate/candidate.pt --source "videos/test/new-clip.mp4" --conf 0.36
-
-# Optional live Python webcam test. Draw a nest and press Enter. Q exits.
-.\.edge\Scripts\python vision/monitor.py --weights models/shed-v2.pt --source 0 --select-nest --conf 0.36
-
-# Final evaluation on the labelled test set
-.\.edge\Scripts\python vision/evaluate.py --weights runs/colab-candidate/candidate.pt --split test
+.\.edge\Scripts\python vision/update_model.py
 ```
 
-The evaluation script uses the ZIP directly, square 416-pixel preprocessing and one match per ground-truth box at IoU ≥ 0.5. Compare models on validation. Repeatedly tuning on the test score makes it less useful as an independent check.
+Or choose **Terminal → Run Task → PoultrySense · Import and compare latest Colab ZIP** in VS Code.
+
+1. Finds the most recently modified `PoultrySense-results.zip` in your Downloads folder, including copies such as `PoultrySense-results (2).zip`. Use `--zip "D:\path\results.zip"` for a different location.
+2. Saves the checkpoint as `models/modelN.pt`, the browser export as `models/modelN.onnx` and reports under `runs/modelN/`. Only learned weights compatible with the bundled YOLO11n graph are accepted. The updater never executes the downloaded PyTorch checkpoint.
+3. Assigns the next number **on this PC at import**. Identical browser weights reuse their number, even if the ZIP was renamed. A model keeps its number when it loses the comparison. The general pretrained files `yolo11n.pt` and `poultry.pt` have separate jobs.
+4. Runs both browser detectors on the same validation frames. The terminal shows matches, extra detections, misses, precision, recall and F1. See `runs/modelN/val-vs-modelK.json` for the exact figures.
+5. Activates a passing detector. Stop and restart **Start camera** on each device to see the new model number beside the live counts. The browser always loads the chosen ONNX export. Python webcam workers still use the file selected with `--weights`.
+
+**How a model wins** · A match needs the correct class and at least 50% overlap by intersection over union. A label can match once. The normal camera thresholds are 36% for birds and 60% for eggs. Precision is the fraction of detections that match. Recall is the fraction of labels found. F1 is the harmonic mean of the two.
+
+The default rule requires at least 10 validation images and labels for both classes. Average F1 across birds and eggs must increase by at least **one percentage point**. Neither class can lose F1. Both false egg detections and missed eggs must stay the same or decrease. The updated notebook records a dataset checksum. A mismatch blocks activation. Older ZIPs lack this check, so use them only with their original data.
+
+### Test without changing the live app
+
+```powershell
+# Import and compare the latest ZIP while keeping the current detector
+.\.edge\Scripts\python vision/update_model.py --dry-run
+
+# List the versions on this PC and compare a specific number
+.\.edge\Scripts\python vision/update_model.py --list
+.\.edge\Scripts\python vision/update_model.py --compare model3
+
+# Independent held-out evaluation after choosing a model
+.\.edge\Scripts\python vision/update_model.py --test model3
+
+# See boxes on a video, then optionally try the webcam. Press Q to exit.
+.\.edge\Scripts\python vision/monitor.py --weights models/model3.pt --source "videos/egg1.mp4" --conf 0.36
+.\.edge\Scripts\python vision/monitor.py --weights models/model3.pt --source 0 --conf 0.36
+```
+
+Replace `model3` with your number. Only open trusted `.pt` files. These preview commands keep counts out of the farm. Use `videos/egg1.mp4` for a quick check and a fresh clip in `videos/test/` for a more meaningful one. Look for false eggs in an empty nest, missed eggs next to each other, and extra boxes on crowded birds. Python and browser predictions can differ slightly. Use the browser validation report for the activation decision. Repeated tuning against the test set makes it less informative.
+
+### Publishing and rollback
+
+The owner PC uses `MODEL_SITE=https://poultrysense.onrender.com` and the matching `ADMIN_TOKEN` in its private `.env`. Only a passing browser model is uploaded to the farm. The updater checks the live version and checksum before publishing and verifies the download afterward. MongoDB keeps one active detector across farm resets and code deployments. The project ships with `model2` as its initial browser detector. No Git push or Render redeploy is needed for a new set of weights.
+
+With `MODEL_SITE` absent, the command updates only the local SQLite-backed dashboard started by `start.py`. A training collaborator should use `--dry-run` and send the results ZIP to the owner privately. Never share the owner key. Keep private backups of `models/`, `runs/`, `.local/active-model.json`, `.local/previous-model.json` and your dataset. A fresh clone only has the packaged browser model.
+
+If a network error interrupts verification, rerun the same command with the same ZIP. If the live detector differs from both local versions, restore your original model folder and active pointer from backup before retrying. If the new detector performs poorly in real conditions, this command switches back to the previous active version after a successful promotion.
+
+```powershell
+.\.edge\Scripts\python vision/update_model.py --rollback
+```
 
 **Local training option** · For an existing dataset with pending labels, extract the curated ZIP to a fresh folder first. The command regenerates a local YAML path. CPU training can be slow.
 
@@ -344,36 +372,18 @@ Expand-Archive .\PoultrySense-Shed.zip -DestinationPath .\runs\labelled
 
 ### Current model and limitations
 
-The local pilot used YOLO11n at 416 px, batch 8, frozen first 10 layers, AdamW and seed 17. Training stopped at epoch 20 of 22 and kept epoch 12. The best validation mAP50 was 0.618. The current PyTorch checkpoint is `models/shed-v2.pt` on the training PC. The older `models/shed-best.pt` is separate. The web service loads **models/shed-best.onnx**.
+The pilot **model1** and the second local run **model2** are separate checkpoints. Model2 trained at 416 px with batch 8, the first 10 layers frozen, AdamW and seed 17. Training stopped at epoch 20 of 22 and kept epoch 12. The best validation mAP50 was 0.618.
 
-| Held-out class | Matched | Missed | Extra | Precision | Recall |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Bird | 15 | 33 | 41 | 26.8% | 31.2% |
-| Egg | 28 | 7 | 1 | 96.6% | 80.0% |
+**First Colab comparison** · Model3 found 46 of 56 labelled eggs on 25 validation frames. Model2 found 44. Extra egg detections increased from 9 to 11, so model2 stayed active. The results below are a separate browser test on 11 held-out frames.
 
-These are frame-level measurements against approximate labels on **11 frames**. They do not measure unique birds, daily production or performance on all phones. False bird detections are common. Prioritize more independent, carefully labelled clips and negative examples before automating decisions.
+| Model | Class | Matched | Missed | Extra | Precision | Recall |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| model2 | Bird | 16 | 32 | 39 | 29.1% | 33.3% |
+| model3 | Bird | 22 | 26 | 48 | 31.4% | 45.8% |
+| model2 | Egg | 28 | 7 | 2 | 93.3% | 80.0% |
+| model3 | Egg | 31 | 4 | 4 | 88.6% | 88.6% |
 
-### Switch the web model
-
-1. Confirm the candidate uses class 0 bird, class 1 egg, fixed input `[1,3,416,416]` and raw output `[1,6,3549]`. The supplied notebook checks output dimensions. Replacing a PyTorch file alone does not update the site.
-2. With a clean Git working tree and the old browser model backed up, copy the new export. Test on localhost using the browser camera.
-
-```powershell
-Copy-Item models/shed-best.onnx runs/colab-candidate/previous.onnx
-Copy-Item runs/colab-candidate/candidate.onnx models/shed-best.onnx
-.\.edge\Scripts\python start.py
-```
-
-3. Compare egg, empty-nest and crowded scenes. Stop the server. If worse, copy `previous.onnx` back. If better, commit the tracked browser model.
-
-```powershell
-git add -- models/shed-best.onnx
-git diff --cached --stat
-git commit -m "Update validated browser detector"
-git push origin main
-```
-
-4. In Render open the web service and choose **Manual Deploy → Deploy latest commit** if automatic deploys are off. Wait for Live, reload the dashboard and retest. Keep the previous version for rollback.
+These are frame-level measurements against approximate labels. They do not measure unique birds, daily production or performance on all phones. Check totals by hand. Add independent, carefully labelled clips, including empty scenes.
 
 ## Hosting and collaboration
 
@@ -390,7 +400,7 @@ To report counts to the original hosted farm from a separate Python camera worke
 ```powershell
 $env:FARM_URL = 'https://poultrysense.onrender.com'
 $env:DEVICE_TOKEN = ((Get-Content .env | Where-Object { $_ -match '^DEVICE_TOKEN=' }) -split '=', 2)[1].Trim()
-.\.edge\Scripts\python vision/monitor.py --weights models/shed-v2.pt --source 0 --select-nest --publish
+.\.edge\Scripts\python vision/monitor.py --weights models/model2.pt --source 0 --select-nest --publish
 Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
 ```
 
@@ -406,6 +416,7 @@ Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
 | `static/contribute.*`, `static/sharing.js` | Guest uploads, training downloads and owner inbox |
 | `vision/update_dataset.py`, `extract.py`, `auto_label.py`, `annotate.py` | Recording fingerprints, frame sampling, draft boxes and review |
 | `vision/export_shed.py`, `train.py`, `evaluate.py`, `PoultrySense_Colab.ipynb` | Gallery, validation, ZIP packaging, training and evaluation |
+| `vision/update_model.py`, `vision/browser_score.py`, `model_store.py` | Numbered imports, browser comparison, activation, cloud publication and rollback |
 | `vision/monitor.py`, `live.py`, `worker.py` | Python YOLO, ByteTrack, camera lifetime and optional marker reporting |
 | `models/`, `videos/`, `shed_dataset/`, `runs/`, `data/` | Models, original footage, labelled data, experiment outputs and local farm storage |
 | `firmware/`, `tests/`, `.vscode/` | ESP32 prototype, checks and VS Code run tasks |
@@ -439,6 +450,6 @@ Browser tests require Chrome. The mobile test uses a simulated camera. `tests/we
 | Sensors offline | The server has no recent sensor packet. Camera inference can still work. |
 | ZIP unchanged | Review skipped frames or explicitly run the labelled-only export. Training never runs automatically after uploading. |
 | Upload or training fails | Check invitation code, storage, file format, GPU allocation and label validation. Restore the complete dataset backup if the import index is missing. |
-| Site still shows the previous detector | Check the deployed commit, restart the camera and reload the tab. Ensure the tracked ONNX model was updated. |
+| Site still shows the previous detector | Check the validation decision and `--list`. Confirm the live download was verified. Reload the dashboard and restart the camera. |
 
 Keep recordings, local databases, training archives, API keys, device configuration and training outputs out of commits. Check model and runtime licensing before wider distribution.

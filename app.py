@@ -12,10 +12,13 @@ from datetime import datetime, timedelta, timezone
 from statistics import mean
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+
+import model_store
 
 ADMIN = os.getenv("ADMIN_TOKEN", "")
 DEVICE = os.getenv("DEVICE_TOKEN", "")
@@ -411,7 +414,47 @@ def add_event(data):
 
 @app.get("/api/mobile/model", dependencies=[Depends(camera_access)])
 def mobile_model():
-    return FileResponse("models/shed-best.onnx", media_type="application/octet-stream")
+    stored = mongo.db.detectors.find_one({"_id": "active"}) if mongo else None
+    info = stored or (model_store.packaged() if mongo else model_store.local_info())
+    headers = {"X-Model-Version": info["version"], "X-Model-SHA256": info["sha256"]}
+    if stored:
+        return Response(
+            stored["weights"], media_type="application/octet-stream", headers=headers
+        )
+    return FileResponse(
+        model_store.model_path(info["version"]),
+        media_type="application/octet-stream",
+        headers=headers,
+    )
+
+
+@app.get("/api/mobile/model/info", dependencies=[Depends(admin)])
+def model_info():
+    return model_store.cloud_info(mongo.db) if mongo else model_store.local_info()
+
+
+@app.put("/api/mobile/model", dependencies=[Depends(admin)])
+async def update_model(
+    request: Request,
+    x_model_version: str = Header(pattern=f"^{model_store.VERSION}$"),
+    x_model_sha256: str = Header(pattern="^[a-f0-9]{64}$"),
+    if_match: str = Header(pattern="^[a-f0-9]{64}$"),
+):
+    if mongo is None:
+        raise HTTPException(409, "Use the local model updater.")
+    size = request.headers.get("content-length", "")
+    if not size.isdecimal() or not 0 < int(size) <= model_store.MAX_BYTES:
+        raise HTTPException(413, "Expected an ONNX detector up to 14 MiB")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > int(size):
+            raise HTTPException(413, "Invalid detector size")
+        data.extend(chunk)
+    if len(data) != int(size) or model_store.digest(data) != x_model_sha256:
+        raise HTTPException(422, "Incomplete detector upload")
+    return await run_in_threadpool(
+        model_store.publish, mongo.db, if_match, x_model_version, bytes(data)
+    )
 
 
 class CameraObservation(Model):
