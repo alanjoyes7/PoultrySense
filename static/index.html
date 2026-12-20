@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PoultrySense · Farm monitor</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+    <script defer src="/static/sharing.js"></script>
+    <script defer src="/static/camera.js"></script>
+    <script defer src="/static/production.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <strong class="brand"
+          ><svg viewBox="0 0 44 44" width="38" aria-hidden="true">
+            <rect width="44" height="44" rx="13" fill="#dffa91" />
+            <path
+              fill="#194838"
+              d="M9 29Q13 27 13 19Q13 13 20 13Q16 5 23 10Q29 5 28 14L36 19L30 21Q30 36 9 29"
+            />
+            <circle cx="24" cy="17" r="2" fill="white" /></svg
+          >PoultrySense</strong
+        >
+        <nav hidden>
+          <button data-page="Overview">Overview</button
+          ><button data-page="Flock">My flock</button
+          ><button data-page="Activity">Event log</button
+          ><button data-page="Settings">Settings</button>
+        </nav>
+        <span id="mode"></span>
+      </div>
+    </header>
+    <main class="wrap">
+      <form id="login" hidden class="panel">
+        <h1>Farm access</h1>
+        <label
+          >Access key<input
+            type="password"
+            required
+            autocomplete="current-password"
+            name="key" /></label
+        ><button class="primary">Sign in</button>
+      </form>
+      <div id="error" role="alert"></div>
+      <div id="nest-workspace" hidden>
+      <section class="panel" id="camera" hidden>
+        <div class="row">
+          <div><h2>Live camera</h2><p id="camera-status" role="status">Camera off</p></div>
+          <button class="primary" id="camera-toggle">Start camera</button>
+        </div>
+        <p id="camera-model"></p>
+        <canvas id="preview" hidden aria-label="Local camera with bird tracks and egg detections"></canvas>
+        <div class="row"><small id="zone-note">Drag on the video to limit egg counting to the nest.</small><button id="full-frame" class="link">Use full frame</button></div>
+        <small>Video stays on this PC. The event log saves counts only.</small>
+      </section>
+      <section class="panel" id="production">
+        <div class="row"><h2>Egg production</h2><span class="chip">Today · IST</span></div>
+        <div class="egg-totals">
+          <div><strong id="egg-today">—</strong>Estimated today</div>
+          <div><strong id="egg-picked">—</strong>Collected today</div>
+          <div><strong id="egg-balance">—</strong>In nest</div>
+        </div>
+        <p id="egg-note" role="status">Loading counts…</p>
+        <div class="row">
+          <button id="collect" class="primary" disabled>Collect eggs</button>
+          <button id="undo-egg" class="link" disabled>Undo last increase</button>
+        </div>
+        <small>One nest · A hidden egg stays counted until you confirm collection. Hen records are separate.</small>
+      </section>
+      </div>
+      <section class="panel" id="egg-history" hidden>
+        <div class="row"><h2>Egg history</h2><select id="egg-days" aria-label="History period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+        <div id="egg-graphs"></div>
+        <details><summary>Recent counts and collections</summary><div id="egg-log"></div></details>
+      </section>
+      <div id="content"></div>
+    </main>
+    <dialog><form id="modal"></form></dialog>
+  </body>
+</html>

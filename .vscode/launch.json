@@ -1,0 +1,51 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Camera preview",
+      "type": "debugpy",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "program": "${workspaceFolder}/vision/monitor.py",
+      "args": [
+        "--select-nest"
+      ],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Track birds",
+      "type": "debugpy",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "program": "${workspaceFolder}/vision/monitor.py",
+      "args": [
+        "--birds-only"
+      ],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Live dashboard",
+      "type": "debugpy",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "program": "${workspaceFolder}/start.py",
+      "args": [
+        "--camera"
+      ],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Train YOLO",
+      "type": "debugpy",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "program": "${workspaceFolder}/vision/train.py",
+      "args": [],
+      "console": "integratedTerminal"
+    }
+  ]
+}

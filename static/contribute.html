@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PoultrySense · Video contributions</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/contribute.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><strong class="brand">PoultrySense</strong><span>Field recordings</span></div></header>
+<main class="wrap">
+  <h1>Help train the detector</h1>
+  <section class="panel section">
+    <h2>Send shed videos</h2>
+    <p>Choose short clips of birds, egg trays or empty nests. Send only footage you can share for training. Avoid people, voices and identifying details.</p>
+    <form id="send">
+      <label>Upload code<input id="code" type="password" required autocomplete="off"></label>
+      <label>MP4 or MOV · up to 80 MiB each<input id="clips" type="file" accept="video/mp4,video/quicktime,.mov,.mp4" multiple required></label>
+      <button class="primary">Send videos</button>
+    </form>
+    <p id="result" role="status"></p>
+  </section>
+  <section class="panel section">
+    <h2>Train in Colab</h2>
+    <p>Invited trainers can download the reviewed images and notebook with a separate training code. Keep the files private. Upload the notebook to <a href="https://colab.research.google.com/" rel="noreferrer" target="_blank">Google Colab</a>, select a GPU and run the cells. Choose the ZIP when prompted. Send the owner the metrics for comparison.</p>
+    <label>Training code<input type="password" id="trainer" autocomplete="off"></label>
+    <button data-download="notebook">Get notebook</button>
+    <button data-download="dataset">Get dataset</button>
+    <p id="training-result" role="status"></p>
+  </section>
+</main>
+</body>
+</html>

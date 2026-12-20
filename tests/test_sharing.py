@@ -1,0 +1,55 @@
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import sharing
+
+
+def test_isolated_portal(tmp_path):
+    archive = tmp_path / "reviewed.zip"
+    archive.write_bytes(b"reviewed pairs")
+    inbox = tmp_path / "inbox"
+    portal = sharing.contribution_app("friends", None, inbox, archive)
+    upload = {"Authorization": "Bearer friends"}
+    training = {"Authorization": "Bearer train"}
+    sample = b"\x00\x00\x00\x20ftypisom" + b"\x00" * 32
+    with TestClient(portal) as client:
+        assert client.get("/").is_success
+        for path in ("/api/state", "/api/camera/frame", "/api/sharing", "/docs"):
+            assert client.get(path).status_code == 404
+        assert client.post("/api/reset").status_code == 404
+        assert client.post("/upload", content=sample).status_code == 401
+        assert (
+            client.post("/upload", content=sample, headers=training).status_code == 401
+        )
+        assert (
+            client.post("/upload", content=b"x" * 20, headers=upload).status_code == 415
+        )
+        assert client.post("/upload", content=sample, headers=upload).is_success
+        files = list(inbox.iterdir())
+        assert len(files) == 1 and files[0].read_bytes() == sample
+        assert sharing.valid_clip(files[0].name)
+        assert client.get("/training/dataset", headers=training).status_code == 401
+        portal.state.training_key = "train"
+        assert client.get("/training/dataset", headers=upload).status_code == 401
+        assert (
+            client.get("/training/dataset", headers=training).content
+            == archive.read_bytes()
+        )
+        assert client.get("/training/other", headers=training).status_code == 404
+        portal.state.training_key = None
+        assert client.get("/training/dataset", headers=training).status_code == 401
+
+
+def test_local_approval(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sharing.INBOX.mkdir(parents=True)
+    name = "a" * 32 + ".mp4"
+    (sharing.INBOX / name).write_bytes(b"pending")
+    app = FastAPI()
+    sharing.install_sharing(app, lambda: None)
+    with TestClient(app) as client:
+        assert client.get("/api/sharing").json()["inbox"] == [name]
+        assert client.post("/api/inbox/random.txt").status_code == 404
+        assert client.post("/api/inbox/" + name).is_success
+        assert (tmp_path / "videos" / name).read_bytes() == b"pending"
+        assert client.post("/api/inbox/" + name).status_code == 404

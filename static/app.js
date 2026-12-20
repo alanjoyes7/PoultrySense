@@ -1,0 +1,396 @@
+const $ = (s) => document.querySelector(s),
+  content = $("#content"),
+  modal = $("#modal");
+let farm,
+  page = "Overview",
+  metric = "temp",
+  busy = false;
+const esc = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const stamp = (t) =>
+  new Date(t * 1000).toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const icons = [
+  "M3 21V10L12 3l9 7v11H3M9 21v-8h6v8",
+  "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M12 10v8",
+  "M12 2Q4 12 5 16a7 7 0 0 0 14 0Q20 12 12 2ZM9 15q0 3 3 3",
+  "M3 11h18q-1 10-9 10T3 11ZM12 11Q11 3 19 3q0 7-7 8ZM12 11Q12 5 5 5q0 6 7 6",
+];
+async function api(path, body, method = "POST") {
+  const res = await fetch("/api/" + path, {
+    method: body || method === "DELETE" ? method : "GET",
+    headers: {
+      Authorization: "Bearer " + (sessionStorage.keyFarm || ""),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) {
+    $("#camera").hidden = true;
+    $("#nest-workspace").hidden = $("#egg-history").hidden = true;
+    $("#login").hidden = false;
+    content.innerHTML = "";
+    $("nav").hidden = true;
+    throw Error(sessionStorage.keyFarm ? "Invalid access key" : "");
+  }
+  const data = await res.json();
+  if (!res.ok)
+    throw Error(
+      typeof data.detail === "string" ? data.detail : "Please check all fields",
+    );
+  return data;
+}
+function chart() {
+  const points = farm.chart,
+    ys = points.map((p) => p[metric]).filter((n) => n != null);
+  if (ys.length < 2)
+    return '<p class="empty">Waiting for two hourly readings</p>';
+  const lo = Math.min(...ys) - 1,
+    hi = Math.max(...ys) + 1,
+    x = (i) => 52 + (i * 524) / (points.length - 1),
+    y = (n) => 180 - (150 * (n - lo)) / (hi - lo);
+  let plot = "",
+    path = "";
+  points.forEach((p, i) => {
+    if (p[metric] != null) {
+      path +=
+        (i && points[i - 1][metric] != null ? "L" : "M") +
+        x(i) +
+        " " +
+        y(p[metric]);
+      plot +=
+        '<circle r="3" fill="#177956" cx="' +
+        x(i) +
+        '" cy="' +
+        y(p[metric]) +
+        '"><title>' +
+        stamp(p.t) +
+        " · " +
+        p[metric] +
+        "</title></circle>";
+    }
+    if (i % Math.ceil(points.length / 5) === 0)
+      plot +=
+        '<text x="' +
+        x(i) +
+        '" y="211" text-anchor="middle">' +
+        new Date(p.t * 1000).getHours() +
+        ":00</text>";
+  });
+  for (let i = 0; i <= 3; i++) {
+    const v = lo + ((hi - lo) * i) / 3;
+    plot +=
+      '<text x="0" y="' +
+      (y(v) + 5) +
+      '">' +
+      v.toFixed(1) +
+      '</text><path stroke="#e4ebe5" d="M49 ' +
+      y(v) +
+      'H590"/>';
+  }
+  return (
+    '<svg role="img" aria-label="Hourly averages" class="chart" viewBox="0 0 610 225">' +
+    plot +
+    '<path fill="none" stroke="#177956" stroke-width="3" d="' +
+    path +
+    '"/></svg>'
+  );
+}
+const table = (headers, rows) =>
+  '<div class="scroll"><table><thead><tr>' +
+  headers.map((h) => "<th>" + h + "</th>").join("") +
+  "</tr></thead><tbody>" +
+  rows
+    .map(
+      (row) => "<tr>" + row.map((c) => "<td>" + c + "</td>").join("") + "</tr>",
+    )
+    .join("") +
+  "</tbody></table></div>";
+function flock() {
+  return (
+    '<section class="panel section"><div class="row"><h2>Individual hens</h2><button class="link" data-add>+ Register hen</button></div><p>Last 6 hours · Eggs over 24 hours</p>' +
+    (farm.hens.length
+      ? table(
+          [
+            "Hen",
+            "Tag",
+            "Activity",
+            "Feeder reads",
+            "Eggs",
+            "Status",
+            "Actions",
+          ],
+          farm.hens.map((h) => [
+            esc(h.name),
+            h.tag,
+            h.activity == null ? "—" : h.activity + "%",
+            h.visits,
+            h.eggs,
+            '<span class="chip ' + h.status + '">' + h.status + "</span>",
+            '<button class="link" data-hen="' + h.tag + '">View →</button> <button class="remove" data-remove="' + h.tag + '">Remove</button>',
+          ]),
+        )
+      : '<p class="empty">Register your first RFID tag to get started.</p>') +
+    "</section>"
+  );
+}
+function render() {
+  $("#nest-workspace").hidden = $("#egg-history").hidden = page !== "Overview";
+  $("#camera").hidden = !farm.local_camera || page !== "Overview";
+  $("#camera-model").textContent = farm.camera_model
+    ? "Webcam only · " + farm.camera_model
+    : "";
+  const { hens, alerts, latest: l, limits, stale, events } = farm;
+  $("#mode").textContent = stale
+      ? "Shed offline"
+      : "Connected";
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) => b.classList.toggle("active", b.dataset.page === page));
+  let html =
+    '<div class="row"><div><h1>' +
+    {
+      Overview: "Farm overview",
+      Flock: "My flock",
+      Activity: "Event log",
+      Settings: "Farm settings",
+    }[page] +
+    "</h1><p>" +
+    (l.t
+        ? "Last shed reading · " + stamp(l.t)
+        : "Waiting for the first shed reading") +
+    '</p></div><button class="primary" data-refresh>↻ Refresh</button></div>';
+  if (page === "Overview") {
+    html +=
+      '<div class="grid">' +
+      [
+        [
+          "Flock size",
+          hens.length,
+          "hens",
+          hens.filter((h) => ["Watch", "Inspect"].includes(h.status)).length +
+            " need attention",
+        ],
+        ["Temperature", l.temp, "°C", "High at " + limits.temp + "°C"],
+        ["Humidity", l.humidity, "%", "High at " + limits.humidity + "%"],
+        ["Feed left", l.feed, "kg", "Low at " + limits.feed + " kg"],
+      ]
+        .map(
+          ([label, val, unit, note], i) =>
+            `<div class="panel metric"><div class="row"><b>${label}</b><span class="icon"><svg width="21" viewBox="0 0 24 24"><path d="${icons[i]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span></div><div class="number">${i && stale ? "—" : (val ?? "—")} <span>${unit}</span></div><small>${note}</small></div>`,
+        )
+        .join("") +
+      "</div>";
+    html +=
+      '<div class="split"><section class="panel"><div class="row"><h2>Shed trends</h2><select aria-label="Chart measurement" id="metric">' +
+      Object.entries({
+        temp: "Temperature °C",
+        humidity: "Humidity %",
+        feed: "Feed kg",
+      })
+        .map(
+          ([k, v]) =>
+            '<option value="' +
+            k +
+            '" ' +
+            (k === metric ? "selected" : "") +
+            ">" +
+            v +
+            "</option>",
+        )
+        .join("") +
+      "</select></div><small>Past 24 hours · Hourly averages</small>" +
+      chart() +
+      '</section><section class="panel"><div class="row"><h2>Needs attention</h2><span class="chip">' +
+      alerts.length +
+      "</span></div>" +
+      (alerts
+        .map(
+          (a) =>
+            '<div class="notice"><b>Check farm</b><p>' + esc(a) + "</p></div>",
+        )
+        .join("") || '<p class="empty">No active alerts</p>') +
+      "<p>Gas sensor · " +
+      (stale || l.gas == null ? "No reading" : l.gas + " raw ADC") +
+      "</p><small>Inspect flagged birds. These are screening signals only.</small></section></div>";
+  }
+  if (page === "Overview") {
+    html += `<section class="panel section"><div class="row"><h2>Camera observations</h2><b>Birds in view · ${farm.visible?.birds_visible ?? "—"}</b><b>Visible eggs · ${farm.visible?.eggs_visible ?? "—"}</b></div><p>Latest visible counts only. A dash means no recent, stable reading. Confirmed eggs are recorded separately.</p></section>`;
+  }
+  if (["Overview", "Flock"].includes(page)) html += flock();
+  if (page === "Activity")
+    html +=
+      '<section class="panel section"><h2>Latest 60 observations</h2>' +
+      table(
+        ["Time", "Event", "Tag", "Value"],
+        events.map((e) => [
+          stamp(e.t),
+          e.kind.replaceAll("_"," "),
+          e.tag ?? "Unassigned",
+          e.value == null ? "—" : e.value + (e.kind === "activity" ? "%" : ""),
+        ]),
+      ) +
+      "</section>";
+  if (page === "Settings")
+    html +=
+      '<section class="panel section"><h2>Alert thresholds</h2><p>Set limits for your shed. Default values are examples.</p><form id="settings">' +
+      [
+        ["temp", "High temperature °C", -40, 85],
+        ["humidity", "High humidity %", 0, 100],
+        ["feed", "Low feed kg", 0, 10000],
+        ["gas", "High raw gas reading · optional", 0, 4095],
+      ]
+        .map(
+          ([k, n, min, max]) =>
+            `<label>${n}<input type="number" step="any" min="${min}" max="${max}" name="${k}" value="${limits[k] ?? ""}" ${k === "gas" ? "" : "required"}></label>`,
+        )
+        .join("") +
+      '<button class="primary">Save limits</button> <span id="saved"></span></form></section>' +
+      (farm.sharing_available ? '<section class="panel section" id="sharing"><h2>Video contributions</h2><div id="share-controls">Checking link…</div></section>' : '') +
+      '<section class="panel section"><h2>Reset farm</h2><p>Erase hens, events, readings, egg history and the nest balance. Restore default alert limits. Your login, models, videos and training dataset stay intact.</p><button class="remove" data-reset>Reset farm records</button></section>' +
+      "<button data-logout>Sign out</button>";
+  content.innerHTML = html;
+  if ($("#sharing")) showSharing();
+}
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try {
+    farm = await api("state");
+    $("#login").hidden = true;
+    $("nav").hidden = false;
+    $("#error").textContent = "";
+    render();
+  } catch (e) {
+    $("#camera").hidden = true;
+    $("#nest-workspace").hidden = $("#egg-history").hidden = true;
+    $("#error").textContent = e.message;
+    if (farm && $("#login").hidden) {
+      content.innerHTML = '<p class="notice">Farm unavailable. Readings hidden until reconnection.</p><button class="primary" data-refresh>Retry</button>';
+      $("nav").hidden = true;
+    }
+    $("#mode").textContent = "Disconnected";
+  } finally {
+    busy = false;
+  }
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.remove || "reset" in d) {
+    const hen = farm.hens.find(h => h.tag === d.remove);
+    if (d.remove && !hen) return;
+    const question = hen
+      ? `Remove ${hen.name} (${hen.tag}) and delete its individual history? Nest totals stay unchanged.`
+      : "Permanently clear farm records and restore default thresholds? This cannot be undone.";
+    if (!window.confirm(question)) return;
+    b.disabled = true;
+    try {
+      if (hen) await api("hens/" + encodeURIComponent(hen.tag), undefined, "DELETE");
+      else {
+        if (window.prompt("Type RESET to permanently clear farm records.") !== "RESET") return;
+        await api("reset", {confirmation: "RESET"});
+        location.reload();
+        return;
+      }
+      if ($("dialog").open) $("dialog").close();
+      await refresh();
+    } catch (err) {
+      ($("dialog").open ? $("#modal [role=alert]") : $("#error")).textContent = err.message;
+    } finally { b.disabled = false; }
+    return;
+  }
+  if (d.page) {
+    page = d.page;
+    render();
+  }
+  if ("refresh" in d) refresh();
+  if ("logout" in d) {
+    sessionStorage.removeItem("keyFarm");
+    location.reload();
+  }
+  if ("close" in d) $("dialog").close();
+  if ("add" in d || d.hen) {
+    const h = farm.hens.find((h) => h.tag === d.hen);
+    modal.innerHTML =
+      '<div class="row"><h2>' +
+      (h ? esc(h.name) + " · " + h.tag : "Register hen") +
+      '</h2><button type="button" data-close aria-label="Close">✕</button></div>' +
+      (h
+        ? "<p>" +
+          h.reason +
+          "</p>" +
+          table(
+            ["Window", "Activity", "Reads"],
+            h.history.map((s, i) => [
+              i ? i + " days ago" : "Last 6h",
+              s.activity == null ? "—" : s.activity + "%",
+              s.visits,
+            ]),
+          ) +
+          '<input type="hidden" name="tag" value="' +
+          h.tag +
+          '"><button class="primary">Record confirmed egg</button> <button type="button" class="remove" data-remove="'+h.tag+'">Remove hen</button>'
+        : '<label>Name<input required maxlength="40" name="name"></label><label>Tag ID<input name="tag" required pattern="[A-Za-z0-9_\\-]{1,32}"></label><button class="primary">Register</button>') +
+      '<p role="alert"></p>';
+    $("dialog").showModal();
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "metric") {
+    metric = e.target.value;
+    render();
+  }
+});
+document.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target,
+    v = Object.fromEntries(new FormData(f));
+  e.submitter.disabled = true;
+  try {
+    if (f.id === "login") {
+      sessionStorage.keyFarm = v.key;
+      f.reset();
+    }
+    if (f.id === "settings")
+      await api(
+        "limits",
+        Object.fromEntries(
+          Object.entries(v).map(([k, n]) => [k, n === "" ? null : Number(n)]),
+        ),
+        "PUT",
+      );
+    if (f === modal) {
+      if (v.name) await api("hens", { ...v, tag: v.tag.toUpperCase() });
+      else await api("eggs", { ...v, kind: "egg", id: crypto.randomUUID() });
+      $("dialog").close();
+    }
+    await refresh();
+    if (f.id === "settings" && $("#saved")) $("#saved").textContent = "Saved";
+  } catch (err) {
+    (f === modal ? $("#modal [role=alert]") : $("#error")).textContent =
+      err.message;
+  } finally {
+    e.submitter.disabled = false;
+  }
+});
+refresh();
+setInterval(() => {
+  if (
+    page !== "Settings" &&
+    !$("dialog").open &&
+    $("#login").hidden &&
+    !document.hidden &&
+    document.activeElement.tagName !== "SELECT"
+  )
+    refresh();
+}, 30000);

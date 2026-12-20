@@ -1,0 +1,6 @@
+opencv-python==4.14.0.94
+requests==2.34.2
+ultralytics==8.4.249
+lap==0.5.14
+PyYAML==6.0.5
+-r ../requirements.txt

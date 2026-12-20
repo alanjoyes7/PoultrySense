@@ -1,0 +1,259 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "PoultrySense \u00b7 Update shed dataset",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": ["vision/update_dataset.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "PoultrySense \u00b7 Live dashboard",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "start.py",
+        "--camera"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Camera \u00b7 birds only",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/monitor.py",
+        "--birds-only"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Camera \u00b7 select nest",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/monitor.py",
+        "--select-nest"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Camera \u00b7 publish to dashboard",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/monitor.py",
+        "--select-nest",
+        "--publish"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Open a photo or video",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/monitor.py",
+        "--source",
+        "${input:source}",
+        "--select-nest"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Bird tracking video",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/monitor.py",
+        "--source",
+        "${input:source}",
+        "--birds-only"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Check dataset",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/train.py",
+        "--check"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Train YOLO",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/train.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Verify models",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/download.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Annotate frames",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/annotate.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Suggest shed labels",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/auto_label.py",
+        "--dataset",
+        "shed_dataset"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Review shed labels",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/annotate.py",
+        "--dataset",
+        "shed_dataset",
+        "--review"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Export shed dataset for Colab",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/export_shed.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PoultrySense \u00b7 Test trained shed video",
+      "type": "process",
+      "command": "${workspaceFolder}/.edge/Scripts/python.exe",
+      "args": [
+        "vision/monitor.py",
+        "--weights",
+        "models/shed-best.pt",
+        "--source",
+        "${input:source}"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "source",
+      "type": "promptString",
+      "description": "Full path to a local photo or video without quotes"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+services:
+  farm:
+    build: .
+    restart: unless-stopped
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN}
+      DEVICE_TOKEN: ${DEVICE_TOKEN:?Set DEVICE_TOKEN}
+    volumes:
+      - farmdata:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+volumes:
+  farmdata:

@@ -1,0 +1,478 @@
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import asynccontextmanager, contextmanager
+from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from statistics import mean
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+ADMIN = os.getenv("ADMIN_TOKEN", "")
+DEVICE = os.getenv("DEVICE_TOKEN", "")
+DB = Path(os.getenv("DATA_DIR", "data")) / "farm.db"
+DAY = 86400
+FARM_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+@contextmanager
+def connect():
+    db = sqlite3.connect(DB, timeout=10)
+    db.row_factory = sqlite3.Row
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    if (
+        min(len(ADMIN), len(DEVICE)) < 32
+        or ADMIN == DEVICE
+        or not all(k.isascii() and k.isalnum() for k in [ADMIN, DEVICE])
+    ):
+        raise RuntimeError(
+            "Set two distinct alphanumeric tokens of at least 32 characters"
+        )
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    with connect() as db:
+        db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS hens(tag TEXT PRIMARY KEY,name TEXT);
+        CREATE TABLE IF NOT EXISTS readings(id TEXT PRIMARY KEY,t INTEGER,temp REAL,humidity REAL,feed REAL,gas REAL);
+        CREATE INDEX IF NOT EXISTS rt ON readings(t);
+        CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,t INTEGER,kind TEXT,tag TEXT,value REAL);
+        CREATE INDEX IF NOT EXISTS et ON events(tag,t);
+        CREATE INDEX IF NOT EXISTS event_time ON events(t);
+        CREATE TABLE IF NOT EXISTS nest(
+            id INTEGER PRIMARY KEY CHECK(id=1), balance INTEGER NOT NULL,
+            paused INTEGER NOT NULL, revision INTEGER NOT NULL);
+        INSERT OR IGNORE INTO nest VALUES(1,0,0,0);
+        CREATE TABLE IF NOT EXISTS egg_log(
+            id INTEGER PRIMARY KEY, t INTEGER NOT NULL, kind TEXT NOT NULL,
+            qty INTEGER NOT NULL, voided INTEGER DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS egg_time ON egg_log(t);
+        CREATE TABLE IF NOT EXISTS limits(id INTEGER PRIMARY KEY,temp REAL,humidity REAL,feed REAL,gas REAL);
+        INSERT OR IGNORE INTO limits VALUES(1,32,80,1,NULL);
+        """)
+    try:
+        yield
+    finally:
+        if hasattr(app.state, "camera"):
+            app.state.camera.close()
+        if hasattr(app.state, "sharing"):
+            app.state.sharing.stop()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory="static"))
+
+
+@app.middleware("http")
+async def headers(request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def admin(authorization: str = Header("")):
+    if not secrets.compare_digest(authorization.encode(), ("Bearer " + ADMIN).encode()):
+        raise HTTPException(401, "Enter a valid farm access key")
+
+
+def device(authorization: str = Header("")):
+    if not secrets.compare_digest(
+        authorization.encode(), ("Bearer " + DEVICE).encode()
+    ):
+        raise HTTPException(401, "Device access denied")
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", allow_inf_nan=False, str_strip_whitespace=True
+    )
+
+
+class Hen(Model):
+    tag: str = Field(pattern=r"^[A-Z0-9_-]{1,32}$")
+    name: str = Field(min_length=1, max_length=40)
+
+
+class Limits(Model):
+    temp: float = Field(ge=-40, le=85)
+    humidity: float = Field(ge=0, le=100)
+    feed: float = Field(ge=0, le=10000)
+    gas: float | None = Field(None, ge=0, le=4095)
+
+
+class Packet(Model):
+    id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+
+
+class Reading(Packet):
+    temp: float | None = Field(ge=-40, le=85)
+    humidity: float | None = Field(ge=0, le=100)
+    feed: float | None = Field(ge=0, le=10000)
+    gas: float | None = Field(None, ge=0, le=4095)
+
+
+class Event(Packet):
+    kind: Literal[
+        "activity",
+        "visit",
+        "egg",
+        "cycle",
+        "uncertain",
+        "birds_visible",
+        "eggs_visible",
+    ]
+    tag: str | None = Field(None, pattern=r"^[A-Z0-9_-]{1,32}$")
+    value: float | None = Field(None, ge=0, le=10000)
+
+
+@app.get("/")
+def home():
+    return FileResponse("static/index.html")
+
+
+@app.get("/health")
+def health():
+    with connect() as db:
+        db.execute("SELECT 1 FROM hens").fetchone()
+    return {"ok": True}
+
+
+@app.post("/api/hens", dependencies=[Depends(admin)])
+def register(hen: Hen):
+    with connect() as db:
+        if not db.execute(
+            "INSERT OR IGNORE INTO hens VALUES(?,?)", (hen.tag, hen.name)
+        ).rowcount:
+            raise HTTPException(409, "Tag already registered")
+    return {"ok": True}
+
+
+@app.put("/api/limits", dependencies=[Depends(admin)])
+def configure(data: Limits):
+    with connect() as db:
+        db.execute(
+            "UPDATE limits SET temp=?,humidity=?,feed=?,gas=? WHERE id=1",
+            (data.temp, data.humidity, data.feed, data.gas),
+        )
+    return {"ok": True}
+
+
+@app.delete("/api/hens/{tag}", dependencies=[Depends(admin)])
+def remove_hen(tag: str):
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("DELETE FROM hens WHERE tag=?", (tag,)).rowcount:
+            raise HTTPException(404, "Hen no longer registered")
+        db.execute("DELETE FROM events WHERE tag=?", (tag,))
+    return {"ok": True}
+
+
+class FarmReset(Model):
+    confirmation: Literal["RESET"]
+
+
+@app.post("/api/reset", dependencies=[Depends(admin)])
+def reset_farm(data: FarmReset):
+    if hasattr(app.state, "camera"):
+        app.state.camera.close()
+        app.state.camera.region = None
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM hens")
+        db.execute("DELETE FROM events")
+        db.execute("DELETE FROM readings")
+        db.execute("DELETE FROM egg_log")
+        db.execute("UPDATE nest SET balance=0,paused=0,revision=revision+1")
+        db.execute("UPDATE limits SET temp=32,humidity=80,feed=1,gas=NULL")
+    return {"ok": True}
+
+
+@app.post("/api/readings", dependencies=[Depends(device)])
+def reading(data: Reading):
+    with connect() as db:
+        now = int(time.time())
+        added = db.execute(
+            "INSERT OR IGNORE INTO readings VALUES(?,?,?,?,?,?)",
+            (data.id, now, data.temp, data.humidity, data.feed, data.gas),
+        ).rowcount
+        db.execute("DELETE FROM readings WHERE t<?", (now - 90 * DAY,))
+    return {"added": bool(added)}
+
+
+def add_event(data):
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if data.kind in ("activity", "visit", "egg") and not data.tag:
+            raise HTTPException(422, "Tag required")
+        if data.kind.endswith("_visible"):
+            if data.tag or data.value is None or not data.value.is_integer():
+                raise HTTPException(422, "Camera counts require an unassigned integer")
+        elif data.kind == "activity":
+            if data.value is None or data.value > 100:
+                raise HTTPException(422, "Activity requires a percentage")
+        elif data.value is not None:
+            raise HTTPException(422, "Unexpected value")
+        if data.kind in ("cycle", "uncertain") and data.tag:
+            raise HTTPException(422, "Unassigned event required")
+        if (
+            data.tag
+            and not db.execute("SELECT 1 FROM hens WHERE tag=?", (data.tag,)).fetchone()
+        ):
+            raise HTTPException(404, "Register this tag first")
+        now = int(time.time())
+        added = db.execute(
+            "INSERT OR IGNORE INTO events VALUES(?,?,?,?,?)",
+            (data.id, now, data.kind, data.tag, data.value),
+        ).rowcount
+        if added and data.kind == "eggs_visible":
+            observe_eggs(db, now, int(data.value))
+        db.execute("DELETE FROM events WHERE t<?", (now - 90 * DAY,))
+    return {"added": bool(added)}
+
+
+def observe_eggs(db, now, count):
+    """A disappearance never removes inventory. Only confirmed collections do."""
+    nest = db.execute("SELECT * FROM nest").fetchone()
+    if nest["paused"]:
+        if count <= nest["balance"]:
+            db.execute("UPDATE nest SET paused=0,revision=revision+1")
+        return
+    increase = count - nest["balance"]
+    if increase > 0:
+        db.execute(
+            "INSERT INTO egg_log(t,kind,qty) VALUES(?,'seen',?)", (now, increase)
+        )
+        db.execute("UPDATE nest SET balance=?,revision=revision+1", (count,))
+
+
+class NestAction(Model):
+    revision: int = Field(ge=0)
+    action: Literal["collect", "undo"]
+
+
+def egg_summary(db, now):
+    today = datetime.fromtimestamp(now, FARM_TZ).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    days = [
+        dict(date=(today - timedelta(days=i)).strftime("%d %b"), seen=0, collected=0)
+        for i in reversed(range(30))
+    ]
+    midnight = int(today.timestamp())
+    for row in db.execute(
+        "SELECT (t-?)/86400 AS idx,kind,sum(qty) AS total FROM egg_log WHERE t>=? AND t<=? AND voided=0 AND kind IN ('seen','collected') GROUP BY idx,kind",
+        (midnight - 29 * DAY, midnight - 29 * DAY, now),
+    ):
+        days[row["idx"]][row["kind"]] = row["total"]
+    nest = dict(db.execute("SELECT * FROM nest").fetchone())
+    history = [
+        dict(r) for r in db.execute("SELECT * FROM egg_log ORDER BY id DESC LIMIT 12")
+    ]
+    last = db.execute(
+        "SELECT qty FROM egg_log WHERE kind='seen' AND voided=0 ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    return dict(
+        **nest,
+        days=days,
+        history=history,
+        undo=last["qty"] if last and nest["balance"] else 0,
+    )
+
+
+@app.get("/api/production", dependencies=[Depends(admin)])
+def production():
+    with connect() as db:
+        db.execute("BEGIN")
+        return egg_summary(db, int(time.time()))
+
+
+@app.post("/api/production", dependencies=[Depends(admin)])
+def change_nest(data: NestAction):
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        nest = db.execute("SELECT * FROM nest").fetchone()
+        if data.revision != nest["revision"] or not nest["balance"] or nest["paused"]:
+            raise HTTPException(
+                409, "Nest changed. Check the latest count and try again."
+            )
+        now = int(time.time())
+        qty = nest["balance"]
+        kind = "collected"
+        if data.action == "undo":
+            last = db.execute(
+                "SELECT id,qty FROM egg_log WHERE kind='seen' AND voided=0 ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            qty = last["qty"]
+            db.execute("UPDATE egg_log SET voided=1 WHERE id=?", (last["id"],))
+            kind = "undo"
+        db.execute("INSERT INTO egg_log(t,kind,qty) VALUES(?,?,?)", (now, kind, qty))
+        db.execute(
+            "UPDATE nest SET balance=balance-?, paused=1,revision=revision+1", (qty,)
+        )
+        if hasattr(app.state, "camera"):
+            app.state.camera.recheck.set()
+        return egg_summary(db, now)
+
+
+@app.post("/api/events", dependencies=[Depends(device)])
+def event(data: Event):
+    return add_event(data)
+
+
+@app.post("/api/eggs", dependencies=[Depends(admin)])
+def egg(data: Event):
+    if data.kind != "egg":
+        raise HTTPException(422, "Only confirmed eggs")
+    return add_event(data)
+
+
+def profile(db, hen, now):
+    hours = db.execute(
+        """SELECT (? - t)/86400 AS d, ((? - t)%86400)/3600 AS h,
+        CASE WHEN count(value)>=10 THEN avg(value) END AS activity, sum(kind='visit') AS visits FROM events
+        WHERE tag=? AND t>? AND (? - t)%86400 < 21600 GROUP BY d,h""",
+        (now, now, hen["tag"], now - 6 * DAY, now),
+    ).fetchall()
+    samples = []
+    for day in range(6):
+        rows = [r for r in hours if r["d"] == day]
+        moving = [r["activity"] for r in rows if r["activity"] is not None]
+        samples.append(
+            dict(
+                activity=round(mean(moving), 1) if len(moving) >= 4 else None,
+                visits=sum(r["visits"] for r in rows),
+            )
+        )
+    current = samples[0]
+    prior = [s for s in samples[1:] if s["activity"] is not None]
+    status, reason, baseline = (
+        "Learning",
+        "Need 10 samples per hour in four hours and three prior comparable days",
+        None,
+    )
+    if len(prior) >= 3 and current["activity"] is not None:
+        baseline = round(mean(s["activity"] for s in prior), 1)
+        low = current["activity"] < baseline * 0.6
+        fewer = current["visits"] < mean(s["visits"] for s in prior) * 0.6
+        status = ("Inspect" if fewer else "Watch") if low else "Normal"
+        reason = f"Activity {current['activity']}% vs usual {baseline}%"
+        if low and fewer:
+            reason += f" · {current['visits']} feeder reads vs usual {mean(s['visits'] for s in prior):.1f}"
+    last_seen = db.execute(
+        "SELECT max(t) FROM events WHERE tag=? AND kind='activity'", (hen["tag"],)
+    ).fetchone()[0]
+    if last_seen and now - last_seen > 900:
+        status, reason = (
+            "Unseen",
+            "No confirmed activity samples in the last 15 minutes",
+        )
+    eggs = db.execute(
+        "SELECT count(*) FROM events WHERE tag=? AND kind='egg' AND t>?",
+        (hen["tag"], now - DAY),
+    ).fetchone()[0]
+    return dict(
+        hen,
+        **current,
+        eggs=eggs,
+        baseline=baseline,
+        status=status,
+        reason=reason,
+        history=samples,
+    )
+
+
+@app.get("/api/state", dependencies=[Depends(admin)])
+def state():
+    now = int(time.time())
+    with connect() as db:
+        db.execute("BEGIN")
+        limits = dict(db.execute("SELECT * FROM limits").fetchone())
+        hens = [
+            profile(db, h, now) for h in db.execute("SELECT * FROM hens ORDER BY tag")
+        ]
+        last = db.execute(
+            "SELECT * FROM readings ORDER BY t DESC,rowid DESC LIMIT 1"
+        ).fetchone()
+        chart = db.execute(
+            """SELECT max(t) t,round(avg(temp),1) temp,round(avg(humidity),1) humidity,
+                            round(avg(feed),2) feed FROM readings WHERE t>? GROUP BY t/3600 ORDER BY t""",
+            (now - DAY,),
+        ).fetchall()
+        events = db.execute(
+            "SELECT * FROM events ORDER BY t DESC,rowid DESC LIMIT 60"
+        ).fetchall()
+        visible = {}
+        for kind in ("birds_visible", "eggs_visible"):
+            row = db.execute(
+                "SELECT value FROM events WHERE kind=? AND t>? ORDER BY t DESC,rowid DESC LIMIT 1",
+                (kind, now - 60),
+            ).fetchone()
+            visible[kind] = int(row[0]) if row else None
+        confirmed = db.execute(
+            "SELECT max(t) FROM events WHERE kind='activity'"
+        ).fetchone()[0]
+        camera = db.execute(
+            "SELECT max(t) FROM events WHERE kind IN ('activity','uncertain','birds_visible')"
+        ).fetchone()[0]
+    alerts = []
+    stale = not last or now - last["t"] > 180
+    if stale:
+        alerts.append("Shed monitor offline · check power and network")
+    elif last:
+        for key, label in [
+            ("temp", "Temperature"),
+            ("humidity", "Humidity"),
+            ("feed", "Feed"),
+            ("gas", "Gas sensor"),
+        ]:
+            if limits[key] is None:
+                continue
+            if last[key] is None:
+                alerts.append(label + " reading missing")
+            elif (
+                last[key] <= limits[key] if key == "feed" else last[key] >= limits[key]
+            ):
+                alerts.append(f"{label} at {last[key]} · limit {limits[key]}")
+    if not camera or now - camera > 180:
+        alerts.append("No recent camera observations")
+    elif not confirmed or now - confirmed > 180:
+        alerts.append("Camera reporting without confirmed identities")
+    unseen = sum(h["status"] == "Unseen" for h in hens)
+    if unseen:
+        alerts.append(
+            f"Missing recent observations for {unseen} hens. Check marker visibility."
+        )
+    alerts.extend(
+        h["name"] + " · " + h["reason"]
+        for h in hens
+        if h["status"] in ("Inspect", "Watch")
+    )
+    return dict(
+        sharing_available=hasattr(app.state, "sharing"),
+        local_camera=hasattr(app.state, "camera"),
+        camera_model=getattr(getattr(app.state, "camera", None), "model_name", None),
+        stale=stale,
+        hens=hens,
+        latest=dict(last) if last else {},
+        chart=list(map(dict, chart)),
+        events=list(map(dict, events)),
+        visible=visible,
+        alerts=alerts,
+        limits=limits,
+    )
