@@ -22,6 +22,49 @@ def test_roles(client):
     assert client.get("/health").json() == {"ok": True}
 
 
+def test_individual_monitoring(client):
+    for tag in ("A", "B"):
+        assert client.post("/api/hens", headers=admin, json={"name": tag, "tag": tag}).is_success
+    assert client.put("/api/hens/A/marker", headers=admin, json={"marker": 0}).is_success
+    assert client.put("/api/hens/B/marker", headers=admin, json={"marker": 0}).status_code == 409
+    sample = dict(tag="A", marker=0, value=0, id="M_alpha_a")
+    url = "/api/mobile/activity"
+    assert client.post(url, headers=device, json=sample).status_code == 401
+    assert client.post(url, headers=admin, json=dict(sample, marker=1)).status_code == 409
+    assert client.post(url, headers=admin, json=sample).json()["added"]
+    assert not client.post(url, headers=admin, json=sample).json()["added"]
+    assert client.post(url, headers=admin, json=dict(sample, value=101)).status_code == 422
+    assert client.post("/api/eggs", headers=admin,
+                       json=dict(tag="A", kind="no_egg", id="none")).is_success
+    a,b = client.get("/api/state", headers=admin).json()["hens"]
+    assert a["recent_activity"] == 0 and b["recent_activity"] is None
+    assert a["laying"][0]["eggs"] == 0 and b["laying"][0]["eggs"] is None
+    assert client.post("/api/eggs", headers=admin,
+                       json=dict(tag="A", kind="egg", id="one")).is_success
+    assert client.get("/api/state", headers=admin).json()["hens"][0]["laying"][0]["eggs"] == 1
+    assert client.get("/api/production", headers=admin).json()["balance"] == 0
+
+
+def test_stillness_missing_data_and_laying_change():
+    now = 1800000000
+    def describe(motion, laying=()):
+        samples = [dict(id=f"M_run_{i}", kind="activity", t=now-i*30, value=0)
+                   for i in motion]
+        checks = [dict(kind=kind, t=now-day*app.DAY) for day, kind in laying]
+        return app.describe({"tag": "A"}, now, [], samples[0]["t"] if samples else None, samples + checks)
+    quiet = describe(range(11))
+    assert quiet["still_seconds"] == 300 and quiet["status"] == "Inspect"
+    assert describe([0, 1, 2, 8, 9, 10])["still_seconds"] == 60
+    assert describe(range(40, 55))["status"] == "Unseen"
+    usual = [(day, "egg") for day in (3, 5, 6)]
+    assert describe([], usual)["status"] == "Learning"
+    missing = describe([], usual + [(1, "no_egg"), (2, "no_egg")])
+    assert missing["status"] == "Inspect" and "without an egg" in missing["reason"]
+    hours = [dict(d=d, activity=20 if d == 0 else 70, visits=1)
+             for d in range(4) for _ in range(4)]
+    assert app.describe({"tag":"A"}, now, hours, now, [])["status"] == "Watch"
+
+
 def test_events(client):
     hen = dict(tag="AB12", name="Ruby")
     event = dict(id="visit1", tag="AB12", kind="visit")

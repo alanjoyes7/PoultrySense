@@ -1,0 +1,173 @@
+// Keep the same marker IDs as OpenCV's DICT_4X4_50 in vision/worker.py.
+AR.DICTIONARIES.POULTRY = {
+  nBits: 16, tau: 1,
+  codeList: AR.DICTIONARIES.ARUCO_4X4_1000.codeList.slice(0, 50),
+};
+const birdMarkers = new AR.Detector({dictionaryName: "POULTRY", maxHammingDistance: 0});
+
+function markerDownload(id) {
+  if (id == null) return "";
+  const svg = birdMarkers.dictionary.generateSVG(id);
+  return '<a class="marker-download" download="aruco-' + id + '.svg" href="data:image/svg+xml,' +
+    encodeURIComponent(svg) + '">Download marker ' + id + ' ↓</a>';
+}
+
+function readMarkers(image) {
+  return birdMarkers.detect(image).map(({id, corners}) => ({
+    id,
+    x: corners.reduce((sum, p) => sum + p.x, 0) / (4 * image.width),
+    y: corners.reduce((sum, p) => sum + p.y, 0) / (4 * image.height),
+  }));
+}
+
+function containsPoint(box, point) {
+  return point.x >= box.x && point.x <= box.x + box.w &&
+    point.y >= box.y && point.y <= box.y + box.h;
+}
+
+// A match is valid only when a single marker belongs to a single bird box.
+function markerMatches(boxes, markers) {
+  const matches = new Map();
+  for (const marker of markers) {
+    const owners = boxes.filter(box => containsPoint(box, marker));
+    if (owners.length === 1 &&
+        markers.filter(m => m.id === marker.id).length === 1 &&
+        markers.filter(m => containsPoint(owners[0], m)).length === 1) {
+      matches.set(owners[0], marker);
+    }
+  }
+  return matches;
+}
+
+function trackingCost(a, b) {
+  const ratio = (a.w * a.h) / (b.w * b.h);
+  if (ratio > 2.5 || ratio < 0.4) return Infinity;
+  return Math.hypot((a.cx - b.cx) / Math.max(a.w, b.w),
+                    (a.cy - b.cy) / Math.max(a.h, b.h));
+}
+
+class BirdTracker {
+  constructor() {
+    this.next = 1;
+    this.tracks = [];
+  }
+
+  // A manual identity is valid for one continuous, unambiguous track only.
+  link(id, hen) {
+    const t = this.tracks.find(row => row.id === id);
+    if (!t || t.marker != null || t.blocked || hen?.marker != null ||
+        (hen && this.tracks.some(row => row !== t && row.tag === hen.tag))) return false;
+    t.tag = hen?.tag;
+    t.motion = null;
+    t.percent = null;
+    return true;
+  }
+
+  update(boxes, now, hens, markers = null) {
+    const readings = [];
+    const prev = this.tracks.filter(t => now - t.time < 1500);
+    const matches = markerMatches(boxes, markers || []);
+    const costs = boxes.map(b => prev.map(t => trackingCost(t.box, b)));
+    const tracks = boxes.map((b, i) => {
+      const distance = Math.min(...costs[i]);
+      const j = costs[i].indexOf(distance);
+      // Discard both sides of a close crossing. Avoid transferring histories.
+      const crowded = boxes.some(other => other !== b &&
+        (containsPoint(other, {x: b.cx, y: b.cy}) ||
+         containsPoint(b, {x: other.cx, y: other.cy})));
+      const unique = distance < 0.7 &&
+        costs[i].filter(d => d <= distance + 0.16).length === 1 &&
+        costs.filter(row => row[j] <= distance + 0.16).length === 1;
+      const t = unique && !crowded && !prev[j].blocked ? prev[j] :
+        {id: this.next++, trail: []};
+      t.time = now;
+      t.box = b;
+      t.blocked = crowded;
+      t.trail.push([b.cx,b.cy]);
+      if (t.trail.length > 16) t.trail.shift();
+      if (t.tag && !hens.some(h => h.tag === t.tag && h.marker == t.marker)) {
+        t.tag = t.marker = t.motion = null;
+      }
+      if (markers && !crowded) {
+        const mark = matches.get(b);
+        const bird = mark && hens.find(h => h.marker === mark.id);
+        if (bird) {
+          if (t.marker !== mark.id) {
+            t.marker = mark.id;
+            t.tag = t.motion = null;
+            t.hits = 0;
+          }
+          // Require two matching scans. Never use a guessed marker position.
+          if (++t.hits >= 2) t.tag = bird.tag;
+        } else if (t.marker != null || markers.some(m => containsPoint(b, m))) {
+          t.tag = t.marker = t.motion = null;
+          t.blocked = true;
+        }
+      }
+      return t;
+    });
+    for (const t of tracks) {
+      if (!t.tag) continue;
+      const point = t.marker == null ? {x: t.box.cx, y: t.box.cy} : matches.get(t.box);
+      if (!point || (t.motion && now - t.motion.last < 450)) continue;
+      if (!t.motion || now - t.motion.last > 1500) {
+        t.percent = null;
+        t.motion = {start: now, last: now, anchor: point, samples: 0, moves: 0,
+          still: 0, session: crypto.randomUUID()};
+        continue;
+      }
+      const s = t.motion;
+      const threshold = Math.max(0.009, Math.min(t.box.w, t.box.h) * 0.10);
+      if (Math.hypot(point.x - s.anchor.x, point.y - s.anchor.y) >= threshold) {
+        s.moves++;
+        s.anchor = point;
+        s.still = 0;
+      } else s.still += now - s.last;
+      s.last = now;
+      s.samples++;
+      t.percent = Math.round(100 * s.moves / s.samples);
+      if (now - s.start >= 30000 && s.samples >= 20) {
+        readings.push({tag: t.tag, marker: t.marker ?? null, value: t.percent,
+          id: "M_" + s.session + "_" + crypto.randomUUID()});
+        s.samples = s.moves = 0;
+        s.start = now;
+      }
+    }
+    this.tracks = tracks;
+    return readings;
+  }
+}
+
+// Only suggest a possible layer after exclusive occupancy of a selected nest
+// and a stable one-egg increase. The owner decides whether to record anything.
+class NestVisit {
+  update(tracks, region, count, now) {
+    if (!region.length) return;
+    const [l, top, r, bottom] = region;
+    const inside = tracks.filter(({box:b}) =>
+      b.cx >= l && b.cx <= r && b.cy >= top && b.cy <= bottom);
+    if (this.time != null && now - this.time > 2000) {
+      this.previous = this.count = this.visit = null;
+    }
+    this.time = now;
+    if (this.visit && now - this.visit.last > 15000) this.visit = null;
+    if (inside.length) {
+      const tag = inside.length === 1 && inside[0].tag;
+      if (!this.visit) this.visit = {tag, first: now};
+      if (!tag || tag !== this.visit.tag) this.visit.tag = null;
+      this.visit.last = now;
+    }
+    if (count !== this.count) {
+      this.count = count;
+      this.since = now;
+      this.frames = 0;
+    }
+    if (++this.frames < 4 || now - this.since < 2000 || count === this.previous) return;
+    const old = this.previous;
+    this.previous = count;
+    if (old == null) return;
+    const visit = this.visit;
+    this.visit = null;
+    if (count === old + 1 && visit?.tag && visit.last - visit.first >= 3000) return visit.tag;
+  }
+}

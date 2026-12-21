@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as data:
                 page.locator("[name=tag]").fill("H01")
                 page.locator("#modal .primary").click()
                 page.locator("[data-remove=H01]").click()
-                page.get_by_text("Register your first RFID tag", exact=False).wait_for()
+                page.get_by_text("Register a bird with a unique tag ID", exact=False).wait_for()
                 page.get_by_text("Settings", exact=True).click()
                 page.locator("[data-reset]").click()
                 expect(page.locator("#egg-today")).to_have_text("0")

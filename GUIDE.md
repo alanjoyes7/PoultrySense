@@ -74,6 +74,7 @@ The local pilot used batch 8, 416-pixel inputs and a maximum of 22 epochs. Epoch
 | Browser preview, default | Birds ≥ 36%, eggs ≥ 60% | Nothing from the camera |
 | Egg check | Possible eggs ≥ 25%, birds hidden | Nothing. Enabling it switches saving off. |
 | Owner with Save counts to farm enabled | Normal detections and save status | Stable observations and eligible increases |
+| Owner with Save individual activity enabled | Numbered tracks, linked identities and movement summaries | Individual activity for linked birds only |
 | Camera pass | Preview or Egg check | No permission to write farm data |
 | Python server started with `--camera` | Local video with temporary bird IDs | Its own reporting logic saves stable counts automatically |
 | Standalone `vision/monitor.py` | Python preview | Only sends observations with `--publish` |
@@ -148,7 +149,7 @@ In this project 26 sampled frames are still pending. Finishing the new videos al
 
 **What did you build yourself?** I adapted a pretrained detector to two classes and built the import and review pipeline, browser inference, nest filter, reporting rules, access controls, ledger, dashboard and deployment. I used Ultralytics for the model and ONNX Runtime Web for browser inference.
 
-**Does it track an individual hen?** The browser detects per frame. Python uses ByteTrack to associate detections across frames. A track ID can change after an occlusion. Persistent identification requires a separate identifier, such as a mapped marker. This system cannot attribute an egg to a specific hen from box proximity alone.
+**Does it track an individual hen?** The [browser tracker](#track-individual-birds) links nearby detections. Python uses ByteTrack to associate detections across frames. A track ID can change after an occlusion. Persistent identification requires a separate identifier, such as a mapped marker. This system cannot attribute an egg to a specific hen from box proximity alone.
 
 **Does 61.8% mAP50 mean it counts correctly 61.8% of the time?** No. mAP50 summarizes detection performance over confidence cutoffs and classes with a box match threshold of 0.5 IoU. Daily counting quality needs a separate comparison with real collections. The [test results](#current-model-and-limitations) show why reporting per class matters.
 
@@ -164,6 +165,37 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 ## Camera and sign-in
 
+### Track individual birds
+
+Use the normal **browser camera** on the hosted site or the local `start.py` dashboard. The separate `--camera` Python server uses ByteTrack and its own controls. Use one fixed view, stable lighting and a single device for recording. Moving the camera can make a stationary bird look active.
+
+1. In **My flock → Register bird**, give the bird a name and a unique tag such as `H01`. The tag is a database ID. It can be used without an RFID reader.
+2. **With a marker** choose a unique number from 0 to 49. Open the bird’s name and choose **Download marker**. The SVG uses OpenCV ArUco 4×4, with a white border. For an existing bird, enter a number and press **Save marker** first. To test, show the code inside one detected bird box on a printed photograph. Keep it clear, flat and large enough to read. Ask a qualified poultry professional about suitable identification for live birds before field use.
+3. **Without a marker** leave the field empty. In **Overview → Start camera** turn off Egg check and turn on **Save individual activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again.
+4. With saving enabled, automatic identification requires two matching marker scans in a single bird box. A duplicate marker, overlapping birds or a missing track can interrupt monitoring. The same visible marker can restore identity after re-entry. No appearance model has been trained to recognize an unmarked bird across sessions.
+5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends a movement summary to the owner’s farm. Frames and trajectories stay in the browser. **Save counts to farm** controls the separate nest ledger. **Egg check** disables both kinds of saving. Guests cannot save.
+6. Tap the bird’s name for recent movement, comparable activity windows and eight dates of laying records in Indian Standard Time. **Record confirmed egg** adds one individual record. **Confirm no egg today** is for a checked day with no egg. A dash means unknown. If two birds share a nest, leave the layer unknown unless you can independently confirm it.
+
+Drawing a nest enables a review prompt after a single identified bird occupies the region for at least three seconds and the visible count rises by one for at least four frames over two seconds. The prompt expires as a candidate if the visit ended more than 15 seconds before the increase. A newly visible egg might have been hidden. The app never credits an egg to a bird automatically.
+
+**How to read the alerts**
+
+| Signal | Rule |
+| --- | --- |
+| Movement | Fraction of sampled intervals with a position change of at least 10% of the shorter box dimension, with a small minimum to reduce jitter. A marked bird uses the marker centre. A manually linked bird uses the box centre. |
+| Stillness | At least five minutes of consecutive zero-movement samples in one session. A stale feed or a long gap breaks the calculation. Check the video and resting conditions. |
+| Lower activity | Six-hour activity below 60% of the bird’s usual level. At least four hours with ten observations each and three comparable earlier days are required. Fewer feeder reads can raise the alert level. |
+| Laying change | Both previous complete days were confirmed zero after laying on at least three of the preceding five days. Missing records alone cannot trigger this check. |
+| Unseen | No new activity sample for over 15 minutes after a previous one. Check the field of view, camera and tag. |
+
+These are pilot thresholds for review. Rest, lighting changes and detection errors can all affect them. The app cannot diagnose disease. Verify flagged observations in person and seek veterinary advice when appropriate.
+
+### Using public training data
+
+Public annotations can expand the variety of birds and backgrounds. The [NJAu chicken video collection](https://huggingface.co/datasets/njau-hjx/mating-video-analysis/blob/main/README.md) lists 1,056 labelled detection images and 14 annotated tracking videos. The [NESTLER behaviour dataset](https://zenodo.org/records/20924893) includes posture and movement labels. Neither provides a history of which bird laid each egg in this shed.
+
+Check the licence and annotation format before use. Keep source and attribution records. Map detection labels to `0 bird` and `1 egg`, review all visible eggs in chicken-only data, and exclude incompatible labels. Keep tracking IDs in a separate evaluation file. Never use an identity number as a YOLO class. Keep recording groups together and reserve local test footage from training. The video importer expects raw videos and does not import a third-party annotation ZIP directly.
+
 ### Try a single egg
 
 1. Open the [dashboard](https://poultrysense.onrender.com/dashboard) directly in Chrome or Safari over HTTPS. The public homepage shows an illustrative image.
@@ -171,7 +203,7 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 3. In **Overview**, tap **Start camera** and allow camera permission. Wait for the model and runtime to load (about 22 MB initially). Switch to the rear camera if needed.
 4. Turn on **Egg check** for a handheld trial. It shows possible eggs down to a 25% model score, hides bird detections and disables saving. A score is a model output, not a measured probability of correctness.
 5. Put one egg on a dark, matte surface in diffuse light. Keep its whole outline visible, roughly one sixth of the picture height, away from glare and fingers. Move slowly, let focus settle and try a second distance. Compare an empty frame too.
-6. Keep the screen awake and the dashboard visible. Leaving Overview, hiding the tab or pressing **Stop camera** stops capture. Video is processed on the device. The app only sends counts when the owner turns on saving. Uploading a recording is a separate action.
+6. Keep the screen awake and the dashboard visible. Leaving Overview, hiding the tab or pressing **Stop camera** stops capture. Video is processed on the device. The owner chooses separately whether to send counts and individual movement summaries. Uploading a recording is a separate action.
 
 ### Record production
 
@@ -412,6 +444,7 @@ Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
 | `mongo_store.py`, `cloud_media.py`, `sharing.py` | Atlas persistence, cloud media, invitations and optional local sharing |
 | `static/landing.*`, `static/index.html`, `static/app.js`, `static/style.css` | Public site, sign-in, navigation, flock and settings |
 | `static/mobile.js`, `static/detector.mjs`, `static/ort/` | Browser camera, image padding, ONNX Runtime Web worker and duplicate-box suppression |
+| `static/tracking.js`, `static/aruco/` | Browser tracks, marker scans, movement windows and nest visit review. Includes [js-aruco2](https://www.npmjs.com/package/js-aruco2) 2.0.0 with its licence and OpenCV dictionary notice. |
 | `static/camera.js`, `static/production.js` | Python preview bridge, nest selection, totals, graphs and collection actions |
 | `static/contribute.*`, `static/sharing.js` | Guest uploads, training downloads and owner inbox |
 | `vision/update_dataset.py`, `extract.py`, `auto_label.py`, `annotate.py` | Recording fingerprints, frame sampling, draft boxes and review |
@@ -421,7 +454,7 @@ Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
 | `models/`, `videos/`, `shed_dataset/`, `runs/`, `data/` | Models, original footage, labelled data, experiment outputs and local farm storage |
 | `firmware/`, `tests/`, `.vscode/` | ESP32 prototype, checks and VS Code run tasks |
 
-The browser processes each frame independently. Python ByteTrack IDs are temporary. For persistent identity map printed ArUco markers to registered tags in a private copy of `vision/tags.example.json` named `vision/tags.json`. Test with `.\.edge\Scripts\python vision/check.py`. RFID feeder visits and visible camera counts are separate observations.
+For the standalone Python monitor, ByteTrack IDs are temporary. To enable persistent identification, map printed ArUco markers to registered tags in a private copy of `vision/tags.example.json` named `vision/tags.json`. Test with `.\.edge\Scripts\python vision/check.py`. RFID feeder visits and visible camera counts are separate observations.
 
 ### Optional hardware
 
@@ -436,6 +469,7 @@ Install PlatformIO in the Python environment, copy `firmware/src/config.example.
 .\.edge\Scripts\python tests/live.py
 .\.edge\Scripts\python tests/cloud_browser.py
 .\.edge\Scripts\python tests/mobile.py
+.\.edge\Scripts\python tests/bird_tracking.py
 .\.edge\Scripts\python tests/browser.py
 ```
 

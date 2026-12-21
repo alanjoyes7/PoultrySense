@@ -1,3 +1,62 @@
+#bird-options {
+  margin-top: 12px;
+  border-top: var(--line);
+  padding-top: 12px;
+}
+#bird-links, .bird-history > * {
+  margin-top: 10px;
+}
+.track-controls, .track-row, .bird-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.track-controls select {
+  flex: 1 1 88px;
+  min-width: 0;
+  max-width: 100%;
+}
+#bird-links .track-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+}
+.track-row button.link { margin-left: auto; }
+.bird-history > small { display: block; }
+.bird-history > .remove { display: block; }
+.bird-history > b { display: block; }
+.bird-history > p:not(.notice) { margin: 2px 0 16px; }
+#track-results .track-row { gap: 5px; font-size: 12px; }
+.track-controls, .track-row, .bird-history details {
+  padding-block: 10px;
+}
+.track-row {
+  border-top: var(--line);
+  font-size: 13px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.bird-history summary, .marker-download {
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.bird-history .laying-days {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  background: #e4eddc;
+  border-radius: 12px;
+  padding: 10px 2px;
+  text-align: center;
+}
+.laying-days small, .laying-days strong { display: block; }
+.laying-days small { font: 10px Mono, monospace; }
+.laying-days strong { font: 600 15px Inter, sans-serif; padding-top: 5px; }
+#modal .row h2 { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 500px) {
+  .bird-history .laying-days { grid-template-columns: repeat(4, 1fr); row-gap: 12px; }
+}
+
 @font-face {
   font-family: Inter;
   src: url("/static/fonts/inter.woff2");

@@ -1,0 +1,137 @@
+"""Browser integration with a controlled camera, known detections and real ArUco reads."""
+
+import os
+import secrets
+import socket
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+import uvicorn
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+data = tempfile.TemporaryDirectory()
+os.environ.update(
+    ADMIN_TOKEN=secrets.token_hex(32), DEVICE_TOKEN=secrets.token_hex(32),
+    MONGODB_URI="", DATA_DIR=data.name,
+)
+import app
+
+CAMERA = """async () => {
+  const canvas = document.createElement('canvas');
+  canvas.width=416; canvas.height=320;
+  const ctx=canvas.getContext('2d');
+  function draw(){
+    ctx.fillStyle='#d6d1b4'; ctx.fillRect(0,0,416,320);
+    ctx.fillStyle='white'; ctx.fillRect(65,115,88,88);
+    ctx.fillStyle='black'; ctx.fillRect(76,126,66,66);
+    ctx.fillStyle='white';
+    // OpenCV DICT_4X4_50, marker zero, independent of the page's SVG generator.
+    for(let i=0;i<16;i++) if((0xb532 >> (15-i)) & 1)
+      ctx.fillRect(87+11*(i%4),137+11*Math.floor(i/4),11,11);
+  }
+  draw(); setInterval(draw, 75);
+  navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(10);
+  window.Worker = class {
+    postMessage(data){
+      const box = cx => ({x:cx-.175,y:.2,w:.35,h:.6,cx,cy:.5,egg:false,score:.95});
+      const output = data.model ? {ready:true} : {boxes:[box(.26),box(.74)]};
+      setTimeout(()=>this.onmessage({data:output}),5);
+    }
+    terminate(){}
+  };
+}"""
+
+SCENARIOS = """() => {
+  const box = cx => ({x:cx-.1,y:.3,w:.2,h:.4,cx,cy:.5});
+  const a={tag:'A'}, b={tag:'B',marker:0}, hens=[a,b];
+  const tracker=new BirdTracker();
+  tracker.update([box(.2),box(.7)],0,hens);
+  if (!tracker.link(1,a) || tracker.link(2,a)) throw Error("duplicate identity");
+  const reports=[];
+  for(let i=1;i<65;i++){
+    const x=i%2 ? .23 : .2;
+    reports.push(...tracker.update([box(x),box(.7)],i*500,hens,[{id:0,x:.7,y:.5}]));
+  }
+  if(reports.length!==2 || reports[0].value!==100 || reports[1].value!==0)
+    throw Error(JSON.stringify(reports));
+  tracker.update([box(.5),box(.52)],32500,hens,[{id:0,x:.5,y:.5}]);
+  if(tracker.tracks.some(t=>t.tag)) throw Error('crossing transferred identity');
+  tracker.update([],33000,hens);
+  const sighting=[{id:0,x:.5,y:.5}];
+  tracker.update([box(.5)],34000,hens,sighting);
+  if(tracker.tracks[0].tag) throw Error('premature relink');
+  tracker.update([box(.5)],34500,hens,sighting);
+  if(tracker.tracks[0].tag!=='B') throw Error('marker identity lost');
+  tracker.update([box(.5)],35000,hens,[...sighting,...sighting]);
+  if(tracker.tracks[0].tag) throw Error('duplicate marker');
+  const area=[.3,.2,.7,.8];
+  for (const count of [1,2]) {
+    const history=new NestVisit(), hits=[];
+    for(let i=0;i<=24;i++){
+      const inside = i>=6 && i<=14 ? hens.slice(0,count).map(h=>({...h,box:box(.5)})) : [];
+      const result=history.update(inside, area, i>=15 ? 1:0, i*500);
+      if(result) hits.push(result);
+    }
+    if(hits.join()!==(count===1?'A':'')) throw Error('unsafe laying suggestion');
+  }
+}"""
+
+sock = socket.socket()
+sock.bind(("127.0.0.1", 0))
+url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+sock.listen()
+server = uvicorn.Server(uvicorn.Config(app.app, log_level="error"))
+thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+thread.start()
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width":390, "height":844})
+        page.set_default_timeout(8000)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url + "/dashboard")
+        page.evaluate(SCENARIOS)
+        page.evaluate(CAMERA)
+        page.locator("[name=key]").fill(os.environ["ADMIN_TOKEN"])
+        page.get_by_text("Sign in").click()
+        for tag in ["H01", "H02"]:
+            page.locator("[data-add]").click()
+            page.locator("[name=name]").fill("Bird " + tag)
+            page.locator("[name=tag]").fill(tag)
+            if tag == "H01":
+                page.locator("[name=marker]").fill("0")
+            page.locator("#modal .primary").click()
+            page.locator(f"[data-hen={tag}]").wait_for()
+        page.locator("[data-hen=H01]").click()
+        with page.expect_download() as download:
+            page.locator(".marker-download").click()
+        assert download.value.suggested_filename == "aruco-0.svg"
+        assert page.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")
+        page.locator("button[value=no_egg]").click()
+        page.locator("dialog").wait_for(state="hidden")
+        page.locator("#camera-toggle").click()
+        page.locator("#monitor-birds").check()
+        page.locator("#track-results").get_by_text("H01", exact=False).wait_for()
+        page.locator("#track-number").select_option(label="Track 2")
+        page.locator("#track-bird").select_option("H02")
+        page.locator("#link-bird").click()
+        page.locator("#track-results").get_by_text("H02", exact=False).wait_for()
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.get_by_text("Saved activity", exact=False).wait_for(timeout=42000)
+        page.wait_for_timeout(1400)
+        with app.connect() as db:
+            tags = {r["tag"] for r in db.execute("SELECT tag FROM events WHERE kind='activity'")}
+            assert tags == {"H01", "H02"}, tags
+            assert db.execute("SELECT count(*) FROM egg_log").fetchone()[0] == 0
+        page.locator("#camera-toggle").click()
+        assert not errors, errors
+        browser.close()
+        print("Marker, manual link, motion, crossing, re-entry and nest review checks passed")
+finally:
+    server.should_exit = True
+    thread.join(timeout=5)
+    data.cleanup()

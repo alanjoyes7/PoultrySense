@@ -7,6 +7,7 @@ from statistics import mean
 
 from fastapi import HTTPException
 from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
 
 DAY = 86400
 DEFAULT_LIMITS = dict(temp=32, humidity=80, feed=1, gas=None)
@@ -35,6 +36,7 @@ class Farm:
         db.events.create_index([("kind", 1), ("t", -1)])
         db.ledger.create_index("t")
         db.hens.create_index("tag", unique=True)
+        db.hens.create_index("marker", unique=True, sparse=True)
         for key, default in (("limits", DEFAULT_LIMITS), ("nest", EMPTY_NEST)):
             db.settings.update_one({"_id": key}, {"$setOnInsert": default}, upsert=True)
 
@@ -43,11 +45,24 @@ class Farm:
             return session.with_transaction(fn)
 
     def register(self, hen):
-        result = self.db.hens.update_one(
-            {"tag": hen.tag}, {"$setOnInsert": hen.model_dump()}, upsert=True
-        )
+        try:
+            result = self.db.hens.update_one(
+                {"tag": hen.tag}, {"$setOnInsert": hen.model_dump(exclude_none=True)}, upsert=True
+            )
+        except DuplicateKeyError as exc:
+            raise HTTPException(409, "Tag or visual marker already registered") from exc
         if result.upserted_id is None:
             raise HTTPException(409, "Tag already registered")
+        return {"ok": True}
+
+    def assign_marker(self, tag, marker):
+        change = {"$unset": {"marker": ""}} if marker is None else {"$set": {"marker": marker}}
+        try:
+            result = self.db.hens.update_one({"tag": tag}, change)
+        except DuplicateKeyError as exc:
+            raise HTTPException(409, "Marker already assigned") from exc
+        if not result.matched_count:
+            raise HTTPException(404, "Bird not found")
         return {"ok": True}
 
     def remove(self, tag):
@@ -75,16 +90,18 @@ class Farm:
         self.transaction(change)
         return {"ok": True}
 
-    def record(self, data, reading=False):
+    def record(self, data, reading=False, *, expected_marker=...):
         now = int(time.time())
         item = dict(data.model_dump(), t=now, created=datetime.now(timezone.utc))
         table = self.db.readings if reading else self.db.events
 
         def change(session):
-            if item.get("tag") and not self.db.hens.find_one(
-                {"tag": item["tag"]}, session=session
-            ):
-                raise HTTPException(404, "Register this tag first")
+            if item.get("tag"):
+                bird = self.db.hens.find_one({"tag": item["tag"]}, session=session)
+                if not bird:
+                    raise HTTPException(404, "Register this tag first")
+                if expected_marker is not ... and expected_marker != bird.get("marker"):
+                    raise HTTPException(409, "Marker changed. Refresh the flock.")
             added = (
                 table.update_one(
                     {"id": data.id},
@@ -221,36 +238,42 @@ class Farm:
             r = db.events.find_one({"kind": {"$in": kinds}}, {"t": 1}, sort=desc)
             return r["t"] if r else None
 
+        # Aggregate together so the dashboard does not download days of raw video
+        # observations or make multiple round trips per registered bird.
+        summaries = defaultdict(list)
+        motion = {"$eq": ["$kind", "activity"]}
+        for row in db.events.aggregate([
+            {"$match": {"kind": {"$in": ["activity", "visit"]},
+                        "t": {"$gt": now - 6 * DAY, "$lte": now}}},
+            {"$group": {
+                "_id": {"tag": "$tag", "hour": {"$floor": {"$divide": [
+                    {"$subtract": [now, "$t"]}, 3600
+                ]}}},
+                "visits": {"$sum": {"$cond": [motion, 0, 1]}},
+                "count": {"$sum": {"$cond": [motion, 1, 0]}},
+                "activity": {"$avg": {"$cond": [motion, "$value", None]}},
+            }},
+        ]):
+            key = row["_id"]
+            if key["hour"] % 24 < 6:
+                summaries[key["tag"]].append(dict(
+                    d=key["hour"] // 24, visits=row["visits"],
+                    activity=row["activity"] if row["count"] >= 10 else None,
+                ))
+        observations = defaultdict(list)
+        for item in db.events.find({"$or": [
+            {"kind": "activity", "t": {"$gt": now - 3600, "$lte": now}},
+            {"kind": {"$in": ["egg", "no_egg"]}, "t": {"$gt": now - 8 * DAY, "$lte": now}},
+        ]}, fields).sort(desc):
+            observations[item["tag"]].append(item)
+        seen = {row["_id"]: row["t"] for row in db.events.aggregate([
+            {"$match": {"kind": "activity"}},
+            {"$group": {"_id": "$tag", "t": {"$max": "$t"}}},
+        ])}
         hens = []
         for hen in db.hens.find({}, {"_id": 0}).sort("tag", 1):
             tag = hen["tag"]
-            seen = db.events.find_one(
-                {"tag": tag, "kind": "activity"}, {"t": 1}, sort=desc
-            )
-            hours = defaultdict(lambda: {"activity": [], "visits": 0})
-            eggs = 0
-            for item in db.events.find(
-                {"tag": tag, "t": {"$gt": now - 6 * DAY, "$lte": now}}, fields
-            ):
-                age = now - item["t"]
-                if item["kind"] == "egg" and age < DAY:
-                    eggs += 1
-                if age % DAY >= 21600:
-                    continue
-                bucket = hours[age // 3600]
-                if item["kind"] == "activity":
-                    bucket["activity"].append(item["value"])
-                if item["kind"] == "visit":
-                    bucket["visits"] += 1
-            summary = [
-                dict(
-                    d=h // 24,
-                    visits=b["visits"],
-                    activity=mean(b["activity"]) if len(b["activity"]) >= 10 else None,
-                )
-                for h, b in hours.items()
-            ]
-            hens.append(describe(hen, now, summary, seen["t"] if seen else None, eggs))
+            hens.append(describe(hen, now, summaries[tag], seen.get(tag), observations[tag]))
         return (
             db.settings.find_one({"_id": "limits"}, {"_id": 0}),
             hens,

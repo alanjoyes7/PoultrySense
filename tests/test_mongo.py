@@ -67,6 +67,21 @@ def test_mongo_cloud(cloud):
     assert count["balance"] == 0 and count["days"][-1]["collected"] == 1
 
 
+def test_mongo_individual_birds(cloud):
+    for tag in ("A", "B"):
+        assert cloud.post("/api/hens", headers=admin, json={"name":tag, "tag":tag}).is_success
+    assert cloud.put("/api/hens/A/marker", headers=admin, json={"marker":0}).is_success
+    assert cloud.put("/api/hens/B/marker", headers=admin, json={"marker":0}).status_code == 409
+    sample = dict(tag="A", value=52, marker=0, id="M_first_1")
+    assert cloud.post("/api/mobile/activity", headers=admin, json=sample).is_success
+    assert cloud.post("/api/eggs", headers=admin, json=dict(tag="A", id="zero", kind="no_egg")).is_success
+    a,b = cloud.get("/api/state", headers=admin).json()["hens"]
+    assert a["marker"] == 0 and a["recent_activity"] == 52 and a["laying"][0]["eggs"] == 0
+    assert b["recent_activity"] is None and b["laying"][0]["eggs"] is None
+    assert cloud.put("/api/hens/A/marker", headers=admin, json={"marker":None}).is_success
+    assert cloud.post("/api/mobile/activity", headers=admin, json=sample).status_code == 409
+
+
 def test_media(cloud):
     assert cloud.get("/contribute").is_success
     assert cloud.get("/api/sharing").status_code == 401

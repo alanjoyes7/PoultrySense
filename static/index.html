@@ -7,6 +7,10 @@
     <link rel="stylesheet" href="/static/style.css" />
     <script defer src="/static/app.js"></script>
     <script defer src="/static/sharing.js"></script>
+    <script defer src="/static/aruco/cv.js"></script>
+    <script defer src="/static/aruco/aruco.js"></script>
+    <script defer src="/static/aruco/aruco_4x4_1000.js"></script>
+    <script defer src="/static/tracking.js"></script>
     <script defer src="/static/mobile.js"></script>
     <script defer src="/static/camera.js"></script>
     <script defer src="/static/production.js"></script>
@@ -99,6 +103,20 @@
               >Preview only. Enable saving for a fixed nest view on one
               device.</small
             >
+            <div id="bird-options" hidden>
+              <label><input type="checkbox" id="monitor-birds" /> Save individual activity</label>
+              <div id="bird-links" hidden>
+                <small>Use one fixed camera. Registered markers link automatically. For unmarked birds, match the number on the video to a bird below.</small>
+                <div class="track-controls">
+                  <select id="track-number" aria-label="Visible track"></select>
+                  <select id="track-bird" aria-label="Registered bird"></select>
+                  <button type="button" id="link-bird" class="link">Link</button>
+                </div>
+                <small id="track-note" role="status"></small>
+                <div id="track-results"></div>
+                <div id="laying-suggestion" hidden></div>
+              </div>
+            </div>
           </div>
 
           <div class="row zone">

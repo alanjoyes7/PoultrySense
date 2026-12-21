@@ -85,6 +85,9 @@ async def lifespan(app):
             CREATE TABLE IF NOT EXISTS limits(id INTEGER PRIMARY KEY,temp REAL,humidity REAL,feed REAL,gas REAL);
             INSERT OR IGNORE INTO limits VALUES(1,32,80,1,NULL);
             """)
+            if "marker" not in {r["name"] for r in db.execute("PRAGMA table_info(hens)")}:
+                db.execute("ALTER TABLE hens ADD COLUMN marker INTEGER")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_marker ON hens(marker)")
     try:
         yield
     finally:
@@ -139,7 +142,11 @@ class Model(BaseModel):
     )
 
 
-class Hen(Model):
+class Marker(Model):
+    marker: int | None = Field(default=None, ge=0, le=49, strict=True)
+
+
+class Hen(Marker):
     tag: str = Field(pattern=r"^[A-Z0-9_-]{1,32}$")
     name: str = Field(min_length=1, max_length=40)
 
@@ -167,6 +174,7 @@ class Event(Packet):
         "activity",
         "visit",
         "egg",
+        "no_egg",
         "cycle",
         "uncertain",
         "birds_visible",
@@ -312,9 +320,28 @@ def register(hen: Hen):
         return mongo.register(hen)
     with connect() as db:
         if not db.execute(
-            "INSERT OR IGNORE INTO hens VALUES(?,?)", (hen.tag, hen.name)
+            "INSERT OR IGNORE INTO hens(tag,name,marker) VALUES(?,?,?)",
+            (hen.tag, hen.name, hen.marker),
         ).rowcount:
-            raise HTTPException(409, "Tag already registered")
+            raise HTTPException(409, "Tag or visual marker already registered")
+    return {"ok": True}
+
+
+@app.put("/api/hens/{tag}/marker", dependencies=[Depends(admin)])
+def assign_marker(tag: str, data: Marker):
+    if "marker" not in data.model_fields_set:
+        raise HTTPException(422, "Specify a marker or clear it with null")
+    if mongo is not None:
+        return mongo.assign_marker(tag, data.marker)
+    with connect() as db:
+        try:
+            changed = db.execute(
+                "UPDATE hens SET marker=? WHERE tag=?", (data.marker, tag)
+            ).rowcount
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "Marker already assigned") from exc
+        if not changed:
+            raise HTTPException(404, "Bird not found")
     return {"ok": True}
 
 
@@ -379,8 +406,8 @@ def reading(data: Reading):
     return {"added": bool(added)}
 
 
-def add_event(data):
-    if data.kind in ("activity", "visit", "egg") and not data.tag:
+def add_event(data, *, expected_marker=...):
+    if data.kind in ("activity", "visit", "egg", "no_egg") and not data.tag:
         raise HTTPException(422, "Tag required")
     if data.kind.endswith("_visible"):
         if data.tag or data.value is None or not data.value.is_integer():
@@ -393,14 +420,15 @@ def add_event(data):
     if data.kind in ("cycle", "uncertain") and data.tag:
         raise HTTPException(422, "Unassigned event required")
     if mongo is not None:
-        return mongo.record(data)
+        return mongo.record(data, expected_marker=expected_marker)
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
-        if (
-            data.tag
-            and not db.execute("SELECT 1 FROM hens WHERE tag=?", (data.tag,)).fetchone()
-        ):
-            raise HTTPException(404, "Register this tag first")
+        if data.tag:
+            bird = db.execute("SELECT marker FROM hens WHERE tag=?", (data.tag,)).fetchone()
+            if not bird:
+                raise HTTPException(404, "Register this tag first")
+            if expected_marker is not ... and expected_marker != bird["marker"]:
+                raise HTTPException(409, "Marker changed. Refresh the flock.")
         now = int(time.time())
         added = db.execute(
             "INSERT OR IGNORE INTO events VALUES(?,?,?,?,?)",
@@ -559,13 +587,28 @@ def change_nest(data: NestAction):
 
 @app.post("/api/events", dependencies=[Depends(device)])
 def event(data: Event):
+    if data.kind == "no_egg":
+        raise HTTPException(422, "Confirm laying checks in the dashboard")
     return add_event(data)
+
+
+class ActivitySample(Packet, Marker):
+    tag: str = Field(pattern=r"^[A-Z0-9_-]{1,32}$")
+    value: float = Field(ge=0, le=100)
+
+
+@app.post("/api/mobile/activity", dependencies=[Depends(admin)])
+def save_activity(sample: ActivitySample):
+    return add_event(
+        Event(id=sample.id, kind="activity", tag=sample.tag, value=sample.value),
+        expected_marker=sample.marker,
+    )
 
 
 @app.post("/api/eggs", dependencies=[Depends(admin)])
 def egg(data: Event):
-    if data.kind != "egg":
-        raise HTTPException(422, "Only confirmed eggs")
+    if data.kind not in ("egg", "no_egg"):
+        raise HTTPException(422, "Only confirmed laying records")
     return add_event(data)
 
 
@@ -579,14 +622,51 @@ def profile(db, hen, now):
     last_seen = db.execute(
         "SELECT max(t) FROM events WHERE tag=? AND kind='activity'", (hen["tag"],)
     ).fetchone()[0]
-    eggs = db.execute(
-        "SELECT count(*) FROM events WHERE tag=? AND kind='egg' AND t>?",
-        (hen["tag"], now - DAY),
-    ).fetchone()[0]
-    return describe(hen, now, hours, last_seen, eggs)
+    observations = db.execute(
+        """SELECT id,kind,t,value FROM events WHERE tag=? AND t>? AND t<=?
+        AND (kind IN ('egg','no_egg') OR (kind='activity' AND t>?))
+        ORDER BY t DESC,rowid DESC""",
+        (hen["tag"], now - 8 * DAY, now, now - 3600),
+    ).fetchall()
+    return describe(hen, now, hours, last_seen, observations)
 
 
-def describe(hen, now, hours, last_seen, eggs):
+def describe(hen, now, hours, last_seen, observations):
+    # A day with no observation is unknown. Only an explicit check can set zero.
+    today = datetime.fromtimestamp(now, FARM_TZ).date()
+    days = [
+        {"date": (today - timedelta(days=n)).isoformat(), "eggs": None}
+        for n in range(8)
+    ]
+    activity = []
+    eggs = 0
+    for event in observations:
+        if event["kind"] == "activity":
+            activity.append(event)
+            continue
+        laid = int(event["kind"] == "egg")
+        eggs += laid if now - event["t"] < DAY else 0
+        index = (today - datetime.fromtimestamp(event["t"], FARM_TZ).date()).days
+        if 0 <= index < len(days):
+            days[index]["eggs"] = (days[index]["eggs"] or 0) + laid
+    laying_drop = (
+        all(d["eggs"] == 0 for d in days[1:3])
+        and sum(bool(d["eggs"]) for d in days[3:]) >= 3
+    )
+    # Count only consecutive observed stationary intervals, never camera downtime.
+    still = 0
+    recent = None
+    if activity and now - activity[0]["t"] <= 90:
+        recent = activity[0]["value"]
+        previous = activity[0]["t"]
+        session = activity[0]["id"].rpartition("_")[0]
+        for point in activity:
+            if point["id"].rpartition("_")[0] != session:
+                break
+            if point["value"] != 0 or previous - point["t"] > 75:
+                break
+            previous = point["t"]
+            still = activity[0]["t"] - previous
     samples = []
     for day in range(6):
         rows = [r for r in hours if r["d"] == day]
@@ -601,7 +681,7 @@ def describe(hen, now, hours, last_seen, eggs):
     prior = [s for s in samples[1:] if s["activity"] is not None]
     status, reason, baseline = (
         "Learning",
-        "Need 10 samples per hour in four hours and three prior comparable days",
+        "Learning this bird’s routine. We need 10 samples per hour in four hours and three earlier days with similar coverage.",
         None,
     )
     if len(prior) >= 3 and current["activity"] is not None:
@@ -617,10 +697,23 @@ def describe(hen, now, hours, last_seen, eggs):
             "Unseen",
             "No confirmed activity samples in the last 15 minutes",
         )
+    checks = []
+    if still >= 300:
+        checks.append(f"No detected movement for {still // 60} min of observations")
+    if laying_drop:
+        checks.append("Two checked days without an egg after laying on at least 3 of 5 days")
+    if checks:
+        if status in ("Watch", "Inspect", "Unseen"):
+            checks.append(reason)
+        status, reason = "Inspect", " · ".join(checks)
     return dict(
         hen,
         **current,
         eggs=eggs,
+        laying=days,
+        last_seen=last_seen,
+        recent_activity=recent,
+        still_seconds=still,
         baseline=baseline,
         status=status,
         reason=reason,
@@ -693,7 +786,7 @@ def state():
     unseen = sum(h["status"] == "Unseen" for h in hens)
     if unseen:
         alerts.append(
-            f"Missing recent observations for {unseen} hens. Check marker visibility."
+            f"Missing recent observations for {unseen} birds. Check marker visibility."
         )
     alerts.extend(
         h["name"] + " · " + h["reason"]

@@ -3,7 +3,92 @@ function browserCamera(panel, canvas, status, button) {
     sync = panel.querySelector("#sync-counts");
   const note = panel.querySelector("#sync-note");
   const eggCheck = panel.querySelector("#egg-check");
+  const monitoring = panel.querySelector("#monitor-birds");
+  const linkPanel = panel.querySelector("#bird-links");
+  const number = panel.querySelector("#track-number");
+  const bird = panel.querySelector("#track-bird");
+  const feedback = panel.querySelector("#track-note");
+  const results = panel.querySelector("#track-results");
+  const suggestion = panel.querySelector("#laying-suggestion");
+  let tracker = new BirdTracker(), nestVisit = new NestVisit(), scanned = -Infinity;
+  function resetBirds() {
+    tracker = new BirdTracker();
+    nestVisit = new NestVisit();
+    scanned = -Infinity;
+    linkPanel.hidden = !monitoring.checked;
+    results.textContent = "";
+    suggestion.hidden = true;
+    feedback.textContent = "Activity saves after 30 seconds of continuous identification.";
+    number.replaceChildren();
+    bird.replaceChildren();
+  }
+  monitoring.onchange = resetBirds;
+  function choices(select, items, empty) {
+    const key = JSON.stringify(items);
+    if (select.dataset.choices === key && select.options.length) return;
+    const previous = select.value;
+    select.dataset.choices = key;
+    select.replaceChildren(new Option(empty, ""));
+    for (const [key, label] of items) select.add(new Option(label, key));
+    if (items.some(item => String(item[0]) === previous)) select.value = previous;
+  }
+  panel.querySelector("#link-bird").onclick = () => {
+    const hen = farm.hens.find(h => h.tag === bird.value);
+    if (!hen || !tracker.link(Number(number.value), hen)) {
+      feedback.textContent = "Choose a clear track and an available bird.";
+      return;
+    }
+    feedback.textContent = hen.name + " linked. A lost or overlapping track needs a new link.";
+    number.value = bird.value = "";
+  };
+  results.onclick = event => {
+    const button = event.target.closest("[data-unlink]");
+    if (button) tracker.link(Number(button.dataset.unlink), null);
+  };
+  function trackBirds(run, boxes) {
+    const save = monitoring.checked && !farm?.guest && !eggCheck.checked;
+    const hens = save ? farm.hens : [];
+    const now = performance.now();
+    let markers = null;
+    if (save && hens.some(h => h.marker != null) && now - scanned >= 450) {
+      scanned = now;
+      markers = readMarkers(ctx.getImageData(run.left, run.top, run.width, run.height));
+    }
+    const readings = tracker.update(boxes, now, hens, markers);
+    if (!save) return;
+    const tracked = tracker.tracks.filter(t => t.tag);
+    choices(number, tracker.tracks.filter(t => !t.blocked && !t.tag && t.marker == null)
+      .map(t => [t.id, "Track " + t.id]), "Track");
+    choices(bird, hens.filter(h => h.marker == null && !tracked.some(t => t.tag === h.tag))
+      .map(h => [h.tag, h.name + " · " + h.tag]), "Bird");
+    const html = tracked.map(t => {
+      const still = Math.floor((t.motion?.still || 0) / 1000);
+      const activity = t.percent == null ? "Sampling" : t.percent + "% moving";
+      return '<div class="track-row"><b>#' + t.id + ' · ' + esc(t.tag) + '</b> ' +
+        '<span>' + activity + ' · Still ' + still + 's</span>' +
+        (t.marker != null ? '<small>Marker ' + t.marker + '</small>' :
+          '<button class="link" data-unlink="' + t.id + '">Unlink</button>') + '</div>';
+    }).join("") || '<small>' + (hens.length ? "No linked birds in view." :
+      "Register a bird in My flock first.") + '</small>';
+    if (results.innerHTML !== html) results.innerHTML = html;
+    for (const sample of readings) {
+      const session = tracker;
+      api("mobile/activity", sample).then(() => {
+        if (tracker === session) feedback.textContent = "Saved activity · " + sample.tag +
+          " · " + new Date().toLocaleTimeString();
+      }).catch(() => {
+        if (tracker === session) {
+          monitoring.checked = false;
+          resetBirds();
+          note.textContent = "Activity saving stopped. Check your network and marker assignments.";
+        }
+      });
+    }
+  }
   eggCheck.onchange = () => {
+    monitoring.checked = false;
+    monitoring.disabled = eggCheck.checked;
+    resetBirds();
     sync.checked = false;
     sync.disabled = eggCheck.checked;
     select([]);
@@ -29,7 +114,7 @@ function browserCamera(panel, canvas, status, button) {
         ? "Camera pass · Private preview only"
         : sync.checked
           ? "Keep the nest steady. Stable counts update the farm ledger."
-          : "Preview only. Enable saving for a fixed nest view on one device.";
+          : "Nest counts off. Enable only for a fixed nest on one device.";
   }
   sync.onchange = reset;
   function stop(message = "Camera off") {
@@ -42,6 +127,9 @@ function browserCamera(panel, canvas, status, button) {
     run.worker?.terminate();
     clearTimeout(run.timer);
     clearTimeout(run.watchdog);
+    monitoring.checked = false;
+    resetBirds();
+    panel.querySelector("#bird-options").hidden = true;
     canvas.hidden = true;
     canvas.width = 0;
     button.textContent = "Start camera";
@@ -57,6 +145,8 @@ function browserCamera(panel, canvas, status, button) {
     )
       throw Error("Drag a larger box around the nest.");
     region = bounds;
+    nestVisit = new NestVisit();
+    suggestion.hidden = true;
     reset();
   }
   flip.onclick = () => {
@@ -139,6 +229,8 @@ function browserCamera(panel, canvas, status, button) {
     context.font = "bold 15px sans-serif";
     let birds = 0,
       eggs = 0;
+    panel.querySelector("#bird-options").hidden = !!farm?.guest || eggCheck.checked;
+    if (!eggCheck.checked) trackBirds(run, boxes.filter(b => !b.egg));
     for (const box of boxes) {
       // Single-egg mode allows weaker candidates, never writing them to the ledger.
       if (eggCheck.checked ? !box.egg : box.egg && box.score < 0.6) continue;
@@ -155,13 +247,21 @@ function browserCamera(panel, canvas, status, button) {
       else birds++;
       const x = box.x * width,
         y = box.y * height;
-      const label =
-        (box.egg ? "Egg " : "Bird ") + Math.round(box.score * 100) + "%";
+      const t = box.egg ? null : tracker.tracks[birds - 1];
+      const label = (box.egg ? "Egg " : (t.tag || "#" + t.id) + " ") +
+        Math.round(box.score * 100) + "%";
+      if (t && t.trail.length > 1) {
+        context.beginPath();
+        context.strokeStyle = "#fff9";
+        for (const [x, y] of t.trail) context.lineTo(x * width, y * height);
+        context.stroke();
+      }
       context.fillStyle = context.strokeStyle = box.egg ? "#ffdc68" : "#84fac0";
       context.strokeRect(x, y, box.w * width, box.h * height);
-      const tx = Math.min(Math.max(x, 0), width - 84),
+      const size = Math.min(width, Math.ceil(context.measureText(label).width) + 10);
+      const tx = Math.min(Math.max(x, 0), width - size),
         ty = Math.max(y - 21, 0);
-      context.fillRect(tx, ty, 84, 21);
+      context.fillRect(tx, ty, size, 21);
       context.fillStyle = "#111827";
       context.fillText(label, tx + 4, ty + 16);
     }
@@ -180,6 +280,17 @@ function browserCamera(panel, canvas, status, button) {
       ? "Live · Possible eggs " + eggs
       : "Live · Birds " + birds + " · Eggs " + eggs;
     status.textContent = run.version ? counts + " · " + run.version : counts;
+    if (monitoring.checked && !gesture && !eggCheck.checked) {
+      const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
+      if (tag) {
+        suggestion.hidden = false;
+        suggestion.innerHTML = '<p>An extra egg appeared after ' + esc(tag) +
+          ' visited the nest. Confirm only if you saw which bird laid it.</p>' +
+          '<button class="link" data-hen="' + esc(tag) + '">Review bird</button> ' +
+          '<button class="link" data-dismiss>Dismiss</button>';
+        suggestion.onclick = e => { if (e.target.closest("button")) suggestion.hidden = true; };
+      }
+    }
     observe(run, birds, eggs);
   }
   async function toggle() {

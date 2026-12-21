@@ -116,31 +116,61 @@ const table = (headers, rows) =>
     )
     .join("") +
   "</tbody></table></div>";
+function markerField(id) {
+  return '<label>Visual marker number (optional)<input type="number" name="marker" min="0" max="49" step="1" placeholder="0 to 49" value="' +
+    (id ?? "") + '"></label>';
+}
+
+function birdDetails(h) {
+  const recent = h.recent_activity == null ? "No recent sample" : h.recent_activity + "% moving";
+  const still = h.still_seconds >= 60 ? " · Still for " + Math.floor(h.still_seconds / 60) + " min" : "";
+  return '<div class="bird-history"><p class="notice">' + esc(h.reason) + '</p>' +
+    '<b>Latest activity</b><p>' + recent + still + (h.last_seen ? " · " + stamp(h.last_seen) : "") +
+    '</p><b>Confirmed laying · IST</b><div class="laying-days">' +
+    [...h.laying].reverse().map(day => '<div title="' + day.date + '"><small>' +
+      day.date.slice(8) + "/" + day.date.slice(5,7) + '</small><strong>' + (day.eggs ?? "—") + '</strong></div>').join("") +
+    '</div><small>— means unknown. Confirm zero only after checking the full day. Nest totals stay separate.</small>' +
+    '<input type="hidden" name="tag" value="' + h.tag + '">' +
+    '<div class="bird-actions"><button class="primary" value="egg">Record confirmed egg</button>' +
+    '<button class="link" value="no_egg" ' + (h.laying[0].eggs != null ? 'disabled' : '') +
+    '>Confirm no egg today</button></div>' +
+    '<details><summary>Activity compared with earlier days</summary>' +
+    table(["Window", "Movement", "Feeder reads"], h.history.map((s, i) => [
+      i ? i + (i === 1 ? " day ago" : " days ago") : "Last 6h",
+      s.activity == null ? "—" : s.activity + "%", s.visits,
+    ])) + '</details>' +
+    markerField(h.marker) + '<div class="bird-actions"><button value="marker" class="link">Save marker</button>' +
+    markerDownload(h.marker) + '</div>' +
+    '<small>Use a unique ArUco code per bird. A blank marker allows manual linking.</small>' +
+    '<button type="button" class="remove" data-remove="' + h.tag + '">Remove bird</button></div>';
+}
+
 function flock() {
   return (
-    '<section class="panel section"><div class="row"><h2>Individual hens</h2><button class="link" data-add>+ Register hen</button></div><p>Last 6 hours · Eggs over 24 hours</p>' +
+    '<section class="panel section"><div class="row"><h2>Individual birds</h2><button class="link" data-add>+ Register bird</button></div><p>Latest movement sample · Feeder reads over 6 hours · Confirmed eggs over 24 hours</p>' +
     (farm.hens.length
       ? table(
           [
-            "Hen",
+            "Bird",
             "Tag",
-            "Activity",
+            "Movement",
             "Feeder reads",
             "Eggs",
             "Status",
             "Actions",
           ],
           farm.hens.map((h) => [
-            esc(h.name),
-            h.tag,
-            h.activity == null ? "—" : h.activity + "%",
+            '<button class="link" data-profile="' + h.tag + '">' + esc(h.name) + '</button>',
+            h.tag + (h.marker != null ? " · M" + h.marker : ""),
+            h.recent_activity == null ? "—" : h.recent_activity + "%" +
+              (h.still_seconds >= 60 ? " · Still " + Math.floor(h.still_seconds / 60) + "m" : ""),
             h.visits,
             h.eggs,
             '<span class="chip ' + h.status + '">' + h.status + "</span>",
             '<button class="link" data-hen="' + h.tag + '">View →</button> <button class="remove" data-remove="' + h.tag + '">Remove</button>',
           ]),
         )
-      : '<p class="empty">Register your first RFID tag to get started.</p>') +
+      : '<p class="empty">Register a bird with a unique tag ID to start monitoring.</p>') +
     "</section>"
   );
 }
@@ -426,30 +456,27 @@ document.addEventListener("click", async (e) => {
     location.reload();
   }
   if ("close" in d) $("dialog").close();
-  if ("add" in d || d.hen) {
-    const h = farm.hens.find((h) => h.tag === d.hen);
+  if ("add" in d || d.hen || d.profile) {
+    const tag = d.hen || d.profile;
+    const h = farm.hens.find((h) => h.tag === tag);
+    if (tag && !h) return;
     modal.innerHTML =
       '<div class="row"><h2>' +
-      (h ? esc(h.name) + " · " + h.tag : "Register hen") +
+      (h ? esc(h.name) + " · " + h.tag : "Register bird") +
       '</h2><button type="button" data-close aria-label="Close">✕</button></div>' +
-      (h
-        ? "<p>" +
-          h.reason +
-          "</p>" +
-          table(
-            ["Window", "Activity", "Reads"],
-            h.history.map((s, i) => [
-              i ? i + " days ago" : "Last 6h",
-              s.activity == null ? "—" : s.activity + "%",
-              s.visits,
-            ]),
-          ) +
-          '<input type="hidden" name="tag" value="' +
-          h.tag +
-          '"><button class="primary">Record confirmed egg</button> <button type="button" class="remove" data-remove="'+h.tag+'">Remove hen</button>'
-        : '<label>Name<input required maxlength="40" name="name"></label><label>Tag ID<input name="tag" required pattern="[A-Za-z0-9_\\-]{1,32}"></label><button class="primary">Register</button>') +
+      (h ? birdDetails(h)
+        : '<label>Name<input required maxlength="40" name="name"></label>' +
+          '<label>Tag ID<input name="tag" required pattern="[A-Za-z0-9_\\-]{1,32}" placeholder="H01"></label>' +
+          markerField() + '<small>Assign a number for automatic identification or leave blank to link a track by hand.</small>' +
+          '<button class="primary">Register</button>') +
       '<p role="alert"></p>';
     $("dialog").showModal();
+  }
+});
+modal.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.name === "marker" && modal.querySelector(".bird-history")) {
+    e.preventDefault();
+    modal.requestSubmit(modal.querySelector('button[value="marker"]'));
   }
 });
 document.addEventListener("change", (e) => {
@@ -477,8 +504,13 @@ document.addEventListener("submit", async (e) => {
         "PUT",
       );
     if (f === modal) {
-      if (v.name) await api("hens", { ...v, tag: v.tag.toUpperCase() });
-      else await api("eggs", { ...v, kind: "egg", id: crypto.randomUUID() });
+      const marker = v.marker === "" ? null : Number(v.marker);
+      if (v.name) await api("hens", { name: v.name, marker, tag: v.tag.toUpperCase() });
+      else if (e.submitter.value === "marker")
+        await api("hens/" + encodeURIComponent(v.tag) + "/marker", {marker}, "PUT");
+      else if (["egg","no_egg"].includes(e.submitter.value)) {
+        await api("eggs", {tag: v.tag, kind: e.submitter.value, id: crypto.randomUUID()});
+      }
       $("dialog").close();
     }
     await refresh();
