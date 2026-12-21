@@ -46,6 +46,14 @@ try:
         assert page.request.post(url+"/api/mobile/counts",data={"birds":1,"eggs":2}).status==401
         page.locator("[name=key]").fill(os.environ["ADMIN_TOKEN"])
         page.get_by_text("Sign in").click()
+        page.evaluate("""() => {
+          const ctx = CanvasRenderingContext2D.prototype;
+          const original = ctx.fillText;
+          ctx.fillText = function(label, ...args) {
+            if (/standing|pecking|walking|uncertain/.test(label)) window.hasAction = true;
+            return original.call(this, label, ...args);
+          };
+        }""")
         page.locator("#camera-toggle").click()
         def live():
             page.wait_for_function("""()=>/Live|unavailable|Cannot/.test(document.querySelector('#camera-status').textContent)""")
@@ -57,7 +65,14 @@ try:
         assert "Birds " in status and "Eggs " in status and " · model" in status
         if status.endswith("model2"):
             assert "Birds 2" in status
-        page.wait_for_timeout(2400)
+        assert page.request.get(url+"/api/mobile/behaviour").status == 401
+        page.locator("#behaviour-preview").check()
+        page.wait_for_function("""() => farm && document.querySelector('#behaviour-status').textContent.includes('Research preview')""")
+        page.wait_for_function("""() => window.hasAction === true""")
+        page.locator("#behaviour-preview").uncheck()
+        assert page.locator("#behaviour-status").inner_text() == ""
+        print("Behaviour classifier returned an on-device label")
+        page.wait_for_timeout(300)
         with app.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]==0
         if os.environ.get("EGG_FRAME"):

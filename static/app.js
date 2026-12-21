@@ -121,12 +121,47 @@ function markerField(id) {
     (id ?? "") + '"></label>';
 }
 
+function weighingForm(h) {
+  const field = (key, label, value = "") =>
+    '<label>' + label + ' (g)<input type="number" inputmode="decimal" name="' + key +
+    '" required min="' + (key === "before_g" ? "0.01" : "0") +
+    '" max="10000" step="0.01" value="' + value + '"></label>';
+  return '<p>Weigh one tray before and after a single visit. Use the same scale and tare both times.</p>' +
+    '<input type="hidden" name="tag" value="' + h.tag + '">' +
+    '<input type="hidden" name="id" value="' + crypto.randomUUID() + '">' +
+    '<div class="scale-inputs">' + field("before_g", "Before") + field("after_g", "After") + '</div>' +
+    field("spill_g", "Spilled outside the scale", "0") +
+    '<output class="notice" id="net-intake">Enter both weights to estimate intake.</output>' +
+    '<label class="single-visit"><input type="checkbox" required name="confirmed_single_stable">One bird, steady readings and no refill.</label>' +
+    '<div class="bird-actions"><button class="primary" value="intake">Save visit</button>' +
+    '<button type="button" class="link" data-profile="' + h.tag + '">Back</button></div>';
+}
+
+modal.addEventListener("input", () => {
+  const output = $("#net-intake");
+  if (!output) return;
+  const v = Object.fromEntries(new FormData(modal));
+  const drop = v.before_g - v.after_g;
+  const grams = drop - v.spill_g;
+  output.textContent = !v.before_g || !v.after_g || !v.spill_g ? "Enter all three weights." :
+    grams < -0.000001 || drop > 100.000001 ? "Check the weights and spills." :
+    "Estimated intake · " + Math.max(0, grams).toFixed(2) + " g";
+});
+
 function birdDetails(h) {
   const recent = h.recent_activity == null ? "No recent sample" : h.recent_activity + "% moving";
   const still = h.still_seconds >= 60 ? " · Still for " + Math.floor(h.still_seconds / 60) + " min" : "";
   return '<div class="bird-history"><p class="notice">' + esc(h.reason) + '</p>' +
     '<b>Latest activity</b><p>' + recent + still + (h.last_seen ? " · " + stamp(h.last_seen) : "") +
-    '</p><b>Confirmed laying · IST</b><div class="laying-days">' +
+    '</p><div class="row"><b>Feed · Last 24h</b><button type="button" data-weigh="' + h.tag +
+    '" class="link">+ Weigh visit</button></div><p>' +
+    (h.intake_g == null ? "No weighed visits" : h.intake_g + " g estimated · " + h.weighed_visits +
+      (h.weighed_visits === 1 ? " visit" : " visits")) +
+    (h.usual_g == null ? "" : " · Usual " + h.usual_g + " g") + '</p>' +
+    '<details><summary>Daily feed estimates · IST</summary>' +
+    table(["Date", "Feed"], h.laying.map(d => [d.date, d.intake_g == null ? "—" : d.intake_g + " g"])) +
+    '<small>Only weighed visits count. Gaps are unknown. Uncollected spills can inflate the estimate.</small></details>' +
+    '<b>Confirmed laying · IST</b><div class="laying-days">' +
     [...h.laying].reverse().map(day => '<div title="' + day.date + '"><small>' +
       day.date.slice(8) + "/" + day.date.slice(5,7) + '</small><strong>' + (day.eggs ?? "—") + '</strong></div>').join("") +
     '</div><small>— means unknown. Confirm zero only after checking the full day. Nest totals stay separate.</small>' +
@@ -147,13 +182,14 @@ function birdDetails(h) {
 
 function flock() {
   return (
-    '<section class="panel section"><div class="row"><h2>Individual birds</h2><button class="link" data-add>+ Register bird</button></div><p>Latest movement sample · Feeder reads over 6 hours · Confirmed eggs over 24 hours</p>' +
+    '<section class="panel section"><div class="row"><h2>Individual birds</h2><button class="link" data-add>+ Register bird</button></div><p>Feeder reads over 6 hours · Measured feed and confirmed eggs over 24 hours · — means unmeasured</p>' +
     (farm.hens.length
       ? table(
           [
             "Bird",
             "Tag",
             "Movement",
+            "Est. feed",
             "Feeder reads",
             "Eggs",
             "Status",
@@ -164,6 +200,7 @@ function flock() {
             h.tag + (h.marker != null ? " · M" + h.marker : ""),
             h.recent_activity == null ? "—" : h.recent_activity + "%" +
               (h.still_seconds >= 60 ? " · Still " + Math.floor(h.still_seconds / 60) + "m" : ""),
+            h.intake_g == null ? "—" : h.intake_g + " g",
             h.visits,
             h.eggs,
             '<span class="chip ' + h.status + '">' + h.status + "</span>",
@@ -269,8 +306,9 @@ function render() {
         ["Time", "Event", "Tag", "Value"],
         events.map((e) => [
           stamp(e.t),
-          e.kind.replaceAll("_"," "),
+          e.kind === "intake" ? "Feed · " + e.source : e.kind.replaceAll("_"," "),
           e.tag ?? "Unassigned",
+          e.kind === "intake" ? e.value + " g (" + e.before_g + " − " + e.after_g + " − " + e.spill_g + " spill)" :
           e.value == null ? "—" : e.value + (e.kind === "activity" ? "%" : ""),
         ]),
       ) +
@@ -456,21 +494,23 @@ document.addEventListener("click", async (e) => {
     location.reload();
   }
   if ("close" in d) $("dialog").close();
-  if ("add" in d || d.hen || d.profile) {
-    const tag = d.hen || d.profile;
+  if ("add" in d || d.hen || d.profile || d.weigh) {
+    const tag = d.hen || d.profile || d.weigh;
     const h = farm.hens.find((h) => h.tag === tag);
     if (tag && !h) return;
     modal.innerHTML =
       '<div class="row"><h2>' +
       (h ? esc(h.name) + " · " + h.tag : "Register bird") +
       '</h2><button type="button" data-close aria-label="Close">✕</button></div>' +
-      (h ? birdDetails(h)
+      (d.weigh ? weighingForm(h) : h ? birdDetails(h)
         : '<label>Name<input required maxlength="40" name="name"></label>' +
           '<label>Tag ID<input name="tag" required pattern="[A-Za-z0-9_\\-]{1,32}" placeholder="H01"></label>' +
-          markerField() + '<small>Assign a number for automatic identification or leave blank to link a track by hand.</small>' +
+          '<small>For a smart feeder, use the RFID code printed by the reader.</small>' + markerField() + '<small>Assign a number for automatic identification or leave blank to link a track by hand.</small>' +
           '<button class="primary">Register</button>') +
       '<p role="alert"></p>';
-    $("dialog").showModal();
+    if (!$("dialog").open) $("dialog").showModal();
+    $("dialog").scrollTop = 0;
+    if (d.weigh) modal.elements.before_g.focus();
   }
 });
 modal.addEventListener("keydown", (e) => {
@@ -506,6 +546,17 @@ document.addEventListener("submit", async (e) => {
     if (f === modal) {
       const marker = v.marker === "" ? null : Number(v.marker);
       if (v.name) await api("hens", { name: v.name, marker, tag: v.tag.toUpperCase() });
+      else if (e.submitter.value === "intake") {
+        await api("intake", {tag: v.tag, id: v.id, before_g: Number(v.before_g),
+          after_g: Number(v.after_g), spill_g: Number(v.spill_g), confirmed_single_stable: !!v.confirmed_single_stable});
+        $("dialog").close();
+        await refresh();
+        if ($("#login").hidden) {
+          const link = content.querySelector('[data-profile="' + v.tag + '"]');
+          link?.click();
+        }
+        return;
+      }
       else if (e.submitter.value === "marker")
         await api("hens/" + encodeURIComponent(v.tag) + "/marker", {marker}, "PUT");
       else if (["egg","no_egg"].includes(e.submitter.value)) {

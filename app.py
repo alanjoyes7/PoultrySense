@@ -88,6 +88,10 @@ async def lifespan(app):
             if "marker" not in {r["name"] for r in db.execute("PRAGMA table_info(hens)")}:
                 db.execute("ALTER TABLE hens ADD COLUMN marker INTEGER")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_marker ON hens(marker)")
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(events)")}
+            for column in ("before_g REAL", "after_g REAL", "spill_g REAL", "source TEXT"):
+                if column.split()[0] not in columns:
+                    db.execute(f"ALTER TABLE events ADD COLUMN {column}")
     try:
         yield
     finally:
@@ -116,7 +120,7 @@ async def headers(request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
-    if request.url.path == "/static/detector.mjs":
+    if request.url.path in ("/static/detector.mjs", "/static/behaviour.mjs"):
         response.headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
     if request.url.path.startswith("/static/ort/"):
         response.headers["Cache-Control"] = "public, max-age=86400"
@@ -167,6 +171,20 @@ class Reading(Packet):
     humidity: float | None = Field(ge=0, le=100)
     feed: float | None = Field(ge=0, le=10000)
     gas: float | None = Field(None, ge=0, le=4095)
+
+
+class Weighing(Packet):
+    tag: str = Field(pattern=r"^[A-Z0-9_-]{1,32}$")
+    before_g: float = Field(gt=0, le=10000, strict=True)
+    after_g: float = Field(ge=0, le=10000, strict=True)
+    spill_g: float = Field(ge=0, le=10000, strict=True)
+    confirmed_single_stable: Literal[True]
+
+
+class Intake(Weighing):
+    kind: Literal["intake"] = "intake"
+    value: float
+    source: Literal["manual", "scale"]
 
 
 class Event(Packet):
@@ -415,7 +433,7 @@ def add_event(data, *, expected_marker=...):
     elif data.kind == "activity":
         if data.value is None or data.value > 100:
             raise HTTPException(422, "Activity requires a percentage")
-    elif data.value is not None:
+    elif data.kind != "intake" and data.value is not None:
         raise HTTPException(422, "Unexpected value")
     if data.kind in ("cycle", "uncertain") and data.tag:
         raise HTTPException(422, "Unassigned event required")
@@ -431,13 +449,41 @@ def add_event(data, *, expected_marker=...):
                 raise HTTPException(409, "Marker changed. Refresh the flock.")
         now = int(time.time())
         added = db.execute(
-            "INSERT OR IGNORE INTO events VALUES(?,?,?,?,?)",
-            (data.id, now, data.kind, data.tag, data.value),
+            """INSERT OR IGNORE INTO events
+            (id,t,kind,tag,value,before_g,after_g,spill_g,source) VALUES(?,?,?,?,?,?,?,?,?)""",
+            (data.id, now, data.kind, data.tag, data.value,
+             *(getattr(data, k, None) for k in ("before_g", "after_g", "spill_g", "source"))),
         ).rowcount
         if added and data.kind == "eggs_visible":
             observe_eggs(db, now, int(data.value))
         db.execute("DELETE FROM events WHERE t<?", (now - 90 * DAY,))
     return {"added": bool(added)}
+
+
+def record_intake(meal, source):
+    net = round(meal.before_g - meal.after_g - meal.spill_g, 6)
+    if net < 0 or meal.before_g - meal.after_g > 100.000001:
+        raise HTTPException(422, "Check for refilling, spills or a change over 100 g")
+    grams = round(net, 2)
+    return add_event(Intake(**meal.model_dump(), value=grams, source=source))
+
+
+@app.post("/api/intake", dependencies=[Depends(admin)])
+def manual_intake(meal: Weighing):
+    return record_intake(meal, "manual")
+
+
+@app.post("/api/device/intake", dependencies=[Depends(device)])
+def scale_intake(meal: Weighing):
+    return record_intake(meal, "scale")
+
+
+@app.get("/api/mobile/behaviour", dependencies=[Depends(admin)])
+def behaviour_model():
+    path = Path(__file__).parent / "models" / "behaviour.onnx"
+    if not path.is_file():
+        raise HTTPException(404, "Behaviour preview unavailable")
+    return FileResponse(path, media_type="application/octet-stream")
 
 
 @app.get("/api/mobile/model", dependencies=[Depends(camera_access)])
@@ -615,7 +661,8 @@ def egg(data: Event):
 def profile(db, hen, now):
     hours = db.execute(
         """SELECT (? - t)/86400 AS d, ((? - t)%86400)/3600 AS h,
-        CASE WHEN count(value)>=10 THEN avg(value) END AS activity, sum(kind='visit') AS visits FROM events
+        CASE WHEN sum(kind='activity')>=10 THEN avg(CASE WHEN kind='activity' THEN value END)
+        END AS activity, sum(kind IN ('visit','intake')) AS visits FROM events
         WHERE tag=? AND t>? AND (? - t)%86400 < 21600 GROUP BY d,h""",
         (now, now, hen["tag"], now - 6 * DAY, now),
     ).fetchall()
@@ -624,7 +671,7 @@ def profile(db, hen, now):
     ).fetchone()[0]
     observations = db.execute(
         """SELECT id,kind,t,value FROM events WHERE tag=? AND t>? AND t<=?
-        AND (kind IN ('egg','no_egg') OR (kind='activity' AND t>?))
+        AND (kind IN ('egg','no_egg','intake') OR (kind='activity' AND t>?))
         ORDER BY t DESC,rowid DESC""",
         (hen["tag"], now - 8 * DAY, now, now - 3600),
     ).fetchall()
@@ -635,14 +682,24 @@ def describe(hen, now, hours, last_seen, observations):
     # A day with no observation is unknown. Only an explicit check can set zero.
     today = datetime.fromtimestamp(now, FARM_TZ).date()
     days = [
-        {"date": (today - timedelta(days=n)).isoformat(), "eggs": None}
+        {"date": (today - timedelta(days=n)).isoformat(), "eggs": None, "intake_g": None}
         for n in range(8)
     ]
     activity = []
     eggs = 0
+    meals = [[] for _ in range(8)]
     for event in observations:
         if event["kind"] == "activity":
             activity.append(event)
+            continue
+        if event["kind"] == "intake":
+            age = (now - event["t"]) // DAY
+            if 0 <= age < 8:
+                meals[age].append(event)
+            index = (today - datetime.fromtimestamp(event["t"], FARM_TZ).date()).days
+            if 0 <= index < len(days):
+                day = days[index]
+                day["intake_g"] = round((day["intake_g"] or 0) + event["value"], 2)
             continue
         laid = int(event["kind"] == "egg")
         eggs += laid if now - event["t"] < DAY else 0
@@ -697,7 +754,16 @@ def describe(hen, now, hours, last_seen, observations):
             "Unseen",
             "No confirmed activity samples in the last 15 minutes",
         )
+    # Compare rolling 24h windows only with observations spanning at least six hours.
+    def covered(group):
+        return len(group) >= 2 and group[0]["t"] - group[-1]["t"] >= 6 * 3600
+
+    totals = [round(sum(m["value"] for m in group), 2) if group else None for group in meals]
+    earlier = [n for n, group in zip(totals[1:], meals[1:]) if covered(group)]
+    usual = round(mean(earlier), 2) if len(earlier) >= 3 else None
     checks = []
+    if covered(meals[0]) and usual and totals[0] < 0.6 * usual:
+        checks.append(f"Measured feed {totals[0]:g} g vs usual {usual:g} g. Check coverage and bird")
     if still >= 300:
         checks.append(f"No detected movement for {still // 60} min of observations")
     if laying_drop:
@@ -711,6 +777,10 @@ def describe(hen, now, hours, last_seen, observations):
         **current,
         eggs=eggs,
         laying=days,
+        intake_g=totals[0],
+        usual_g=usual,
+        weighed_visits=len(meals[0]),
+        last_weighed=next((g[0]["t"] for g in meals if g), None),
         last_seen=last_seen,
         recent_activity=recent,
         still_seconds=still,

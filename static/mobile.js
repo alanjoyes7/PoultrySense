@@ -3,6 +3,7 @@ function browserCamera(panel, canvas, status, button) {
     sync = panel.querySelector("#sync-counts");
   const note = panel.querySelector("#sync-note");
   const eggCheck = panel.querySelector("#egg-check");
+  const behaviour = new BehaviourPreview(panel);
   const monitoring = panel.querySelector("#monitor-birds");
   const linkPanel = panel.querySelector("#bird-links");
   const number = panel.querySelector("#track-number");
@@ -55,6 +56,8 @@ function browserCamera(panel, canvas, status, button) {
       markers = readMarkers(ctx.getImageData(run.left, run.top, run.width, run.height));
     }
     const readings = tracker.update(boxes, now, hens, markers);
+    if (farm?.guest) behaviour.stop();
+    else behaviour.sample(tracker.tracks, input, run, now);
     if (!save) return;
     const tracked = tracker.tracks.filter(t => t.tag);
     choices(number, tracker.tracks.filter(t => !t.blocked && !t.tag && t.marker == null)
@@ -86,6 +89,7 @@ function browserCamera(panel, canvas, status, button) {
     }
   }
   eggCheck.onchange = () => {
+    behaviour.stop();
     monitoring.checked = false;
     monitoring.disabled = eggCheck.checked;
     resetBirds();
@@ -121,6 +125,7 @@ function browserCamera(panel, canvas, status, button) {
     const run = current;
     if (!run) return;
     current = null;
+    behaviour.stop();
     run.controller.abort();
     run.video.srcObject?.getTracks().forEach((track) => track.stop());
     run.video.srcObject = null;
@@ -249,7 +254,7 @@ function browserCamera(panel, canvas, status, button) {
         y = box.y * height;
       const t = box.egg ? null : tracker.tracks[birds - 1];
       const label = (box.egg ? "Egg " : (t.tag || "#" + t.id) + " ") +
-        Math.round(box.score * 100) + "%";
+        Math.round(box.score * 100) + "%" + behaviour.label(t);
       if (t && t.trail.length > 1) {
         context.beginPath();
         context.strokeStyle = "#fff9";

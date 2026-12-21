@@ -148,3 +148,19 @@ def test_live_detector(cloud, tmp_path, monkeypatch):
     assert cloud.get(endpoint, headers=admin).content == candidate
     hosted_upload(target, base, payload)
     assert cloud.get(endpoint, headers=admin).content == payload
+
+
+def test_cloud_intake(cloud):
+    cloud.post("/api/hens", headers=admin, json={"name": "A", "tag": "A"}).raise_for_status()
+    for i in range(10):
+        meal = dict(id=f"visit{i}", tag="A", before_g=99, after_g=95.5,
+                    spill_g=0, confirmed_single_stable=True)
+        for added in (True, False):
+            response = cloud.post("/api/device/intake", headers=device, json=meal)
+            assert response.json()["added"] == added
+    state = cloud.get("/api/state", headers=admin).json()
+    hen = state["hens"][0]
+    assert hen["intake_g"] == hen["laying"][0]["intake_g"] == 35
+    assert hen["laying"][0]["eggs"] is None
+    assert hen["visits"] == 10 and hen["recent_activity"] is None
+    assert state["events"][0]["before_g"] == 99

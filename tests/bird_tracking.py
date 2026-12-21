@@ -107,6 +107,15 @@ try:
             page.locator("#modal .primary").click()
             page.locator(f"[data-hen={tag}]").wait_for()
         page.locator("[data-hen=H01]").click()
+        page.locator("[data-weigh=H01]").click()
+        page.locator("[name=before_g]").fill("250")
+        page.locator("[name=after_g]").fill("238")
+        page.locator("[name=spill_g]").fill("2")
+        assert "10.00 g" in page.locator("#net-intake").inner_text()
+        page.locator("[name=confirmed_single_stable]").check()
+        assert page.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")
+        page.locator("button[value=intake]").click()
+        page.get_by_text("10 g estimated", exact=False).wait_for()
         with page.expect_download() as download:
             page.locator(".marker-download").click()
         assert download.value.suggested_filename == "aruco-0.svg"

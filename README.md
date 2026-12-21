@@ -7,7 +7,7 @@
   <a href="PoultrySense_Colab.ipynb">Colab notebook</a>
 </p>
 
-**PoultrySense** uses a phone or laptop camera to detect birds and eggs, estimate daily production in one nest and log collections. Video stays on the device. Owners can link a bird to a visual marker and review movement and confirmed laying changes. Alerts help prioritize inspection.
+**PoultrySense** uses a phone or laptop camera to detect birds and eggs, estimate daily production in one nest and log collections. Video stays on the device. Owners can link a bird to a visual marker and review movement, weighed food intake and confirmed laying changes. Alerts help prioritize inspection.
 
 ![PoultrySense dashboard showing two detected birds and the egg production ledger](docs/dashboard.jpg)
 
@@ -28,6 +28,7 @@ For production, turn off Egg check, draw one box around the **whole nest** and e
 | Start here | Explore |
 | --- | --- |
 | **Run locally** | [VS Code setup](GUIDE.md#local-setup) · [Camera controls](GUIDE.md#camera-and-sign-in) · [Track a bird](GUIDE.md#track-individual-birds) |
+| **Monitor a bird** | [Weigh a feeding visit](GUIDE.md#measure-individual-food-intake) · [Feeder hardware](GUIDE.md#automatic-weighing-station) · [Experimental behaviour model](GUIDE.md#behaviour-preview) |
 | **Improve detection** | [Add videos](GUIDE.md#build-the-dataset) · [Review labels](GUIDE.md#review-boxes) · [Train in Colab](GUIDE.md#train-on-a-gpu) · [Compare models](GUIDE.md#test-and-replace-the-detector) |
 | **Understand the system** | [YOLO explained](GUIDE.md#what-yolo-predicts) · [Architecture](GUIDE.md#how-the-parts-fit) · [Deployment](GUIDE.md#hosting-and-collaboration) |
 

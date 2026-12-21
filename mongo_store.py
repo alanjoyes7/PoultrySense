@@ -243,7 +243,7 @@ class Farm:
         summaries = defaultdict(list)
         motion = {"$eq": ["$kind", "activity"]}
         for row in db.events.aggregate([
-            {"$match": {"kind": {"$in": ["activity", "visit"]},
+            {"$match": {"kind": {"$in": ["activity", "visit", "intake"]},
                         "t": {"$gt": now - 6 * DAY, "$lte": now}}},
             {"$group": {
                 "_id": {"tag": "$tag", "hour": {"$floor": {"$divide": [
@@ -263,7 +263,7 @@ class Farm:
         observations = defaultdict(list)
         for item in db.events.find({"$or": [
             {"kind": "activity", "t": {"$gt": now - 3600, "$lte": now}},
-            {"kind": {"$in": ["egg", "no_egg"]}, "t": {"$gt": now - 8 * DAY, "$lte": now}},
+            {"kind": {"$in": ["egg", "no_egg", "intake"]}, "t": {"$gt": now - 8 * DAY, "$lte": now}},
         ]}, fields).sort(desc):
             observations[item["tag"]].append(item)
         seen = {row["_id"]: row["t"] for row in db.events.aggregate([

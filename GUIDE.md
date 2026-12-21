@@ -4,7 +4,7 @@
 
 ## The 30-second explanation
 
-> I built a system that uses a camera to estimate egg production in one nest. I fine-tuned a pretrained YOLO11n detector to locate birds and eggs. A phone runs the exported model in its browser. The model tells us what it sees in each frame. My application compares stable egg counts with the nest balance and records increases. A person confirms collection. That distinction matters because the same egg can appear in hundreds of frames.
+> PoultrySense helps a farmer decide which birds to check. A camera detects birds and eggs with YOLO11n. Visual markers or a person link tracks to registered birds. A scale measures feed removed during one identified visit. The app compares movement, weighed feed and confirmed laying with each bird’s earlier records. An alert calls for a check of the measurements and the bird. It cannot diagnose disease.
 
 | Understand the project | Run the project |
 | --- | --- |
@@ -169,7 +169,7 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 Use the normal **browser camera** on the hosted site or the local `start.py` dashboard. The separate `--camera` Python server uses ByteTrack and its own controls. Use one fixed view, stable lighting and a single device for recording. Moving the camera can make a stationary bird look active.
 
-1. In **My flock → Register bird**, give the bird a name and a unique tag such as `H01`. The tag is a database ID. It can be used without an RFID reader.
+1. In **My flock → Register bird**, give the bird a name and a unique tag such as `H01`. For a weighing station use the [RFID reader code](#measure-individual-food-intake). The tag is a database ID. It can be used without an RFID reader.
 2. **With a marker** choose a unique number from 0 to 49. Open the bird’s name and choose **Download marker**. The SVG uses OpenCV ArUco 4×4, with a white border. For an existing bird, enter a number and press **Save marker** first. To test, show the code inside one detected bird box on a printed photograph. Keep it clear, flat and large enough to read. Ask a qualified poultry professional about suitable identification for live birds before field use.
 3. **Without a marker** leave the field empty. In **Overview → Start camera** turn off Egg check and turn on **Save individual activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again.
 4. With saving enabled, automatic identification requires two matching marker scans in a single bird box. A duplicate marker, overlapping birds or a missing track can interrupt monitoring. The same visible marker can restore identity after re-entry. No appearance model has been trained to recognize an unmarked bird across sessions.
@@ -189,6 +189,96 @@ Drawing a nest enables a review prompt after a single identified bird occupies t
 | Unseen | No new activity sample for over 15 minutes after a previous one. Check the field of view, camera and tag. |
 
 These are pilot thresholds for review. Rest, lighting changes and detection errors can all affect them. The app cannot diagnose disease. Verify flagged observations in person and seek veterinary advice when appropriate.
+
+### Measure individual food intake
+
+**Start with a digital kitchen scale.** Sign in as the owner and open **My flock → bird name → Weigh visit**. Let one identified bird use one tray. Weigh the same tray on a level surface before the bird arrives and after it leaves. Recover and weigh any food spilled outside the weighing platform. Enter all three readings in grams. Confirm one bird, stable weights and no top-up, then tap **Save visit**. Skip the visit if another bird joined, feed was refilled or the bird cannot be identified.
+
+```text
+250 g before − 238 g after − 2 g spilled outside the scale = 10 g estimated
+```
+
+Food still inside a spill catcher on the scale is already in the final weight. Subtracting it again would underestimate intake. Unrecovered spillage or feed carried away inflates the estimate. A peck, an RFID scan and a decrease in a communal hopper cannot establish how much one bird swallowed.
+
+**Where the data goes.** Each saved visit includes a bird ID, weights, source, net grams and receipt time in the farm event log. **Activity** shows the latest 60 events. The profile shows the last 24 hours and eight calendar days in IST. A dash means no measurement. A measured manual zero is different. The flock’s feeder-read count covers six hours and includes weighed visits. A bird’s daily sum only covers observed visits. Use all feeding locations consistently before interpreting totals.
+
+The prototype raises **Inspect** if weighed feed falls below 60% of the mean of at least three earlier qualifying 24-hour windows out of seven. Each window, including the current one, needs two or more visits spanning at least six hours. This is a pilot rule. Missed visits, scale drift or a broken reader can cause a low total. Check the equipment and observe the bird. A bird that stops visiting entirely has missing data and this rule will miss it.
+
+#### Automatic weighing station
+
+Build one station per simultaneous feeder opening. A fixed divider should allow one bird at a time to reach the weighed food, with room to withdraw freely. Avoid gates that could trap a bird. Keep normal feed access available throughout trials.
+
+```mermaid
+flowchart LR
+    ID[RFID reader and tag] --> ESP[ESP32]
+    IR[Entry beam] --> ESP
+    Tray[Tray and spill catcher] --> LC[Load cell]
+    LC --> HX[HX711] --> ESP
+    ESP -->|HTTPS over Wi-Fi| Farm[Farm event log]
+    Farm --> Profile[Bird profile]
+```
+
+| Part | Purpose and wiring for the ESP32 DevKit |
+| --- | --- |
+| ESP32, regulated USB supply, cable, Wi-Fi, enclosure and protected wiring | Runs the station. Use 3.3 V compatible signals and a common ground. |
+| Single-point load cell, rigid base, tray and catch lip | Select a capacity above the full assembly, for example 1–5 kg. Keep the perch and walls off the scale. Check resolution at actual feeding weights. |
+| [HX711 load-cell amplifier](https://learn.sparkfun.com/tutorials/load-cell-amplifier-hx711-breakout-hookup-guide) | DOUT to GPIO16 and clock to GPIO17. Test at 10 samples/s. |
+| [MFRC522 RFID reader](https://www.nxp.com/docs/en/data-sheet/MFRC522.pdf) and one suitable ID per bird | 13.56 MHz ISO/IEC 14443 A compatible tags. Common 125/134.2 kHz animal tags need another reader. SS 5, reset 22, SCK 18, MISO 19, MOSI 23. |
+| 3.3 V compatible infrared break beam | Active-low output to GPIO25. It must stay blocked throughout the visit. The reader needs to see the same tag throughout. |
+| Reference weights and an independent scale | Calibrate and verify the estimate. A camera is optional for reviewing identity and movement. |
+
+**Bench setup**
+
+1. Start with loose test tags and weights. Check the reader’s range at the intended position. An antenna near the feed bowl may miss a tag on a leg. Obtain advice on appropriate poultry identification and fit before trying any wearable, especially with quail. Keep wiring and electronics inaccessible to birds.
+2. Copy `firmware/src/config.example.h` to the ignored `firmware/src/farm_config.h` once. Set Wi-Fi, the HTTPS site without a trailing slash, its root CA and the private device token. Keep the servo disabled. The optional DHT22 uses GPIO27. Missing sensor readings are independent of intake.
+3. With `ENABLE_INTAKE 0`, open Serial Monitor at 115200. Register each uppercase **Tag ID** exactly as printed by the reader, including any leading zeroes. A camera marker and an RFID code can belong to the same profile. An existing ID such as `H01` can be used for manual measurements. The firmware currently sends the exact reader UID.
+4. Average several raw readings with the empty tray and catcher. Set `EMPTY_COUNTS` to that value. Add a known mass and set `COUNTS_PER_KG = (loaded counts − empty counts) / mass in kg`. Keep the sign. Check known 2, 5, 10 and 20 g changes at multiple tray positions. Firmware stability limits are provisional. Small quail visits can fall below the 1 g reporting threshold.
+5. Set `ENABLE_INTAKE 1` and `ENABLE_FEEDER 0`. Build locally, then upload only to the intended bench board. In this mode the scale belongs to the tray. The separate hopper reading is unavailable and the sensor panel can indicate a missing feed reading.
+
+```powershell
+.\.edge\Scripts\python -m pip install platformio
+.\firmware\build.ps1
+# Only when ready to flash the connected board
+.\firmware\build.ps1 -Upload
+.\.edge\Scripts\python -m platformio device monitor -b 115200
+```
+
+6. Leave the beam clear for several seconds. Block it while presenting one tag, remove a known mass, then unblock it and let the tray settle. Check the serial HTTP result and the bird’s profile. Repeat with two tags, no tag, a refill, wobbling tray and a quick second entry. Inspect all discrepancies before any farm trial. Compare at least 20 known changes against the independent scale and record average absolute error, missed visits and wrong assignments.
+
+The firmware waits for at least eight stable readings over 650 ms within a 0.5 g range, checks repeated matching tag reads and waits one second after exit before weighing again. A conflicting tag, detected collision, long tag gap, unstable weight, re-entry or a loss outside 1–100 g discards the visit. These checks cannot detect every simultaneous bird. The physical divider and a weighed spill catcher matter. The station sends zero external spill. It retries a failed connection or server error once with the same event ID. An outage, reboot or visit during a network call can leave a gap. There is no offline queue.
+
+Owner entries use `POST /api/intake` and hardware uses `POST /api/device/intake` with the device key. The server computes the net, validates the registered tag and ignores duplicate IDs. A test payload would create a real record if sent to a live farm.
+
+```json
+{"id":"bench-001","tag":"04AB1234","before_g":250,"after_g":240,"spill_g":0,"confirmed_single_stable":true}
+```
+
+### Behaviour preview
+
+In the hosted owner dashboard choose **Overview → Start camera**, turn off **Egg check** and enable **Behaviour preview**. The optional model downloads about 3.8 MB. YOLO locates birds and eggs. The browser samples clear bird tracks in turn and runs a MobileNetV3 Small classifier on the bird crop and recent box movement. It shows standing, pecking, walking or uncertain below a 0.70 score. The score is uncalibrated. The overlay expires after 1.5 seconds. These guesses stay in the browser and do not change food, egg or health records.
+
+We used [NESTLER – Poultry Behaviour Analytics Detection Dataset, v1](https://doi.org/10.5281/zenodo.20924893), collected and curated by RINISOFT and distributed by NESTLER Horizon Project under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The six recordings come from Bulgaria and Rwanda. Changes include sampling alternate frames, aligning tracks with action labels, cropping to 128 × 128, computing half-second motion features and training a classifier with TorchVision pretrained weights. The second experiment also used horizontal flips on training crops. Available actions in the processed labels cover three classes. Lying, feed mass, illness, laying and quail behaviour have no usable targets here. Treat these automated labels as provisional.
+
+| Split | Recording IDs | Standing | Pecking | Walking |
+| --- | --- | ---: | ---: | ---: |
+| Train | 4, 9, 11 | 2,619 | 1,610 | 256 |
+| Validation | 7 | 896 | 728 | 63 |
+| Test | 8, 10 | 492 | 712 | 91 |
+
+**Results.** The [frozen backbone](docs/behaviour-results.json) achieved 0.483 validation macro F1, compared with 0.442 for [fine-tuning the final blocks](docs/behaviour-tuned.json). Macro F1 gives each action equal weight. The first model was selected by validation score. On 1,295 held-out crops it achieved **43.6% agreement** and **0.372 macro F1**. The second scored 45.1% and 0.362. Always guessing pecking would reach 55.0% agreement on these crops. Raising the display threshold to 0.70 gave 41.2% agreement on 64.9% of crops in the selected run. These are weak results from two short clips using supplied boxes. They do not measure the complete camera pipeline. The test data has now been inspected. Reserve new recordings before further development.
+
+**Reproduce on CPU** after the [local setup](#local-setup). The training script uses PyTorch and TorchVision installed with Ultralytics. It leaves the numbered YOLO files unchanged.
+
+```powershell
+.\.edge\Scripts\python -m pip install onnx==1.19.1
+.\.edge\Scripts\python vision/download_behaviour.py
+.\.edge\Scripts\python vision/train_behaviour.py
+.\.edge\Scripts\python vision/train_behaviour.py --tune
+```
+
+The downloader verifies the 12 selected ZIP members by CRC32. Source clips and JSON stay in `dataset/nestler`. The training command writes local features, a checkpoint, an ONNX export and metrics to `runs/behaviour`. The second run uses its `tuned` subfolder. The tested copy is `models/behaviour.onnx`. Replace it only after review. Rebuild the feature caches if you change crop preprocessing or input data. The Colab bird/egg workflow remains separate.
+
+**Next experiment.** Manually review short tracks from several sessions in your own shed. Mark actual feeding, ground pecking, resting and walking with start and end times. Keep the scale log synchronized and reserve complete new sessions for evaluation. Measure action precision and recall separately from gram error and missed visits.
 
 ### Using public training data
 
@@ -452,6 +542,9 @@ Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
 | `vision/update_model.py`, `vision/browser_score.py`, `model_store.py` | Numbered imports, browser comparison, activation, cloud publication and rollback |
 | `vision/monitor.py`, `live.py`, `worker.py` | Python YOLO, ByteTrack, camera lifetime and optional marker reporting |
 | `models/`, `videos/`, `shed_dataset/`, `runs/`, `data/` | Models, original footage, labelled data, experiment outputs and local farm storage |
+| `vision/download_behaviour.py`, `vision/train_behaviour.py` | Public behaviour clips, training and held-out evaluation |
+| `static/behaviour.js`, `static/behaviour.mjs`, `models/behaviour.onnx` | Experimental browser classification on tracked birds |
+| `firmware/src/intake.h`, `tests/feeder.cpp` | Weighing state machine and simulated visits |
 | `firmware/`, `tests/`, `.vscode/` | ESP32 prototype, checks and VS Code run tasks |
 
 For the standalone Python monitor, ByteTrack IDs are temporary. To enable persistent identification, map printed ArUco markers to registered tags in a private copy of `vision/tags.example.json` named `vision/tags.json`. Test with `.\.edge\Scripts\python vision/check.py`. RFID feeder visits and visible camera counts are separate observations.

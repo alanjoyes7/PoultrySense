@@ -251,3 +251,46 @@ def test_persistent_restart_and_reset(monkeypatch, tmp_path):
         assert state["hens"] == [] and state["events"] == [] and not state["latest"]
         assert c.get("/api/production", headers=admin).json()["history"] == []
     assert app.DB.is_file()
+
+
+def test_weighed_visits(client):
+    for tag in ("A", "B"):
+        client.post("/api/hens", headers=admin, json={"tag": tag, "name": tag}).raise_for_status()
+    meal = dict(id="weigh1", tag="A", before_g=250, after_g=238.5, spill_g=1.5,
+                confirmed_single_stable=True)
+    def save(headers=admin, route="/api/intake", **changes):
+        return client.post(route, headers=headers, json=meal | changes)
+    assert save(headers=device).status_code == 401
+    assert save(route="/api/device/intake").status_code == 401
+    assert save(tag="X").status_code == 404
+    for invalid in (dict(before_g=230), dict(spill_g=-1), dict(spill_g=15),
+                    dict(after_g=20), dict(confirmed_single_stable=False), dict(value=100)):
+        assert save(**invalid).status_code == 422
+    assert save().json()["added"]
+    assert not save().json()["added"]
+    assert save(device, "/api/device/intake", id="weigh2", after_g=248.5).json()["added"]
+    state = client.get("/api/state", headers=admin).json()
+    a, b = state["hens"]
+    assert a["weighed_visits"] == a["visits"] == 2
+    assert a["intake_g"] == a["laying"][0]["intake_g"] == 10
+    assert b["intake_g"] is None and b["weighed_visits"] == 0
+    assert a["laying"][0]["eggs"] is None and a["eggs"] == 0
+    assert {e["source"] for e in state["events"]} == {"manual", "scale"}
+    assert client.post("/api/events", headers=device,
+                       json=dict(kind="intake", tag="A", id="fake", value=30)).status_code == 422
+    assert client.delete("/api/hens/A", headers=admin).is_success
+    assert client.get("/api/state", headers=admin).json()["events"] == []
+
+
+def test_intake_change_requires_measured_windows():
+    now = 1800000000
+    def inspect(days):
+        points = [dict(t=now-day*app.DAY-hour*3600, kind="intake", value=grams)
+                  for day, values in enumerate(days) for hour, grams in values]
+        return app.describe({"tag":"A"}, now, [], None, points)
+    prior = [[(0, 30), (7, 20)]] * 3
+    drop = inspect([[(0, 5), (7, 10)]] + prior)
+    assert drop["usual_g"] == 50 and drop["status"] == "Inspect"
+    assert "Measured feed" in drop["reason"]
+    for day in ([], [(1, 1)], [(0, 1), (3, 1)], [(0, 15), (7, 15)]):
+        assert inspect([day] + prior)["status"] == "Learning"

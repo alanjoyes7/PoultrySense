@@ -11,6 +11,7 @@
     <script defer src="/static/aruco/aruco.js"></script>
     <script defer src="/static/aruco/aruco_4x4_1000.js"></script>
     <script defer src="/static/tracking.js"></script>
+    <script defer src="/static/behaviour.js"></script>
     <script defer src="/static/mobile.js"></script>
     <script defer src="/static/camera.js"></script>
     <script defer src="/static/production.js"></script>
@@ -104,6 +105,8 @@
               device.</small
             >
             <div id="bird-options" hidden>
+              <label><input type="checkbox" id="behaviour-preview" /> Behaviour preview · Experimental</label>
+              <small id="behaviour-status" role="status"></small>
               <label><input type="checkbox" id="monitor-birds" /> Save individual activity</label>
               <div id="bird-links" hidden>
                 <small>Use one fixed camera. Registered markers link automatically. For unmarked birds, match the number on the video to a bird below.</small>

@@ -30,22 +30,68 @@ String packet() {
   return String("{\"id\":\"") + id + "\"";
 }
 
-void sendPacket(const char* path, String body) {
+int sendPacket(const char* path, String body) {
   if (WiFi.status() != WL_CONNECTED || time(nullptr) < 1700000000) {
     Serial.println("Offline: packet skipped");
-    return;
+    return -1;
   }
   WiFiClientSecure tls;
   tls.setCACert(ROOT_CA);
   HTTPClient http;
-  if (!http.begin(tls, String(BASE_URL) + path)) return;
+  if (!http.begin(tls, String(BASE_URL) + path)) return -1;
   http.setTimeout(3500);
   http.addHeader("Authorization", "Bearer " DEVICE_TOKEN);
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(body);
   Serial.printf("%s HTTP %d\n", path, code);
   http.end();
+  return code;
 }
+
+String readUID() {
+  String tag;
+  for (byte i=0; i<reader.uid.size; i++) {
+    char hex[3];
+    snprintf(hex, sizeof hex, "%02X", reader.uid.uidByte[i]);
+    tag += hex;
+  }
+  reader.PICC_HaltA();
+  return tag;
+}
+
+#if ENABLE_INTAKE
+#include "intake.h"
+static_assert(!ENABLE_FEEDER, "Do not refill a tray while weighing visits");
+static_assert(COUNTS_PER_KG != 0.0f, "Calibrate the tray first");
+VisitScale station;
+uint32_t lastRFID = 0;
+void weighVisit() {
+  bool occupied = digitalRead(25) == LOW;
+  bool collision = false;
+  String tag;
+  if (occupied && millis() - lastRFID >= 120) {
+    lastRFID = millis();
+    byte answer[2], length = 2;
+    auto status = reader.PICC_WakeupA(answer, &length);
+    collision = status == MFRC522::STATUS_COLLISION;
+    if (status == MFRC522::STATUS_OK && reader.PICC_ReadCardSerial()) {
+      tag = readUID();
+      Serial.println("Tag: " + tag);
+    }
+  }
+  bool sample = !occupied && scale.is_ready();
+  float grams = sample ? (scale.read() - EMPTY_COUNTS) * 1000.0f / COUNTS_PER_KG : 0;
+  VisitScale::Meal m;
+  if (!station.poll(millis(), occupied, tag.c_str(), collision, sample, grams, m)) return;
+  String body = packet() + ",\"tag\":\"" + m.tag + "\",\"before_g\":" + String(m.before,2)
+    + ",\"after_g\":" + String(m.after,2) + ",\"spill_g\":0,\"confirmed_single_stable\":true}";
+  // The spill catcher must be part of the weighed tray. Never replay as a new visit.
+  int code = sendPacket("/api/device/intake", body);
+  if (code < 0 || code >= 500) code = sendPacket("/api/device/intake", body);
+  if (code != 200) Serial.println("Weighing not confirmed. Check connection and tag.");
+  station.reset();
+}
+#endif
 
 void checkFeeder() {
 #if ENABLE_FEEDER
@@ -71,6 +117,9 @@ void checkFeeder() {
 void setup() {
   Serial.begin(115200);
   pinMode(32, INPUT_PULLUP);
+#if ENABLE_INTAKE
+  pinMode(25, INPUT_PULLUP);
+#endif
 #if ENABLE_FEEDER
   storageOK = prefs.begin("feeder", false);
   gate.attach(26);
@@ -88,21 +137,24 @@ void setup() {
 
 void loop() {
   checkFeeder();
+#if ENABLE_INTAKE
+  weighVisit();
+  if (!station.idle()) { delay(20); return; }
+#else
   if (reader.PICC_IsNewCardPresent() && reader.PICC_ReadCardSerial()) {
-    String tag;
-    for (byte i=0; i<reader.uid.size; i++) {
-      char hex[3];
-      snprintf(hex, sizeof hex, "%02X", reader.uid.uidByte[i]);
-      tag += hex;
-    }
-    reader.PICC_HaltA();
+    String tag = readUID();
     Serial.println("Tag: "+tag);
     sendPacket("/api/events",packet()+",\"kind\":\"visit\",\"tag\":\""+tag+"\"}");
   }
+#endif
   if (millis()-lastSample >= 60000 || (!lastSample && millis()>4000)) {
+#if ENABLE_INTAKE
+    station.reset();  // Never carry pre-visit weights across a blocking HTTP call.
+#endif
     lastSample = millis();
     float t = dht.readTemperature(), h = dht.readHumidity();
     String kg = "null", gas = "null";
+#if !ENABLE_INTAKE
     if (scale.is_ready()) {
       long raw = scale.read();
       Serial.printf("Scale counts: %ld\n",raw);
@@ -111,6 +163,7 @@ void loop() {
         if (weight >= -0.05 && weight <= 10000) kg = String(max(weight,0.0f),3);
       }
     }
+#endif
 #if ENABLE_GAS
     gas = String(analogRead(34));
 #endif
