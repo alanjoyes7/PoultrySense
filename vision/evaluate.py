@@ -51,7 +51,7 @@ def evaluate(model, archive, split):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--weights", required=True)
-    parser.add_argument("--archive", default="PoultrySense-Shed.zip")
+    parser.add_argument("--archive", default="dataset/sources/shed/reviewed.zip")
     parser.add_argument("--split", choices=["val", "test"], default="val")
     args = parser.parse_args()
     evaluate(YOLO(str(Path(args.weights).resolve(strict=True))), args.archive, args.split)

@@ -294,3 +294,10 @@ def test_intake_change_requires_measured_windows():
     assert "Measured feed" in drop["reason"]
     for day in ([], [(1, 1)], [(0, 1), (3, 1)], [(0, 15), (7, 15)]):
         assert inspect([day] + prior)["status"] == "Learning"
+
+
+def test_station_probe_does_not_insert(client):
+    assert client.post("/api/readings", headers=device, json={}).status_code == 422
+    assert client.post("/api/readings", headers=admin, json={}).status_code == 401
+    with app.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM readings").fetchone()[0] == 0

@@ -65,7 +65,7 @@ def validate(root):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--dataset", type=Path, default=Path("shed_dataset"))
+    p.add_argument("--dataset", type=Path, default=Path("dataset/sources/shed"))
     p.add_argument("--epochs", type=int, default=50)
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--size", type=int, default=640)

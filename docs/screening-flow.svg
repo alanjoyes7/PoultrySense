@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="770" viewBox="0 0 1400 770" font-family="Segoe UI, Arial, sans-serif"><rect width="1400" height="770" fill="#f6f9f5"/>
+<text x="38" y="44" font-size="23" font-weight="700" fill="#098269" text-anchor="start">03    /    PROPOSED PILOT</text>
+<text x="36" y="98" font-size="44" font-weight="700" fill="#17372f" text-anchor="start">How a bird gets flagged for a health check</text>
+<rect x="36" y="143" width="426" height="222" rx="16" fill="#ffffff" stroke="#b5cbc0" stroke-width="2"/>
+<text x="61" y="192" font-size="34" font-weight="700" fill="#09523f" text-anchor="start">Movement</text>
+<text x="61" y="235" font-size="25" font-weight="600" fill="#39574e" text-anchor="start">Camera + visual marker</text>
+<text x="61" y="293" font-size="25" font-weight="500" fill="#17372f" text-anchor="start">Measure active time while</text>
+<text x="61" y="328" font-size="25" font-weight="500" fill="#17372f" text-anchor="start">the bird is visible.</text>
+<path d="M249 366 V421" fill="none" stroke="#098269" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M239 411 l10 12 10 -12" fill="none" stroke="#098269" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<rect x="487" y="143" width="426" height="222" rx="16" fill="#ffffff" stroke="#b5cbc0" stroke-width="2"/>
+<text x="512" y="192" font-size="34" font-weight="700" fill="#09523f" text-anchor="start">Feed intake</text>
+<text x="512" y="235" font-size="25" font-weight="600" fill="#39574e" text-anchor="start">RFID + weighing station</text>
+<text x="512" y="293" font-size="25" font-weight="500" fill="#17372f" text-anchor="start">Measure feed removed</text>
+<text x="512" y="328" font-size="25" font-weight="500" fill="#17372f" text-anchor="start">during single-bird visits.</text>
+<path d="M700 366 V421" fill="none" stroke="#098269" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M690 411 l10 12 10 -12" fill="none" stroke="#098269" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<rect x="938" y="143" width="426" height="222" rx="16" fill="#ffffff" stroke="#b5cbc0" stroke-width="2"/>
+<text x="963" y="192" font-size="34" font-weight="700" fill="#09523f" text-anchor="start">Egg laying</text>
+<text x="963" y="235" font-size="25" font-weight="600" fill="#39574e" text-anchor="start">Nest camera + keeper</text>
+<text x="963" y="293" font-size="25" font-weight="500" fill="#17372f" text-anchor="start">Count only eggs linked</text>
+<text x="963" y="328" font-size="25" font-weight="500" fill="#17372f" text-anchor="start">to a confirmed layer.</text>
+<path d="M1151 366 V421" fill="none" stroke="#098269" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1141 411 l10 12 10 -12" fill="none" stroke="#098269" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<rect x="36" y="432" width="1328" height="123" rx="16" fill="#09523f" stroke="#09523f" stroke-width="2"/>
+<text x="700" y="481" font-size="34" font-weight="700" fill="#ffffff" text-anchor="middle">Compare each bird with its own baseline</text>
+<text x="700" y="524" font-size="26" font-weight="500" fill="#ffffff" text-anchor="middle">Keep missing observations separate from confirmed zero activity or intake.</text>
+<rect x="36" y="613" width="426" height="127" rx="16" fill="#deeede" stroke="#abcbbd" stroke-width="2"/>
+<text x="249" y="663" font-size="28" font-weight="700" fill="#09523f" text-anchor="middle">Review the trend</text>
+<text x="249" y="706" font-size="23" font-weight="500" fill="#17372f" text-anchor="middle">Check coverage and tag reads.</text>
+<path d="M463 676 h20 m-8 -9 l9 9 -9 9" fill="none" stroke="#09523f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<rect x="487" y="613" width="426" height="127" rx="16" fill="#deeede" stroke="#abcbbd" stroke-width="2"/>
+<text x="700" y="663" font-size="28" font-weight="700" fill="#09523f" text-anchor="middle">Inspect the bird</text>
+<text x="700" y="706" font-size="23" font-weight="500" fill="#17372f" text-anchor="middle">Record signs and seek advice.</text>
+<path d="M914 676 h20 m-8 -9 l9 9 -9 9" fill="none" stroke="#09523f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<rect x="938" y="613" width="426" height="127" rx="16" fill="#deeede" stroke="#abcbbd" stroke-width="2"/>
+<text x="1151" y="663" font-size="28" font-weight="700" fill="#09523f" text-anchor="middle">Check the outcome</text>
+<text x="1151" y="706" font-size="23" font-weight="500" fill="#17372f" text-anchor="middle">Compare with the keeper’s log.</text>
+<path d="M249 556 V602 m-10 -10 l10 11 10 -11" fill="none" stroke="#098269" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</svg>

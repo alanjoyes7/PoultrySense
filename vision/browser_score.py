@@ -55,6 +55,21 @@ def iou(box, label):
     return overlap / (box["w"] * box["h"] + w * h - overlap)
 
 
+def confused_birds(boxes, labels, threshold):
+    """Count birds covered by egg predictions that do not match any true egg."""
+    eggs = [row for row in labels if row[0] == 1]
+    misplaced = [
+        b
+        for b in boxes
+        if b["egg"]
+        and b["score"] >= threshold
+        and not any(iou(b, egg) >= 0.5 for egg in eggs)
+    ]
+    return sum(
+        any(iou(b, row) >= 0.5 for b in misplaced) for row in labels if row[0] == 0
+    )
+
+
 def match(boxes, labels, cls, threshold):
     # The worker returns the most confident detections first.
     remaining = [row for row in labels if row[0] == cls]
@@ -122,7 +137,7 @@ def frames(archive, split):
     return result
 
 
-def score(browser, weights, archive, labels):
+def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=None):
     # Intercept every request. The comparison needs no server, webcam or farm credentials.
     page = browser.new_page(service_workers="block")
 
@@ -132,6 +147,8 @@ def score(browser, weights, archive, labels):
             return route.fulfill(content_type="text/html", body="<!doctype html>")
         if path == "/weights":
             return route.fulfill(body=weights, content_type="application/octet-stream")
+        if path == "/static/detector.mjs" and diagnostic_worker is not None:
+            return route.fulfill(body=diagnostic_worker, content_type="text/javascript")
         if path in ASSETS:
             mime = "application/wasm" if path.endswith(".wasm") else "text/javascript"
             return route.fulfill(path=ROOT / path[1:], content_type=mime)
@@ -152,6 +169,8 @@ def score(browser, weights, archive, labels):
             times=1,
         )
         boxes = page.evaluate(PREDICT)
+        if observe is not None:
+            observe(name, boxes)
         for cls, (key, threshold) in enumerate(LIMITS.items()):
             counts = match(boxes, truth, cls, threshold)
             totals[key] = [a + b for a, b in zip(totals[key], counts)]

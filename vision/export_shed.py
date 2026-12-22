@@ -45,7 +45,7 @@ def export(root, dest, labelled_only=False):
             pp = root / "proposals" / split / (p.stem + ".json")
             proposed = json.loads(pp.read_text()) if pp.exists() else []
             source, _, frame = p.stem.rpartition("_")
-            if source.startswith("clip_") or source.startswith(("shed","egg")):
+            if source.startswith("clip_") or source.startswith(("shed", "egg")):
                 if groups.setdefault(source, split) != split:
                     raise ValueError(f"Recording crosses splits: {source}")
             source = sources.get(source, source)
@@ -111,14 +111,35 @@ def export(root, dest, labelled_only=False):
     )
 
 
+def same_snapshot(staged, previous):
+    """Ignore ZIP timestamps when the exact reviewed files are unchanged."""
+    if not previous.is_file():
+        return False
+    try:
+        with zipfile.ZipFile(staged) as fresh, zipfile.ZipFile(previous) as old:
+            return fresh.namelist() == old.namelist() and all(
+                fresh.read(name) == old.read(name) for name in fresh.namelist()
+            )
+    except zipfile.BadZipFile:
+        return False
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", type=Path, default=Path("shed_dataset"))
-    parser.add_argument("--output", type=Path, default=Path("PoultrySense-Shed.zip"))
-    parser.add_argument("--labelled-only", action="store_true", help="Exclude pending frames from this ZIP")
+    parser.add_argument("--dataset", type=Path, default=Path("dataset/sources/shed"))
+    parser.add_argument(
+        "--output", type=Path, default=Path("dataset/sources/shed/reviewed.zip")
+    )
+    parser.add_argument(
+        "--labelled-only",
+        action="store_true",
+        help="Exclude pending frames from this ZIP",
+    )
     args = parser.parse_args()
     from tempfile import TemporaryDirectory
+
     with TemporaryDirectory(dir=args.output.parent) as folder:
         staged = Path(folder) / args.output.name
         export(args.dataset, staged, args.labelled_only)
-        staged.replace(args.output)
+        if not same_snapshot(staged, args.output):
+            staged.replace(args.output)

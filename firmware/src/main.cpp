@@ -62,8 +62,14 @@ String readUID() {
 #if ENABLE_INTAKE
 #include "intake.h"
 static_assert(!ENABLE_FEEDER, "Do not refill a tray while weighing visits");
-static_assert(COUNTS_PER_KG != 0.0f, "Calibrate the tray first");
 VisitScale station;
+#if GUIDED_STATION
+#include "station_setup.h"
+#else
+static_assert(COUNTS_PER_KG != 0.0f, "Calibrate the tray first");
+constexpr long emptyCounts = EMPTY_COUNTS;
+constexpr float countsPerKg = COUNTS_PER_KG;
+#endif
 uint32_t lastRFID = 0;
 void weighVisit() {
   bool occupied = digitalRead(25) == LOW;
@@ -80,7 +86,7 @@ void weighVisit() {
     }
   }
   bool sample = !occupied && scale.is_ready();
-  float grams = sample ? (scale.read() - EMPTY_COUNTS) * 1000.0f / COUNTS_PER_KG : 0;
+  float grams = sample ? (scale.read() - emptyCounts) * 1000.0f / countsPerKg : 0;
   VisitScale::Meal m;
   if (!station.poll(millis(), occupied, tag.c_str(), collision, sample, grams, m)) return;
   String body = packet() + ",\"tag\":\"" + m.tag + "\",\"before_g\":" + String(m.before,2)
@@ -129,6 +135,9 @@ void setup() {
   scale.begin(16, 17);
   SPI.begin();
   reader.PCD_Init();
+#if GUIDED_STATION
+  loadStation();
+#endif
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_NAME, WIFI_PASS);
@@ -136,6 +145,10 @@ void setup() {
 }
 
 void loop() {
+#if GUIDED_STATION
+  stationConsole();
+  if (!stationArmed) { delay(20); return; }
+#endif
   checkFeeder();
 #if ENABLE_INTAKE
   weighVisit();
@@ -153,6 +166,9 @@ void loop() {
 #endif
     lastSample = millis();
     float t = dht.readTemperature(), h = dht.readHumidity();
+#if GUIDED_STATION
+    if (isnan(t) && isnan(h)) { delay(35); return; }
+#endif
     String kg = "null", gas = "null";
 #if !ENABLE_INTAKE
     if (scale.is_ready()) {

@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 MAX_FILE = 80 * 1024**2
 MAX_INBOX = 2 * 1024**3
 INBOX = Path("data/inbox")
-ARCHIVE = Path("PoultrySense-Shed.zip")
+ARCHIVE = Path("dataset/sources/shed/reviewed.zip")
 NOTEBOOK = Path("PoultrySense_Colab.ipynb")
 
 

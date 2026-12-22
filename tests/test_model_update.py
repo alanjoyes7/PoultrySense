@@ -102,6 +102,12 @@ def test_workflow(tmp_path, monkeypatch):
         }
 
     monkeypatch.setattr(updater, "compare", score)
+    monkeypatch.setattr(updater, "T4", tmp_path / "PoultrySense-T4.zip")
+    monkeypatch.setattr(
+        updater,
+        "release_check",
+        lambda *args: {"val": {"reasons": []}, "test": {"reasons": []}},
+    )
     make_zip(b"changed", b"different archive")
     updater.run(args)
     assert not uploads
@@ -116,6 +122,17 @@ def test_workflow(tmp_path, monkeypatch):
     updater.run(args)
     args.test = None
     assert not uploads and store.local_info() == baseline
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            updater,
+            "release_check",
+            lambda *args: {
+                "val": {"reasons": []},
+                "test": {"reasons": ["false alarm"]},
+            },
+        )
+        updater.run(args)
+        assert not uploads and store.local_info() == baseline
     with monkeypatch.context() as patch:
 
         def offline(*args):

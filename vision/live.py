@@ -4,11 +4,15 @@ import logging
 import threading
 import time
 import uuid
+
 from fastapi import Depends, HTTPException, Response
 
 
 class Camera:
     def __init__(self, record, weights=None):
+        from .selection import selected_weights
+
+        weights = weights or selected_weights()
         self.model_name = weights.name if weights else "yolo11n.pt + poultry.pt"
         self.model_args = ["--weights", str(weights.resolve())] if weights else []
         self.lock = threading.Lock()
@@ -90,7 +94,7 @@ class Camera:
                 lambda: self.region,
             )
         except Exception:
-            logging.exception("Local preview failed")
+            logging.getLogger(__name__).exception("Local preview failed")
             self.error = "Check camera access, close other preview windows and verify both model files."
         finally:
             with self.lock:
@@ -134,13 +138,12 @@ def install(app, admin, event, add_event, weights=None):
 
     @app.post("/api/camera/region", dependencies=auth)
     def region(bounds: list[float]):
-        if bounds:
-            if (
-                len(bounds) != 4
-                or not all(0 <= v <= 1 for v in bounds)
-                or min(bounds[2] - bounds[0], bounds[3] - bounds[1]) < 0.04
-            ):
-                raise HTTPException(422, "Draw a larger counting area")
+        if bounds and (
+            len(bounds) != 4
+            or not all(0 <= v <= 1 for v in bounds)
+            or min(bounds[2] - bounds[0], bounds[3] - bounds[1]) < 0.04
+        ):
+            raise HTTPException(422, "Draw a larger counting area")
         camera.region = tuple(bounds) if bounds else None
         camera.recheck.set()
         return {"ok": True}

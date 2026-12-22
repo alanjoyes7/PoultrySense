@@ -188,7 +188,7 @@
       "args": [
         "vision/auto_label.py",
         "--dataset",
-        "shed_dataset"
+        "dataset/sources/shed"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -206,7 +206,7 @@
       "args": [
         "vision/annotate.py",
         "--dataset",
-        "shed_dataset",
+        "dataset/sources/shed",
         "--review"
       ],
       "options": {
@@ -219,11 +219,11 @@
       }
     },
     {
-      "label": "PoultrySense \u00b7 Export shed dataset for Colab",
+      "label": "PoultrySense \u00b7 Build the unified T4 ZIP",
       "type": "process",
       "command": "${workspaceFolder}/.edge/Scripts/python.exe",
       "args": [
-        "vision/export_shed.py"
+        "vision/prepare_t4.py", "--refresh"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -263,8 +263,8 @@
     {
       "id": "model",
       "type": "promptString",
-      "description": "Trusted checkpoint name without extension, e.g. model3",
-      "default": "model2"
+      "description": "Trusted checkpoint name without extension, e.g. model4",
+      "default": "model4"
     },
     {
       "id": "source",

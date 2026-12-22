@@ -11,7 +11,7 @@ from pathlib import Path
 
 import requests
 
-ROOT = Path(__file__).resolve().parents[1] / "dataset" / "nestler"
+ROOT = Path(__file__).resolve().parents[1] / "dataset/sources" / "nestler"
 URL = "https://zenodo.org/api/records/20924893/files/poultry_behaviour_dataset.zip/content"
 # Offsets, compressed lengths and CRC32 from the central directory of the
 # immutable release e640d9874bdaff40bc729330e4cda8c1. Avoid 900 MB of unused footage.

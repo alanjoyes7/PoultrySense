@@ -34,7 +34,7 @@ def samples(video, seconds):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("video", type=Path)
-    p.add_argument("--dataset", type=Path, default=Path("shed_dataset"))
+    p.add_argument("--dataset", type=Path, default=Path("dataset/sources/shed"))
     p.add_argument("--split", choices=["train", "val"], required=True)
     p.add_argument("--seconds", type=float, default=3)
     a = p.parse_args()

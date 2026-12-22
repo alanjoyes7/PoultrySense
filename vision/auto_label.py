@@ -1,10 +1,16 @@
 """Propose YOLO boxes for review. Never write to the human label directories."""
 
 import argparse
-from pathlib import Path
 import json
+from pathlib import Path
+
 import cv2
 from ultralytics import YOLO
+
+if __package__:
+    from .selection import selected_weights
+else:
+    from selection import selected_weights
 
 
 def propose(image, models, bird_conf, egg_conf):
@@ -28,7 +34,7 @@ def propose(image, models, bird_conf, egg_conf):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--dataset", type=Path, default=Path("shed_dataset"))
+    p.add_argument("--dataset", type=Path, default=Path("dataset/sources/shed"))
     p.add_argument("--weights", type=Path, help="Trusted two-class checkpoint")
     p.add_argument("--bird-conf", type=float, default=0.25)
     p.add_argument("--egg-conf", type=float, default=0.4)
@@ -38,6 +44,8 @@ def main():
         help="Also propose alternatives for existing labels",
     )
     args = p.parse_args()
+    if not args.weights:
+        args.weights = selected_weights()
     root = args.dataset
     if args.weights:
         m = YOLO(str(args.weights.resolve(strict=True)))

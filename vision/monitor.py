@@ -2,16 +2,18 @@
 
 import argparse
 import json
+import math
 import os
 import time
 import uuid
-import math
 from collections import defaultdict, deque
 from pathlib import Path
 
 if __package__:
+    from .selection import selected_weights
     from .worker import identify, open_camera, report
 else:
+    from selection import selected_weights
     from worker import identify, open_camera, report
 import cv2
 import requests
@@ -215,9 +217,9 @@ def run(a, on_frame=None, should_stop=lambda: False, region=None):
                 and now - last_sent >= 15
                 and (n is not None or not eggs or count >= 5)
             ):
-                send(dict(kind="birds_visible", value=len(boxes)))
+                send({"kind": "birds_visible", "value": len(boxes)})
                 if n is not None:
-                    send(dict(kind="eggs_visible", value=n))
+                    send({"kind": "eggs_visible", "value": n})
                 last_sent = now
             if a.publish and now - last_sample >= 0.45:
                 for tag, pos in seen.items():
@@ -301,7 +303,7 @@ def arguments(argv=None):
     p.add_argument("--birds-only", action="store_true")
     p.add_argument("--select-nest", action="store_true")
     p.add_argument("--nest", nargs=4, type=int, metavar=("X", "Y", "WIDTH", "HEIGHT"))
-    p.add_argument("--conf", type=float, default=0.3)
+    p.add_argument("--conf", type=float, default=0.36)
     p.add_argument("--egg-conf", type=float, default=0.6)
     p.add_argument("--pixels", type=float, default=8)
     p.add_argument("--publish", action="store_true")
@@ -311,6 +313,8 @@ def arguments(argv=None):
     p.add_argument("--fps", type=float, default=5)
     p.add_argument("--frames", type=int, default=0)
     a = p.parse_args(argv)
+    if not a.weights:
+        a.weights = selected_weights()
     if a.output and (
         Path(a.output).exists()
         or Path(a.output).suffix.lower()

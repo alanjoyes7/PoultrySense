@@ -201,7 +201,7 @@ def main():
         parser.error("Use a positive interval")
     if args.weights and not args.weights.is_file():
         parser.error("Missing checkpoint")
-    root = Path("shed_dataset")
+    root = Path("dataset/sources/shed")
     ingest(Path("videos"), root, args.seconds, args.dry_run)
     if args.dry_run:
         return
@@ -216,7 +216,8 @@ def main():
         print("Run again without --prepare-only to review and export.")
         return
     if args.draft:
-        draft(root, Path("PoultrySense-Draft.zip"))
+        (HERE.parent / ".local").mkdir(exist_ok=True)
+        draft(root, HERE.parent / ".local/PoultrySense-Draft.zip")
         return
     if missing:
         run_tool("annotate.py", root)
@@ -226,7 +227,11 @@ def main():
             remaining, "still pending. ZIP unchanged. Run this command again to resume."
         )
         return
-    publish(root, Path("PoultrySense-Shed.zip"))
+    subprocess.run(
+        [sys.executable, "-B", str(HERE / "prepare_t4.py"), "--refresh"],
+        check=True,
+        cwd=HERE.parent,
+    )
 
 
 if __name__ == "__main__":

@@ -17,7 +17,11 @@ import model_store as store
 from vision.browser_score import compare, decision
 
 SITE = "https://poultrysense.onrender.com"
-DATASET = store.ROOT / "PoultrySense-Shed.zip"
+DATASET = store.ROOT / "dataset/sources/shed/reviewed.zip"
+T4 = store.ROOT / "PoultrySense-T4.zip"
+# Read-only compatibility for past research results. New builds use T4 alone.
+EXPANDED = store.ROOT / "PoultrySense-Expanded.zip"
+STUDY = store.ROOT / "runs/transfer/PoultrySense-Study.zip"
 RUNS = store.ROOT / "runs"
 REPORT_FILE = re.compile(
     r"(shed|validation|test)/(?!(?:con|nul|prn|aux|com\d|lpt\d)\.)"
@@ -215,6 +219,66 @@ def rollback(active):
     activate(active, target, weights)
 
 
+def training_archive_matches(recorded, shed_sha):
+    if not recorded:
+        return False
+    if recorded == shed_sha:
+        return True
+
+    def matches(path):
+        if not path.is_file():
+            return False
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest() == recorded
+
+    try:
+        if matches(T4):
+            with ZipFile(T4) as z:
+                if z.read("shed.sha256").decode().strip() != shed_sha:
+                    return False
+                if "training.json" in z.namelist():
+                    info = json.loads(z.read("training.json"))
+                    return (
+                        info.get("version") == 1
+                        and info.get("checkpoint") == "model4.pt"
+                        and "model4.pt" in z.namelist()
+                    )
+            package = T4
+        elif matches(STUDY):
+            package = STUDY
+        elif matches(EXPANDED):
+            package = None
+        else:
+            return False
+        if not EXPANDED.is_file():
+            return False
+        with ZipFile(EXPANDED) as base:
+            if base.read("shed.sha256").decode().strip() != shed_sha:
+                return False
+        if package is None:
+            return True
+        with EXPANDED.open("rb") as f, ZipFile(package) as z:
+            return (
+                z.read("expanded.sha256").decode().strip()
+                == hashlib.file_digest(f, "sha256").hexdigest()
+                and z.read("shed.sha256").decode().strip() == shed_sha
+            )
+    except (BadZipFile, KeyError, ValueError, AttributeError):
+        return False
+
+
+def release_check(candidate, weights):
+    from vision.detector_gate import assess
+
+    results = {}
+    for split in ("val", "test"):
+        report = assess({candidate: weights}, split)[candidate]
+        results[split] = report
+        if report["reasons"]:
+            break
+    return results
+
+
 def run(args):
     active = store.local_info()
     baseline = active["version"]
@@ -231,7 +295,7 @@ def run(args):
         return rollback(active)
     if not DATASET.is_file():
         raise ValueError(
-            "Restore the reviewed PoultrySense-Shed.zip in the project root."
+            "Rebuild the reviewed sources with vision/prepare_t4.py --refresh."
         )
     candidate = (
         args.test
@@ -260,10 +324,17 @@ def run(args):
     report.update(active=active, candidate=target, dataset_sha256=dataset_sha)
     scores = report["scores"]
     reasons = [] if args.test else decision(scores[baseline], scores[candidate])
-    if source.get("dataset_sha256") and source["dataset_sha256"] != dataset_sha:
-        reasons.append("dataset differs from the Colab training ZIP")
+    if not training_archive_matches(source.get("dataset_sha256"), dataset_sha):
+        reasons.append("missing or mismatched training ZIP checksum")
     if report["frames"] < 10:
         reasons.append("fewer than 10 reviewed frames")
+    if not args.test and not reasons:
+        gates = release_check(candidate, weights)
+        report["release_checks"] = gates
+        for split, gate in gates.items():
+            reasons.extend(f"{split} - {reason}" for reason in gate["reasons"])
+        if not reasons and set(gates) != {"val", "test"}:
+            reasons.append("incomplete detector evaluation")
     report["reasons"] = reasons
     path = folder / f"{split}-vs-{baseline}.json"
     save(path, report)
@@ -275,7 +346,7 @@ def run(args):
     if reasons:
         print(f"Keeping {baseline} because of " + ", ".join(reasons) + ".")
     elif args.compare or args.dry_run:
-        print(f"{candidate} passes the validation checks.")
+        print(f"{candidate} passes validation and held-out checks.")
     else:
         activate(active, target, weights)
 

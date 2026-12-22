@@ -16,7 +16,7 @@ from torch import nn
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "dataset" / "nestler"
+DATA = ROOT / "dataset/sources" / "nestler"
 OUT = ROOT / "runs" / "behaviour"
 CLASSES = ("stand", "peck", "walk")
 SPLITS = {"train": (4, 9, 11), "validation": (7,), "test": (8, 10)}

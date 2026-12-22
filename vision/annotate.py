@@ -6,7 +6,7 @@ import shutil
 import cv2
 from pathlib import Path
 
-ROOT = Path("shed_dataset")
+ROOT = Path("dataset/sources/shed")
 WIN = "PoultrySense | Annotate"
 COLORS = [(118, 230, 130), (60, 200, 255)]
 
@@ -79,7 +79,7 @@ def annotate(image, path, initial=(), review=False):
         )
         cv2.putText(
             canvas,
-            "C bird  E egg  U pop  Right-click delete  S save  N empty  Space skip  Q quit",
+            "C bird  E egg  U undo  R-click delete  S save  N no birds/eggs  Space unsure  Q quit",
             (5, h + 49),
             0,
             0.5,
