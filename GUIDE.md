@@ -167,10 +167,14 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 ### Test a video or watch two quails
 
+**Choose the mode before opening the camera or a clip.** The browser defaults to **Experimental · 4 views** for the temporary model14 trial. Video plays independently of the detection boxes. Check the line below the player to see the actual mode and time per check. On a slow phone, stop the camera or close the clip, then select **Standard · Faster** and start again. Incompatible devices or a missing scene model can trigger Standard automatically.
+
 1. Open **Overview → Test a video** in the browser dashboard and choose a local clip, for example `videos/shed4.mp4`. The player starts paused. This runs the active detector locally. No footage is uploaded and count and movement writes are disabled. Use H.264 MP4 if your browser cannot decode the original.
 2. For a live session, choose **Start camera** on a phone or laptop instead. Keep both quails and the feeding and water stations in a fixed view. Leave Egg check off. Use the numbered tracks for a quick observation. To save real movement summaries, register Q01 and Q02 and follow [Track individual birds](#track-individual-birds). A camera pass allows preview without access to farm records.
 3. Select **Feeder** and drag a tight box around the feeding area on the video. Choose **Water** and repeat for the drinker. Keep the two zones separate. Leave absent stations unmarked. **Nest** is only for counting eggs. On a recording, press **Play**. A moving camera makes zone estimates unreliable.
 4. **Save CSV** before switching sources, replaying or refreshing. It contains estimated seconds by segment, track and optional tag. Recheck identity after overlaps. A track number can change when the detector misses a bird. The same bird can have several rows. Individual behaviour estimates stay in the browser and never update health, intake or egg records.
+
+**Check two birds.** With both birds fully visible, open **Behaviour estimates → Two-quail check → Restart check**. Keep the camera still for a minute. Check the counts for fewer than two boxes, exactly two and more than two. Watch where the boxes land. Two boxes can still be wrong if one bird is counted twice. Repeat with the same recording in Standard for a fair comparison. The tally is local and resets with the session.
 
 [QuailWatch](static/quail.js) estimates walking from a shift of about a third of a box length over 0.8–1.8 seconds. Five seconds with little movement away from stations suggests resting. Small movements after at least two seconds near a marked station suggest eating or drinking. Approaching a tray, standing still or detector jitter can be misleading. “Apart” requires another visible track and more than three box lengths of separation for ten seconds. For two birds, both may be apart. This does not show which one withdrew. Separation seconds can overlap another action. Unknown intervals and gaps cannot be interpreted as disease. Compare manual observations with several minutes of steady footage before relying on any indication.
 
@@ -741,21 +745,26 @@ Model14 is the temporary detector by owner decision. The previous model4 is avai
 
 #### Model14 validation study on 23 December 2026
 
-The current camera still uses the original model14. The experimental pipeline compares four views of each frame and uses two ridge classifiers on frozen MobileNetV3 Small features to screen the scene for poultry or eggs and specifically for birds. Both were fitted on the 1,343 training images, including 371 negatives. This leaves YOLO weights and browser thresholds unchanged. It requires additional inference and has no phone performance measurements.
+The browser trial uses the same model14 weights as Standard. For each sampled frame it checks the original view, a mirror image and smaller versions of both. Two ridge classifiers on frozen MobileNetV3 Small features check whether the scene contains poultry or eggs and specifically whether birds are present. The classifiers were fitted on 1,343 training images, including 371 negatives. The Python camera still runs the base detector.
 
 | 232 mixed validation images | Bird precision / recall | Egg precision / recall | Normal / sensitive false boxes on 143 negatives |
 |---|---|---|---|
-| Active model14 | 82.5% / 63.4% | 100% / 76.0% | 6 / 2 |
-| Offline consensus | 89.0% / 65.4% | 100% / 78.8% | 0 / 0 |
+| Standard model14 | 82.5% / 63.4% | 100% / 76.0% | 6 / 2 |
+| Experimental in Chrome | 89.5% / 65.9% | 100% / 79.5% | 0 / 0 |
 
-The offline result still includes 20 extra bird boxes in scenes with targets. It missed 85 birds and 31 eggs. We selected this configuration after comparing multiple validation trials. It failed the mixed release check. The final test remains unused in this study. The sensitive preview and normal counts overlap and must be reported separately.
+Chrome matched 162 of 246 birds and 116 of 146 eggs. It produced 19 extra bird boxes in scenes with targets. No bird overlapped a predicted egg by the benchmark criterion. These are validation results from repeated development trials. The final test remains unused in this study. The trial still falls short of 95% precision and 85% recall for each class. Normal and sensitive preview counts overlap and are measured separately. Real phone performance depends on the device.
+
+An offline eight-view run with additional crops matched 175 birds and 118 eggs, with 28 extra bird boxes. The added work and lower bird precision kept that variant out of the camera.
 
 ~~~powershell
 .\.edge\Scripts\python -B -m vision.view_study
 .\.edge\Scripts\python -B -m vision.scene_study
+.\.edge\Scripts\python -B -m vision.export_scene
+.\.edge\Scripts\python -B -m vision.check_scene
+.\.edge\Scripts\python -B -m vision.zoom_study
 ~~~
 
-Run in the project root with the private model14 and matching dataset. The first command uses a diagnostic Chrome worker. The second trains and evaluates the screen locally. Read `runs/model14/view-study/scene-validation.json` under `trials.consensus`. Do not upload that folder or publish the offline model.
+Use the project root, matching validation data, saved Standard benchmark and private model14 export. The first two commands rebuild the offline study. Export writes `models/scene14.onnx` locally. Back up the pinned file first. Check the browser worker with `vision.check_scene` and read `runs/model14/view-study/browser-val.json`. The final command is an optional offline comparison. Keep weights and reports private. Browser trials require the exact verified scene file and model14 export. None of these commands publishes a model.
 
 #### Earlier face and background benchmark
 

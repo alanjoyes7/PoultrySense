@@ -11,13 +11,13 @@
   font-display: swap;
 }
 :root {
-  --ink: #113d31;
-  --muted: #4d665b;
-  --surface: #e6ecd8;
-  --parchment: #efe4cf;
-  --cream: #fff7e8;
-  --line: 1px solid #d8d8c0;
-  --accent: #14543f;
+  --ink: #124b49;
+  --muted: #506762;
+  --surface: #dfeeea;
+  --parchment: #eae0cd;
+  --cream: #fffcf5;
+  --line: 1px solid #dcd6c9;
+  --accent: #124b49;
   --mono: "JetBrains Mono", monospace;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   scroll-padding-top: 82px;
@@ -35,7 +35,7 @@ p {
 }
 body {
   background:
-    radial-gradient(ellipse at 85% 19%, #d5e1c5 0, transparent 48%) fixed,
+    radial-gradient(ellipse at 85% 19%, #cee0dc 0, transparent 48%) fixed,
     var(--parchment);
   color: var(--ink);
   font:
@@ -97,7 +97,7 @@ header {
   position: sticky;
   z-index: 5;
   top: 0;
-  background: #faefdccf;
+  background: #f5edddcf;
   backdrop-filter: blur(12px);
   border-bottom: 1px solid transparent;
 }
@@ -163,7 +163,7 @@ a:hover:not(.brand, .btn),
   color: white;
 }
 .primary:hover {
-  background: #0d503c;
+  background: #124b49;
 }
 .bar .btn {
   font-size: 14px;
@@ -228,12 +228,12 @@ h1 {
 }
 figure {
   border-radius: 26px;
-  border: 1px solid #fff9ecec;
-  background: #fff7e8af;
+  border: 1px solid #fffcf5ec;
+  background: #fffcf5af;
   backdrop-filter: blur(22px);
   padding: 8px 8px 0;
   box-shadow:
-    0 12px 34px #133d2912,
+    0 12px 34px #103b3a12,
     inset 0 1px 0 #fff;
   overflow: hidden;
 }
@@ -320,7 +320,7 @@ figure:has([aria-checked="false"]) .tracking {
   border-left: var(--line);
 }
 .surface {
-  background: #e2e9d4c4;
+  background: #f5edddc4;
   border-block: var(--line);
 }
 h2 {
@@ -336,8 +336,8 @@ h2 {
 article,
 .sheet {
   border-radius: 22px;
-  background: #fff7e8db;
-  border: 1px solid #fff9ecdd;
+  background: #fffcf5db;
+  border: 1px solid #fffcf5dd;
   backdrop-filter: blur(16px);
   padding: 28px;
   position: relative;
@@ -388,7 +388,7 @@ article p {
   width: 100%;
   display: block;
   height: 100px;
-  fill: #bfd4be;
+  fill: #dcd6c9;
   stroke: none;
   margin: 6px 0;
 }
@@ -799,7 +799,7 @@ form .btn {
 h1 em {
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 400;
-  color: #32624a;
+  color: #1d6561;
   letter-spacing: -0.055em;
   font-size: 1.04em;
 }
@@ -807,19 +807,19 @@ h1 em {
   display: inline-flex;
   border: var(--line);
   padding: 6px 12px;
-  background: #fff7e89e;
+  background: #fffcf59e;
   border-radius: 30px;
 }
 .btn:not(.primary) {
-  background: #fff7e89f;
+  background: #fffcf59f;
   border: var(--line);
 }
 .primary {
-  background: linear-gradient(#24654c, #124433);
+  background: linear-gradient(#1d6561, #124b49);
   box-shadow: inset 0 1px 0 #ffffff35;
 }
 #drawer {
-  background: #fff7e8fa;
+  background: #fffcf5fa;
   backdrop-filter: blur(20px);
 }
 dialog::backdrop {

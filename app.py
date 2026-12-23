@@ -120,7 +120,7 @@ async def headers(request, call_next):
     )
     if request.url.path in ("/dashboard", "/static/index.html"):
         response.headers["Content-Security-Policy"] += "; media-src 'self' blob:"
-    if request.url.path in ("/static/detector.mjs", "/static/behaviour.mjs"):
+    if request.url.path in ("/static/detector.mjs", "/static/behaviour.mjs", "/static/consensus.mjs"):
         response.headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
     if request.url.path.startswith("/static/ort/"):
         response.headers["Cache-Control"] = "public, max-age=86400"
@@ -467,6 +467,46 @@ def behaviour_model():
     if not path.is_file():
         raise HTTPException(404, "Behaviour preview unavailable")
     return FileResponse(path, media_type="application/octet-stream")
+
+
+# Temporary paired verifier for the owner's model14 field trial only.
+TRIAL_BASE = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db"
+TRIAL_SHA = "a6911760b5330d1128aefb165ef7b00190344d9409dc4d47df32d128db55b3e4"
+TRIAL_SIZE = 3721622
+
+
+@app.put("/api/mobile/scene14", dependencies=[Depends(admin)])
+async def install_scene(request: Request):
+    if mongo is None or model_store.cloud_info(mongo.db)["sha256"] != TRIAL_BASE:
+        raise HTTPException(409, "The matching model14 is not active")
+    if request.headers.get("content-length") != str(TRIAL_SIZE):
+        raise HTTPException(413, "Expected the pinned scene verifier")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > TRIAL_SIZE:
+            raise HTTPException(413, "Unexpected verifier size")
+        data.extend(chunk)
+    if model_store.digest(data) != TRIAL_SHA:
+        raise HTTPException(422, "Scene verifier mismatch")
+    # Never replace the active YOLO model or its rollback pointer.
+    await run_in_threadpool(
+        mongo.db.detectors.replace_one,
+        {"_id": TRIAL_SHA}, {"_id": TRIAL_SHA, "weights": bytes(data)}, upsert=True
+    )
+    return {"sha256": TRIAL_SHA}
+
+
+@app.get("/api/mobile/scene14", dependencies=[Depends(camera_access)])
+def scene_verifier():
+    if mongo is not None:
+        item = mongo.db.detectors.find_one({"_id": TRIAL_SHA})
+        weights = item["weights"] if item else b""
+    else:
+        path = model_store.MODELS / "scene14.onnx"
+        weights = path.read_bytes() if path.is_file() else b""
+    if model_store.digest(weights) != TRIAL_SHA:
+        raise HTTPException(404, "Trial unavailable")
+    return Response(weights, media_type="application/octet-stream")
 
 
 @app.get("/api/mobile/model", dependencies=[Depends(camera_access)])

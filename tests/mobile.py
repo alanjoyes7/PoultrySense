@@ -26,7 +26,8 @@ try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width":390,"height":844}, is_mobile=True,has_touch=True)
-        page.on("pageerror", lambda e: print(str(e)))
+        errors = []
+        page.on("pageerror",lambda e:errors.append(str(e)))
         page.on("console", lambda m: print(m.text[:250]) if m.type=="error" else None)
         page.set_default_timeout(15000)
         page.add_init_script("""navigator.mediaDevices.getUserMedia=async opts=>{
@@ -65,8 +66,31 @@ try:
             page.locator("#preview").drag_to(page.locator("#preview"),
                 source_position={"x":12,"y":12},target_position={"x":80,"y":80})
             page.get_by_text("Feeder marked",exact=False).wait_for()
+            page.evaluate("""() => {
+              window.timing = {frames:0, checks:0, top:[], bottom:[]};
+              const video=document.querySelector(".feed video");
+              const t=window.timing;
+              const changes=new MutationObserver(()=>t.checks++);
+              changes.observe(document.querySelector("#camera-status"),{childList:true});
+              function frame(){
+                t.frames++;
+                t.top.push(document.querySelector("#preview").getBoundingClientRect().top);
+                t.bottom.push(document.querySelector("#sync-note").getBoundingClientRect().top);
+                if(t.frames < 180) video.requestVideoFrameCallback(frame);
+              }
+              video.requestVideoFrameCallback(frame);
+            }""")
             page.locator("#pause-clip").click()
             page.wait_for_timeout(4000)
+            sample=page.evaluate("""() => {
+              const {frames,checks,top,bottom}=window.timing;
+              const shift=items=>Math.max(...items)-Math.min(...items);
+              return {frames,checks,top:shift(top),bottom:shift(bottom)};
+            }""")
+            print("Playback measurements",sample, page.locator("#detection-info").inner_text())
+            assert sample["frames"]>sample["checks"]>0 and sample["top"]<1 and sample["bottom"]<1
+            if "model14" in page.locator("#camera-status").inner_text():
+                assert "Experimental" in page.locator("#detection-info").inner_text()
             page.locator("#pause-clip").click()
             assert page.locator("#pause-clip").inner_text() == "Resume"
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -83,6 +107,18 @@ try:
             print(status)
             assert status.startswith("Live")
         live()
+        assert page.locator(".feed video").is_visible()
+        page.locator(".pair-check summary").click()
+        assert "Two boxes in" in page.locator("#pair-tally").inner_text()
+        page.locator("#pair-reset").click()
+        page.locator(".pair-check summary").click()
+        assert page.evaluate("""() => {
+            const a = document.querySelector(".feed video").getBoundingClientRect();
+            const b = document.querySelector("#preview").getBoundingClientRect();
+            return ["x","y","width","height"].every(k=>Math.abs(a[k]-b[k])<1);
+        }""")
+        if os.environ.get("WATCH_CAPTURE"):
+            page.locator("#camera").screenshot(path=os.environ["WATCH_CAPTURE"])
         status = page.locator("#camera-status").inner_text()
         assert "Birds " in status and "Eggs " in status and " · model" in status
         if status.endswith("model2"):
@@ -112,6 +148,12 @@ try:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]>=2
             if os.environ.get("EGG_FRAME"):
                 assert db.execute("SELECT balance FROM nest").fetchone()[0]>0
+        page.locator("#camera-toggle").click()
+        page.locator("#detector-mode").select_option("standard")
+        page.locator("#camera-toggle").click()
+        live()
+        assert "Standard" in page.locator("#detection-info").inner_text()
+        assert not errors,errors
         page.get_by_text("Settings",exact=True).click()
         page.wait_for_function("()=>window.stream.getTracks()[0].readyState==='ended'")
         browser.close()

@@ -86,19 +86,26 @@
               </svg>
               <p id="camera-model"></p>
             </div>
+            <div class="feed">
             <canvas
               id="preview"
               hidden
               aria-label="Camera with bird and egg detections"
             ></canvas>
+            </div>
           </div>
           <div id="mobile-options" hidden>
             <div class="row clip-controls">
+              <select id="detector-mode" aria-label="Detection mode">
+                <option value="trial">Experimental · 4 views</option>
+                <option value="standard">Standard · Faster</option>
+              </select>
               <button type="button" class="link" id="open-clip">Test a video</button>
               <input type="file" accept="video/*" hidden id="clip-file">
               <button type="button" class="link" hidden id="pause-clip">Pause</button>
               <small id="clip-time"></small>
             </div>
+            <small id="detection-info">Choose a mode before starting. Experimental checks each frame from four views.</small>
             <section class="quail-watch" id="watch" hidden>
               <div class="row"><b>Behaviour estimates</b>
                 <button class="link" id="actions-save" disabled>Save CSV</button></div>
@@ -109,6 +116,12 @@
                 </select>
                 <button class="link" id="clear-stations">Clear stations</button>
               </div>
+              <details class="pair-check">
+                <summary>Two-quail check</summary>
+                <small>How often the detector returns two boxes. This cannot confirm identity or accuracy.</small>
+                <div id="pair-tally"></div>
+                <button class="link" id="pair-reset">Restart check</button>
+              </details>
               <div id="actions-now"></div>
               <small>Estimates only · Save before replaying or switching sources</small>
             </section>

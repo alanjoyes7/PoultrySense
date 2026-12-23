@@ -4,6 +4,13 @@ function browserCamera(panel, canvas, status, button) {
   const note = panel.querySelector("#sync-note");
   const eggCheck = panel.querySelector("#egg-check");
   const watch = new QuailWatch(panel);
+  const mode = panel.querySelector("#detector-mode");
+  const speed = panel.querySelector("#detection-info");
+  const trialBase = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db";
+  const trialHash = "a6911760b5330d1128aefb165ef7b00190344d9409dc4d47df32d128db55b3e4";
+  const small = document.createElement("canvas");
+  small.width = small.height = 224;
+  const sceneContext = small.getContext("2d",{willReadFrequently:true});
   const summary = panel.querySelector("#watch");
   const clip = panel.querySelector("#clip-file");
   const pause = panel.querySelector("#pause-clip");
@@ -21,6 +28,7 @@ function browserCamera(panel, canvas, status, button) {
     const run = current;
     if (!run?.file) return;
     if (run.video.ended) {
+      watch.resetPair();
       watch.records.clear();
       watch.download.disabled = true;
       watch.output.textContent = "";
@@ -32,6 +40,7 @@ function browserCamera(panel, canvas, status, button) {
       pause.textContent = "Pause";
     } else {
       run.video.pause();
+      run.lastFrame = run.overlay;
       pause.textContent = "Resume";
     }
   };
@@ -96,7 +105,7 @@ function browserCamera(panel, canvas, status, button) {
   function trackBirds(run, boxes) {
     const save = !run.file && monitoring.checked && !farm?.guest && !eggCheck.checked;
     const hens = save ? farm.hens : [];
-    const now = run.file ? run.frameTime : performance.now();
+    const now = run.file ? run.frameTime : run.started;
     let markers = null;
     if (save && hens.some(h => h.marker != null) && now - scanned >= 450) {
       scanned = now;
@@ -189,6 +198,9 @@ function browserCamera(panel, canvas, status, button) {
     run.controller.abort();
     run.video.srcObject?.getTracks().forEach((track) => track.stop());
     run.video.srcObject = null;
+    run.video.remove();
+    mode.disabled = false;
+    speed.textContent = "Choose a mode before starting. Experimental checks each frame from four views.";
     if (run.file) {
       run.video.pause();
       run.video.removeAttribute("src");
@@ -272,7 +284,7 @@ function browserCamera(panel, canvas, status, button) {
   function capture(run) {
     if (current !== run) return;
     const { video } = run;
-    if (run.file && run.width && (video.paused || run.frameTime === video.currentTime * 1000)) {
+    if (run.width && ((run.file && video.paused) || run.frameTime === video.currentTime * 1000)) {
       clearTimeout(run.watchdog);
       run.timer = setTimeout(() => capture(run),120);
       return;
@@ -281,9 +293,10 @@ function browserCamera(panel, canvas, status, button) {
       run.timer = setTimeout(() => capture(run), 100);
       return;
     }
+    run.frameTime = video.currentTime * 1000;
+    run.started = performance.now();
     if (run.file) {
       clearTimeout(run.watchdog);
-      run.frameTime = video.currentTime * 1000;
       run.watchdog = setTimeout(() => stop("Video processing timed out."),30000);
       elapsed.textContent = video.currentTime.toFixed(1) + " / " + video.duration.toFixed(1) + "s";
     }
@@ -306,15 +319,29 @@ function browserCamera(panel, canvas, status, button) {
     ctx.fillRect(0, 0, 416, 416);
     ctx.drawImage(video, left, top, width, height);
     const pixels = ctx.getImageData(0, 0, 416, 416).data;
-    run.worker.postMessage({ pixels, left, top, width, height }, [
-      pixels.buffer,
-    ]);
+    const packet = {pixels,left,top,width,height};
+    const transfer = [pixels.buffer];
+    if (run.trial) {
+      sceneContext.drawImage(video,0,0,224,224);
+      packet.scene = sceneContext.getImageData(0,0,224,224).data;
+      transfer.push(packet.scene.buffer);
+    }
+    run.worker.postMessage(packet,transfer);
   }
   function display(run, boxes) {
-    const { width, height, left, top } = run;
-    canvas.width = width;
-    canvas.height = height;
-    context.drawImage(input, left, top, width, height, 0, 0, width, height);
+    const { width, height } = run;
+    // Video playback is independent of the worker. Only redraw the transparent overlay.
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    } else context.clearRect(0,0,width,height);
+    const latency = performance.now()-run.started;
+    run.mean = run.mean == null ? latency : .85*run.mean + .15*latency;
+    if (!run.updateAt || performance.now()-run.updateAt > 1000) {
+      run.updateAt = performance.now();
+      speed.textContent = (run.trial ? "Experimental · 4 views" : run.fallback ? "Standard · Trial unavailable" : "Standard") +
+        " · " + Math.round(run.mean) + " ms per check · Stop to change mode";
+    }
     canvas.hidden = false;
     context.lineWidth = 2;
     context.font = "bold 15px sans-serif";
@@ -368,7 +395,10 @@ function browserCamera(panel, canvas, status, button) {
         (b - y) * height,
       );
     }
-    if (run.file) run.lastFrame = context.getImageData(0,0,width,height);
+    if (run.file) {
+      run.overlay = context.getImageData(0,0,width,height);
+      if (run.video.paused) run.lastFrame = run.overlay;
+    }
     if (!eggCheck.checked) watch.draw(context,width,height);
     const counts = eggCheck.checked
       ? "Live · Possible eggs " + eggs
@@ -413,6 +443,9 @@ function browserCamera(panel, canvas, status, button) {
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
+    video.setAttribute("aria-hidden","true");
+    canvas.before(video);
+    mode.disabled = true;
     const run = (current = { video, controller: new AbortController() });
     button.textContent = "Stop camera";
     status.textContent = "Allow camera access on this device…";
@@ -450,41 +483,63 @@ function browserCamera(panel, canvas, status, button) {
       }
       if (current !== run) return;
       status.textContent = "Loading detector · Keep this tab open…";
+      const options = {headers:{ Authorization: "Bearer " + sessionStorage.keyFarm },
+        signal:run.controller.signal};
       const fail = () => {
-        if (current === run)
-          stop(
-            "Detector unavailable. Check your network and try an updated Chrome or Safari browser.",
-          );
+        if (current === run) stop("Detector unavailable. Try Standard or check your connection.");
       };
-      run.watchdog = setTimeout(fail, 120000);
-      const worker = (run.worker = new Worker("/static/detector.mjs", {
-        type: "module",
-      }));
-      worker.onerror = fail;
-      worker.onmessage = ({ data }) => {
-        if (current !== run) return;
-        if (data.error) return fail();
-        clearTimeout(run.watchdog);
-        run.watchdog = setTimeout(fail, 30000);
-        if (data.ready) {
-          if (run.file) {
-            pause.hidden = false;
-            pause.textContent = "Play";
-            zoneNote.textContent = "Select Feeder or Water and draw on this frame, then press Play.";
-          }
-          return capture(run);
-        }
-        display(run, data.boxes);
-        run.timer = setTimeout(() => capture(run), 80);
-      };
-      const res = await fetch("/api/mobile/model", {
-        headers: { Authorization: "Bearer " + sessionStorage.keyFarm },
-        signal: run.controller.signal,
-      });
+      run.watchdog = setTimeout(fail,120000);
+      const res = await fetch("/api/mobile/model",options);
       if (!res.ok) return fail();
       run.version = res.headers.get("X-Model-Version");
       const model = await res.arrayBuffer();
-      if (current === run) worker.postMessage({ model }, [model]);
+      let verifier;
+      if (mode.value === "trial" && res.headers.get("X-Model-SHA256") === trialBase &&
+          typeof OffscreenCanvas !== "undefined" && crypto.subtle) {
+        try {
+          const check = await fetch("/api/mobile/scene14",options);
+          if (check.ok) {
+            const buffer = await check.arrayBuffer();
+            const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",buffer));
+            if (Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("") === trialHash)
+              verifier = buffer;
+          }
+        } catch { /* The standard detector can continue without the trial. */ }
+      }
+      function launch(trial) {
+        if (current !== run) return;
+        run.trial = trial;
+        run.fallback = mode.value === "trial" && !trial;
+        const worker = (run.worker = new Worker(trial ? "/static/consensus.mjs" : "/static/detector.mjs",
+          {type:"module"}));
+        const unavailable = () => {
+          if (current !== run || run.worker !== worker) return;
+          if (!trial || run.width) return fail();
+          worker.terminate();
+          launch(false);
+        };
+        worker.onerror = unavailable;
+        worker.onmessage = ({data}) => {
+          if (current !== run || run.worker !== worker) return;
+          if (data.error) return unavailable();
+          clearTimeout(run.watchdog);
+          run.watchdog = setTimeout(fail,30000);
+          if (data.ready) {
+            if (run.file) {
+              pause.hidden = false;
+              pause.textContent = "Play";
+              zoneNote.textContent = "Select Feeder or Water and draw on this frame, then press Play.";
+            }
+            return capture(run);
+          }
+          display(run,data.boxes);
+          run.timer = setTimeout(() => capture(run), Math.max(0,80-(performance.now()-run.started)));
+        };
+        // Retain the base until worker initialization, so an unsupported trial can fall back.
+        if (trial) worker.postMessage({model,verifier},[verifier]);
+        else worker.postMessage({model},[model]);
+      }
+      launch(!!verifier);
     } catch (error) {
       if (current === run)
         stop(

@@ -6,9 +6,23 @@ class QuailWatch {
     this.output = panel.querySelector("#actions-now");
     this.download = panel.querySelector("#actions-save");
     this.download.onclick = () => this.export();
+    this.tally = panel.querySelector("#pair-tally");
+    panel.querySelector("#pair-reset").onclick = () => this.resetPair();
     this.reset();
   }
+  resetPair() {
+    this.counts = [0,0,0];
+    this.tally.textContent = "Waiting for a clear view…";
+  }
+  countPair(count) {
+    this.counts[count < 2 ? 0 : count === 2 ? 1 : 2]++;
+    const [fewer,both,more] = this.counts;
+    const total = fewer+both+more;
+    this.tally.textContent = "Two boxes in " + both + " of " + total + " checks (" +
+      Math.round(100*both/total) + "%) · Fewer " + fewer + " · More " + more;
+  }
   reset() {
+    this.resetPair();
     this.zones = {};
     this.segment = 0;
     this.records = new Map();
@@ -71,6 +85,7 @@ class QuailWatch {
     return totals;
   }
   update(tracks, now, width, height) {
+    this.countPair(tracks.length);
     const rows = [];
     for (const t of tracks) {
       if (t.blocked) continue;

@@ -13,14 +13,14 @@
       const width=Math.min(36, step*.68);
       const showDate=rows.length===7 || [0,6,12,18,24,29].includes(i);
       return `<g><title>${row.date} · ${value} eggs</title>
-        <rect x="${x-width/2}" y="${112-height}" width="${width}" height="${height || 2}" rx="3" fill="${value?color:'#dde6dd'}"/>
+        <rect x="${x-width/2}" y="${112-height}" width="${width}" height="${height || 2}" rx="3" fill="${value?color:'#dfeeea'}"/>
         ${value || rows.length===7?`<text x="${x}" y="${104-height}" font-size="${rows.length===7?15:11}">${value}</text>`:""}
         ${showDate?`<text x="${x}" y="135" font-size="13">${row.date}</text>`:""}</g>`;
     }).join("");
     return `<div><div class="row"><b>${title}</b><strong>${total} total</strong></div>
       <svg viewBox="-10 0 530 145" role="img" aria-label="${title}, ${total} in the last ${rows.length} days">
-      <path d="M10 30H500 M10 71H500 M10 113H500" stroke="#e8eee8" fill="none"/>
-      <g text-anchor="middle" fill="#446456">${bars}</g></svg></div>`;
+      <path d="M10 30H500 M10 71H500 M10 113H500" stroke="#eff6f3" fill="none"/>
+      <g text-anchor="middle" fill="#506762">${bars}</g></svg></div>`;
   }
 
   function draw() {
@@ -28,7 +28,7 @@
     const key=JSON.stringify([days,data.history]);
     if (key===lastChart) return;
     lastChart=key;
-    get("egg-graphs").innerHTML=graph(days,"seen","Estimated production","#21795c")+graph(days,"collected","Collected","#c37b22");
+    get("egg-graphs").innerHTML=graph(days,"seen","Estimated production","#207873")+graph(days,"collected","Collected","#c37b22");
     const actions={seen:"Detected",collected:"Collected",undo:"Correction"};
     get("egg-log").innerHTML=data.history.length?table(["Time · IST","Action","Eggs"],data.history.map(e=>[
       new Date(e.t*1000).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}),

@@ -69,7 +69,7 @@ function chart() {
         " " +
         y(p[metric]);
       plot +=
-        '<circle r="3" fill="#177956" cx="' +
+        '<circle r="3" fill="#207873" cx="' +
         x(i) +
         '" cy="' +
         y(p[metric]) +
@@ -94,14 +94,14 @@ function chart() {
       (y(v) + 5) +
       '">' +
       v.toFixed(1) +
-      '</text><path stroke="#e4ebe5" d="M49 ' +
+      '</text><path stroke="#eff6f3" d="M49 ' +
       y(v) +
       'H590"/>';
   }
   return (
     '<svg role="img" aria-label="Hourly averages" class="chart" viewBox="0 0 610 225">' +
     plot +
-    '<path fill="none" stroke="#177956" stroke-width="3" d="' +
+    '<path fill="none" stroke="#207873" stroke-width="3" d="' +
     path +
     '"/></svg>'
   );

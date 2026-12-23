@@ -1,4 +1,4 @@
-.health-review { padding: 14px; background: rgba(97,139,100,.08); border: var(--line); border-radius: 16px; }
+.health-review { padding: 14px; background: rgba(18,75,73,.08); border: var(--line); border-radius: 16px; }
 .health-check { margin-top: 10px; border-top: var(--line); padding: 10px 0 4px; }
 .health-review .row { flex-wrap: wrap; gap: 6px; font-size: 14px; }
 .health-review small { display: block; line-height: 1.5; margin-top: 4px; }
@@ -49,7 +49,7 @@
 .bird-history .laying-days {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  background: #e4eddc;
+  background: #dfeeea;
   border-radius: 12px;
   padding: 10px 2px;
   text-align: center;
@@ -75,12 +75,12 @@
   font-display: swap;
 }
 :root {
-  --ink: #103f32;
-  --muted: #50695c;
-  --line: 1px solid #1747341a;
-  --parchment: #efe4cf;
-  --cream: #fff7e8;
-  --glass: rgba(255, 247, 232, 0.83);
+  --ink: #124b49;
+  --muted: #506762;
+  --line: 1px solid #103b3a1a;
+  --parchment: #eae0cd;
+  --cream: #fffcf5;
+  --glass: rgba(255, 252, 245, 0.83);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 * {
@@ -90,8 +90,8 @@ body {
   margin: 0;
   color: var(--ink);
   background:
-    radial-gradient(ellipse at 85% 5%, #d5e1c5, transparent 48%),
-    radial-gradient(ellipse at 0 62%, #f0d9b7, transparent 38%), var(--parchment);
+    radial-gradient(ellipse at 85% 5%, #f6f1e5, transparent 48%),
+    radial-gradient(ellipse at 0 62%, #eae0cd, transparent 38%), var(--parchment);
   background-attachment: fixed;
   min-height: 100vh;
   font:
@@ -149,22 +149,22 @@ nav button {
 }
 nav button.active,
 nav button:hover {
-  background: #174f3d;
+  background: #124b49;
   color: white;
 }
 #mode,
 .chip {
   font-weight: 600;
   border-radius: 30px;
-  background: #e4f2dc;
-  color: #286044;
+  background: #dfeeea;
+  color: #1d6561;
   padding: 5px 11px;
   font-size: 12px;
   white-space: nowrap;
 }
 #mode {
-  background: #dcedd6;
-  color: #123c31;
+  background: #dfeeea;
+  color: #103b3a;
 }
 main {
   padding: 33px 0 60px;
@@ -191,14 +191,14 @@ small {
   font-size: 13px;
 }
 .primary {
-  background: #156049;
+  background: #1d6561;
   color: white;
 }
 .primary:hover {
-  background: #104633;
+  background: #124b49;
 }
 .link {
-  color: #206b52;
+  color: #1d6561;
   padding: 6px 0;
 }
 .grid,
@@ -215,23 +215,23 @@ small {
 }
 .panel,
 dialog {
-  border: 1px solid #fff8eae6;
+  border: 1px solid #fffcf5e6;
   border-radius: 23px;
   background: var(--glass);
   backdrop-filter: blur(18px) saturate(130%);
   padding: 23px;
   min-width: 0;
   box-shadow:
-    0 6px 24px #133d2908,
-    inset 0 0 0 1px #1f533308;
+    0 6px 24px #103b3a08,
+    inset 0 0 0 1px #124b4908;
 }
 .metric:first-child {
-  background: #194f40;
+  background: #124b49;
   color: white;
   border: 0;
 }
 .metric:first-child small {
-  color: #d5e5dd;
+  color: #cee0dc;
 }
 .number {
   font-size: 36px;
@@ -249,11 +249,11 @@ dialog {
   width: 36px;
   height: 36px;
   border-radius: 12px;
-  background: #edf4e9;
-  color: #32795c;
+  background: #eff6f3;
+  color: #207873;
 }
 .metric:first-child .icon {
-  background: #dcedd6;
+  background: #dfeeea;
 }
 .metric:nth-child(2) .icon,
 .Watch,
@@ -293,11 +293,11 @@ table {
 th,
 td {
   padding: 13px 10px;
-  border-bottom: 1px solid #edf0e9;
+  border-bottom: 1px solid #eff6f3;
 }
 th {
   font-size: 12px;
-  color: #62756d;
+  color: #506762;
   text-transform: uppercase;
   letter-spacing: 0.6px;
 }
@@ -316,7 +316,7 @@ svg.chart {
   font:
     13px "Segoe UI",
     sans-serif;
-  fill: #5e7169;
+  fill: #506762;
 }
 .empty {
   padding: 35px 0;
@@ -376,7 +376,7 @@ label {
 }
 input,
 select {
-  border: 1px solid #cbd9cf;
+  border: 1px solid #cee0dc;
   padding: 10px;
   border-radius: 9px;
   background: var(--cream);
@@ -391,7 +391,7 @@ dialog {
   width: min(440px, 94%);
 }
 dialog::backdrop {
-  background: #0f302c77;
+  background: #103b3a77;
 }
 #error:not(:empty) {
   padding: 14px;
@@ -469,7 +469,7 @@ dialog::backdrop {
 
 #camera-status {
   font-weight: 600;
-  color: #24674d;
+  color: #1d6561;
 }
 #nest-workspace,
 #egg-graphs,
@@ -497,19 +497,19 @@ dialog::backdrop {
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   font-size: 13px;
-  color: #376450;
+  color: #1d6561;
 }
 .egg-totals div {
-  background: #eaf5ec;
+  background: #eff6f3;
   border-radius: 12px;
   padding: 14px 10px;
 }
 .egg-totals div:nth-child(2) {
-  background: #efdfbd;
-  color: #42562d;
+  background: #eae0cd;
+  color: #1d6561;
 }
 .egg-totals div:last-child {
-  background: #e7eddb;
+  background: #f5eddd;
 }
 .egg-totals strong {
   display: block;
@@ -528,12 +528,12 @@ dialog::backdrop {
   display: block;
 }
 #egg-graphs > div {
-  border: 1px solid #e2ebe2;
+  border: 1px solid #dfeeea;
   border-radius: 13px;
   padding: 14px 12px 8px;
 }
 #egg-graphs strong {
-  color: #376450;
+  color: #1d6561;
 }
 #egg-history summary {
   cursor: pointer;
@@ -577,7 +577,7 @@ dialog::backdrop {
 #share-controls code {
   display: block;
   padding: 12px;
-  background: #eef4ed;
+  background: #eff6f3;
   border-radius: 8px;
   user-select: all;
 }
@@ -593,7 +593,7 @@ button.remove:hover {
   height: 18px;
   padding: 0;
   vertical-align: middle;
-  accent-color: #194838;
+  accent-color: #124b49;
 }
 #mobile-options label {
   display: flex;
@@ -657,7 +657,7 @@ body:has(#login:not([hidden])) #mode {
   color: #785835;
 }
 nav {
-  background: #e6e7d4;
+  background: #eae0cd;
   border: var(--line);
   border-radius: 100px;
   padding: 4px;
@@ -693,7 +693,7 @@ input[type="checkbox"] {
   height: 17px;
 }
 :focus-visible {
-  outline: 3px solid #387453;
+  outline: 3px solid #207873;
   outline-offset: 3px;
 }
 h1,
@@ -709,10 +709,10 @@ h2 {
   font-size: 21px;
 }
 .primary {
-  background: linear-gradient(#23634b, #124333);
+  background: linear-gradient(#1d6561, #124b49);
   box-shadow:
     inset 0 1px 1px #ffffff35,
-    0 2px 4px #17453612;
+    0 2px 4px #103b3a12;
   padding: 11px 19px;
 }
 #page-heading {
@@ -723,7 +723,7 @@ h2 {
   font-size: 13px;
 }
 [data-refresh] {
-  background: #fff7e8ad;
+  background: #fffcf5ad;
   color: var(--ink);
   border: var(--line);
   box-shadow: none;
@@ -735,7 +735,7 @@ h2 {
   overflow: hidden;
   position: relative;
   border-radius: 16px;
-  background: #103c31;
+  background: #103b3a;
   display: grid;
   place-items: center;
   margin-top: 17px;
@@ -765,7 +765,7 @@ h2 {
     500 11px/1.6 Mono,
     monospace;
   color: white;
-  background: #12362985;
+  background: #103b3a85;
   padding: 4px 12px;
   border-radius: 24px;
 }
@@ -807,8 +807,8 @@ h2 {
   font-weight: 500;
 }
 .egg-totals div:first-child {
-  background: #184d3b;
-  color: #f0f6e7;
+  background: #124b49;
+  color: #eff6f3;
 }
 .egg-totals strong,
 .number {
@@ -819,7 +819,7 @@ h2 {
 }
 #egg-graphs > div {
   border: var(--line);
-  background: #fffaf094;
+  background: #fffcf594;
 }
 #egg-graphs strong {
   font:
@@ -833,7 +833,7 @@ h2 {
   margin-block: 20px;
 }
 dialog {
-  background: #fff7e8fa;
+  background: #fffcf5fa;
 }
 dialog::backdrop {
   backdrop-filter: blur(6px);
@@ -986,7 +986,7 @@ dialog::backdrop {
   height: 20px;
   padding: 2px;
   margin: 0;
-  background: #d8e2d6;
+  background: #cee0dc;
   cursor: pointer;
 }
 #mobile-options input[type="checkbox"]:before {
@@ -995,10 +995,10 @@ dialog::backdrop {
   width: 14px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 1px 3px #133b322d;
+  box-shadow: 0 1px 3px #103b3a2d;
 }
 #mobile-options input:checked {
-  background: #18523f;
+  background: #124b49;
 }
 #mobile-options input:checked:before {
   transform: translateX(14px);
@@ -1020,12 +1020,12 @@ dialog::backdrop {
 #behaviour-status:empty { display: none; }
 
 .quail-watch {
-  background: #f0f5ec;
-  border: 1px solid #d6e1d2;
+  background: #eff6f3;
+  border: 1px solid #cee0dc;
   border-radius: 16px;
   padding: 14px;
   margin-block: 12px;
-  color: #184d3b;
+  color: #124b49;
 }
 #camera .quail-watch .row { justify-content: space-between; margin: 4px 0 8px; }
 #camera .quail-watch button { margin: 0; }
@@ -1036,9 +1036,48 @@ dialog::backdrop {
   grid-template-columns: 1fr auto;
   gap: 2px 8px;
   padding: 10px 0 4px;
-  border-top: 1px solid #d6e1d2;
+  border-top: 1px solid #cee0dc;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .action-line small { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
 .clip-controls { padding-block: 8px; }
+
+
+/* Let the browser composite the video while inference updates just the boxes. */
+html { scrollbar-gutter: stable; }
+#camera { min-width: 0; overflow-anchor: none; }
+.feed { display: grid; position: relative; width: fit-content; max-width: 100%; min-width: 0; }
+.feed video { display: block; max-width: 100%; width: auto; max-height: 56svh; }
+.viewport:has(video) .standby { display: none; }
+#camera[data-browser="true"] .feed:has(video) #preview {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-height: none;
+}
+#camera .viewport { grid-template-columns: minmax(0,1fr); }
+#camera > .row:first-child { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+#camera-status, #detection-info, #clip-time, #track-results, #actions-now {
+  font-variant-numeric: tabular-nums;
+}
+#camera-status { min-height: 2.9em; line-height: 1.4; }
+#camera .clip-controls { display:flex; gap: 8px 14px; align-items: center; }
+#camera .clip-controls button { flex: 0 0 auto; margin: 0; }
+#detector-mode { padding: 8px; font-size: 13px; width: auto; color: var(--ink); }
+#camera #clip-time { margin: 0; min-width: 104px; }
+#camera #detection-info, #camera #sync-note { min-height: 3em; line-height: 1.45; margin: 3px 0 6px; }
+#camera #actions-now, #camera #track-results {
+  height: 150px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+}
+#camera #track-results { height: 128px; }
+#camera #track-note { min-height: 3.1em; line-height: 1.5; }
+#camera #watch .row button { flex-basis: auto; }
+#camera .action-line { min-height: 68px; }
+#camera #actions-now .action-line small { margin: 0; }
+#camera #watch .row { justify-content:space-between; }
+#camera .feed:has(video) { border-radius: inherit; overflow:hidden; }
+#production { align-self: start; }
+
+.pair-check { margin: 10px 0; font-size: 13px; }
+.pair-check summary { font-weight: 600; cursor: pointer; }
+#pair-tally { height: 3.4em; font-variant-numeric: tabular-nums; overflow: auto; }
+#camera .feed video { object-fit: contain; }
+#camera .track-controls, #camera .action-line { min-width: 0; }

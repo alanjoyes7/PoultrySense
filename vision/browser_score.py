@@ -137,7 +137,7 @@ def frames(archive, split):
     return result
 
 
-def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=None):
+def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=None, scene_weights=None):
     # Intercept every request. The comparison needs no server, webcam or farm credentials.
     page = browser.new_page(service_workers="block")
 
@@ -145,6 +145,8 @@ def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=
         path = route.request.url.removeprefix(ORIGIN)
         if path == "/":
             return route.fulfill(content_type="text/html", body="<!doctype html>")
+        if path == "/scene" and scene_weights is not None:
+            return route.fulfill(body=scene_weights, content_type="application/octet-stream")
         if path == "/weights":
             return route.fulfill(body=weights, content_type="application/octet-stream")
         if path == "/static/detector.mjs" and diagnostic_worker is not None:
@@ -156,7 +158,21 @@ def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=
 
     page.route("**/*", serve)
     page.goto(ORIGIN + "/")
-    page.evaluate(START)
+    start, predict = START, PREDICT
+    if scene_weights is not None:
+        if diagnostic_worker is None:
+            raise ValueError("Scene scoring requires an explicit trial worker.")
+        start = START.replace("await send({model}, [model]);", """
+          const verifier = await (await fetch('/scene')).arrayBuffer();
+          await send({model,verifier}, [model,verifier]);""")
+        predict = PREDICT.replace("image.close();", """
+          const small = document.createElement('canvas');
+          small.width = small.height = 224;
+          const reduced = small.getContext('2d',{willReadFrequently:true});
+          reduced.drawImage(image,0,0,224,224);
+          const scene = reduced.getImageData(0,0,224,224).data;
+          image.close();""").replace("send({pixels,", "send({scene,pixels,")
+    page.evaluate(start)
     totals = {k: [0, 0, 0] for k in LIMITS}
     for name, truth in labels.items():
         raw = archive.read(name)
@@ -168,7 +184,7 @@ def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=
             ),
             times=1,
         )
-        boxes = page.evaluate(PREDICT)
+        boxes = page.evaluate(predict)
         if observe is not None:
             observe(name, boxes)
         for cls, (key, threshold) in enumerate(LIMITS.items()):
