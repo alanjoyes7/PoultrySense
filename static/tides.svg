@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="ridge" x1="0" x2=".68" y2="1">
+      <stop stop-color="#fff" stop-opacity=".62"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#142727" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="mist" x1=".8" x2=".2" y2="1">
+      <stop stop-color="#fff" stop-opacity=".05"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".12"/>
+    </linearGradient>
+    <path id="arc" d="M-60 380C600 1060 970 45 1690 235"/>
+  </defs>
+  <g stroke="white" stroke-opacity=".5" stroke-width="1.5">
+    <path fill="url(#mist)" d="M-20 210Q480 -30 1060 370T1630 370V-10H-20Z"/>
+    <path fill="url(#ridge)" d="M-20 310C425 812 1200 470 1640 -80V1030H-20Z"/>
+    <path fill="url(#mist)" d="M-20 420C490 1000 1150 -120 1640 245V1040H-20Z"/>
+    <path fill="url(#ridge)" d="M-20 860C560 100 890 1070 1640 445V1090H-20Z"/>
+    <path fill="url(#mist)" d="M-20 965C730 305 1140 1090 1640 700V1100H-20Z"/>
+  </g>
+  <g fill="none" stroke="white" stroke-opacity=".32">
+    <use href="#arc"/><use href="#arc" y="6"/><use href="#arc" y="12"/>
+    <use href="#arc" y="18"/><use href="#arc" y="24"/><use href="#arc" y="30"/>
+    <use href="#arc" y="36"/><use href="#arc" y="42"/>
+  </g>
+</svg>

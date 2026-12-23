@@ -43,6 +43,13 @@ try:
             page.on("pageerror", lambda error: errors.append(str(error)))
         owner.on("dialog", lambda d: d.accept())
         owner.goto(url)
+        assert owner.locator("html").get_attribute("data-theme") == "Lagoon"
+        owner.get_by_role("button", name="Change theme").click()
+        owner.get_by_role("button", name="Glacier glass").click()
+        assert owner.locator("html").get_attribute("data-theme") == "Glacier"
+        owner.locator(".theme-trigger").click()
+        owner.keyboard.press("Escape")
+        assert owner.locator("#themes").is_hidden()
         owner.get_by_role("switch").click()
         owner.locator("#expand").click()
         assert owner.locator("#zoom .tracking").count() == 0
@@ -60,8 +67,22 @@ try:
         assert friend.request.post(url + "/api/demo").status == 404
         assert friend.request.post(url + "/api/guests", data={"name":"Guest"}).status == 401
         owner.locator("header .actions a").click()
+        assert owner.locator("html").get_attribute("data-theme") == "Glacier"
         owner.locator("[name=key]").fill(os.environ["ADMIN_TOKEN"])
         owner.get_by_text("Sign in").click()
+        owner.locator("#egg-graphs svg").first.wait_for()
+        owner.locator('.chart-choice [data-chart="collected"]').click()
+        assert owner.locator("#egg-graphs svg").first.is_hidden()
+        assert owner.locator("#egg-graphs svg").last.is_visible()
+        for width in [320, 390, 768, 851, 1024, 1366]:
+            owner.set_viewport_size({"width":width, "height":940})
+            assert owner.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            camera = owner.locator("#camera").bounding_box()
+            production = owner.locator("#production").bounding_box()
+            if width > 850:
+                assert abs(camera["y"] - production["y"]) < 1
+            else:
+                assert production["y"] >= camera["y"] + camera["height"]
         owner.get_by_text("Settings", exact=True).click()
         owner.locator("#new-guest input").fill("Test farmer")
         owner.get_by_text("Add guest").click()
@@ -91,6 +112,9 @@ try:
         assert codes.first.inner_text() == url + "/contribute"
         key = codes.nth(1).inner_text()
         friend.goto(url + "/contribute")
+        friend.locator(".theme-trigger").click()
+        friend.get_by_role("button", name="Amber glass").click()
+        assert friend.locator("html").get_attribute("data-theme") == "Amber"
         friend.locator("#code").fill(key)
         clip = b"0000ftypisom0000000000"
         friend.locator("#clips").set_input_files(

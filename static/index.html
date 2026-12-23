@@ -4,7 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>PoultrySense · Farm monitor</title>
+    <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/theme.css" />
     <script defer src="/static/app.js"></script>
     <script defer src="/static/sharing.js"></script>
     <script defer src="/static/aruco/cv.js"></script>
@@ -38,8 +40,11 @@
           ><button data-page="Activity">Event log</button
           ><button data-page="Settings">Settings</button>
         </nav>
-        <button data-logout id="guest-exit" hidden>Exit preview</button
-        ><span id="mode"></span>
+        <div class="bar-tools">
+          <button data-logout id="guest-exit" hidden>Exit preview</button>
+          <span id="mode"></span>
+          <div class="appearance"></div>
+        </div>
       </div>
     </header>
     <main class="wrap">
@@ -125,7 +130,7 @@
               <div id="actions-now"></div>
               <small>Estimates only · Save before replaying or switching sources</small>
             </section>
-            <div class="row">
+            <div class="row camera-options">
               <button id="flip" class="link">Switch to front camera</button>
               <label><input id="egg-check" type="checkbox" /> Egg check</label>
               <label
@@ -160,45 +165,51 @@
               >Drag on the video to limit egg counting to the nest.</small
             ><button id="full-frame" class="link">Use full frame</button>
           </div>
-          <small>Video stays on this device.</small>
+          <small class="privacy">Video stays on this device.</small>
         </section>
-        <section class="panel" id="production">
-          <div class="row">
-            <h2>Egg production</h2>
-            <span class="chip">Today · IST</span>
-          </div>
-          <div class="egg-totals">
-            <div><strong id="egg-today">—</strong>Estimated today</div>
-            <div><strong id="egg-picked">—</strong>Collected today</div>
-            <div><strong id="egg-balance">—</strong>In nest</div>
-          </div>
-          <p id="egg-note" role="status">Loading counts…</p>
-          <div class="row">
-            <button id="collect" class="primary" disabled>Collect eggs</button>
-            <button id="undo-egg" class="link" disabled>
-              Undo last increase
-            </button>
-          </div>
-          <small
-            >One nest · A hidden egg stays counted until you confirm collection.
-            Hen records are separate.</small
-          >
-        </section>
-      </div>
-      <section class="panel" id="egg-history" hidden>
-        <div class="row">
-          <h2>Egg history</h2>
-          <select id="egg-days" aria-label="History period">
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-          </select>
+        <div class="egg-column">
+          <section class="panel" id="production">
+            <div class="row">
+              <h2>Egg production</h2>
+              <span class="chip">Today · IST</span>
+            </div>
+            <div class="egg-totals">
+              <div><strong id="egg-today">—</strong>Estimated today</div>
+              <div><strong id="egg-picked">—</strong>Collected today</div>
+              <div><strong id="egg-balance">—</strong>In nest</div>
+            </div>
+            <p id="egg-note" role="status">Loading counts…</p>
+            <div class="row">
+              <button id="collect" class="primary" disabled>Collect eggs</button>
+              <button id="undo-egg" class="link" disabled>
+                Undo last increase
+              </button>
+            </div>
+            <small
+              >One nest · A hidden egg stays counted until you confirm collection.
+              Hen records are separate.</small
+            >
+          </section>
+          <section class="panel" id="egg-history" hidden>
+            <div class="row">
+              <h2>Egg history</h2>
+              <select id="egg-days" aria-label="History period">
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+              </select>
+            </div>
+            <div class="chart-choice" role="group" aria-label="Egg history chart">
+              <button type="button" aria-pressed="true" data-chart="seen">Production</button>
+              <button type="button" aria-pressed="false" data-chart="collected">Collections</button>
+            </div>
+            <div id="egg-graphs" data-chart="seen"></div>
+            <details>
+              <summary>Recent counts and collections</summary>
+              <div id="egg-log"></div>
+            </details>
+          </section>
         </div>
-        <div id="egg-graphs"></div>
-        <details>
-          <summary>Recent counts and collections</summary>
-          <div id="egg-log"></div>
-        </details>
-      </section>
+      </div>
       <div id="content"></div>
     </main>
     <dialog><form id="modal"></form></dialog>

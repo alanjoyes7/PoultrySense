@@ -15,7 +15,9 @@
       type="font/woff2"
       crossorigin
     />
+    <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/landing.css" />
+    <link rel="stylesheet" href="/static/theme.css" />
     <script defer src="/static/landing.js"></script>
   </head>
   <body id="top">
@@ -37,14 +39,17 @@
           <a href="#features">Features</a><a href="#workflow">How it works</a
           ><a href="#pilot">Field data</a><a href="#faq">FAQ</a>
         </nav>
-        <div class="actions">
-          <a class="primary btn" href="/dashboard">Open dashboard →</a>
+        <div class="bar-tools">
+          <div class="appearance"></div>
+          <div class="actions">
+            <a class="primary btn" href="/dashboard">Open dashboard →</a>
+          </div>
+          <button id="menu" aria-label="Open menu" aria-controls="drawer">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 8h18M3 16h18" />
+            </svg>
+          </button>
         </div>
-        <button id="menu" aria-label="Open menu" aria-controls="drawer">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M3 8h18M3 16h18" />
-          </svg>
-        </button>
       </div>
     </header>
     <dialog id="drawer" aria-label="Navigation">

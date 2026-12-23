@@ -23,6 +23,14 @@
       <g text-anchor="middle" fill="#506762">${bars}</g></svg></div>`;
   }
 
+  const choices = document.querySelectorAll(".chart-choice button");
+  for (const button of choices) {
+    button.onclick = () => {
+      get("egg-graphs").dataset.chart = button.dataset.chart;
+      choices.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+    };
+  }
+
   function draw() {
     const days=data.days.slice(-Number(get("egg-days").value));
     const key=JSON.stringify([days,data.history]);

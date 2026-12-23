@@ -54,6 +54,16 @@ def contribution_app(upload_key, training_key, inbox, archive):
     def style():
         return FileResponse("static/style.css")
 
+    @portal.get("/static/{asset:path}")
+    def appearance(asset: str):
+        # Keep the standalone contribution server limited to public design assets.
+        if asset not in {
+            "theme.css", "theme.js", "tides.svg",
+            "fonts/inter.woff2", "fonts/jetbrains-mono.woff2",
+        }:
+            raise HTTPException(404)
+        return FileResponse(Path("static") / asset)
+
     @portal.get("/training/{item}")
     def download(item: str, authorization: str = Header("")):
         require_key(authorization, portal.state.training_key)

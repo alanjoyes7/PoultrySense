@@ -14,6 +14,9 @@ def test_isolated_portal(tmp_path):
     sample = b"\x00\x00\x00\x20ftypisom" + b"\x00" * 32
     with TestClient(portal) as client:
         assert client.get("/").is_success
+        for asset in ("theme.css", "theme.js", "tides.svg","fonts/inter.woff2"):
+            assert client.get("/static/" + asset).is_success
+        assert client.get("/static/app.js").status_code == 404
         for path in ("/api/state", "/api/camera/frame", "/api/sharing", "/docs"):
             assert client.get(path).status_code == 404
         assert client.post("/api/reset").status_code == 404

@@ -1,0 +1,192 @@
+/* Shared across the camera, contributor page and public site. */
+:root, [data-theme="Lagoon"] {
+  --ink: #0b3c3d;
+  --accent: #124b49;
+  --bright: #106660;
+  --muted: #365959;
+  --sky: #90ddd3;
+  --deep: #4aa79e;
+  --foam: #d6f3ed;
+  --sand: #eae0cd;
+  --cream: #fffcf5;
+}
+[data-theme="Glacier"] {
+  --ink: #102f53;
+  --accent: #164986;
+  --bright: #2062ac;
+  --muted: #374f6b;
+  --sky: #8cc9fa;
+  --deep: #6093d4;
+  --foam: #d7eeff;
+  --sand: #d2dff4;
+  --cream: #fbfdff;
+}
+[data-theme="Amber"] {
+  --ink: #522b20;
+  --accent: #8a3818;
+  --bright: #aa4b24;
+  --muted: #694438;
+  --sky: #ffc18a;
+  --deep: #d57b50;
+  --foam: #ffead7;
+  --sand: #f6ddb9;
+  --cream: #fffaf0;
+}
+:root {
+  --surface: color-mix(in srgb, var(--foam) 72%, transparent);
+  --line: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+  --frost: blur(23px) saturate(135%);
+  --glass: linear-gradient(128deg, #ffffffb3, #ffffff63 58%, #ffffff8a);
+  --rim: inset 0 1px 1px #fff, inset 0 -1px 1px #ffffff80,
+    0 8px 32px color-mix(in srgb, var(--ink) 7%, transparent);
+  --shine: linear-gradient(165deg, var(--bright), var(--accent) 78%);
+  --gap: clamp(14px, 1.5vw, 22px);
+}
+html, body { background: var(--foam); }
+body {
+  isolation: isolate;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    url("/static/tides.svg") center/100% 100% no-repeat,
+    radial-gradient(ellipse 65% 66% at 103% 20%, var(--deep), transparent 80%),
+    radial-gradient(ellipse 68% 57% at 8% 95%, var(--sky), transparent 80%),
+    linear-gradient(135deg, var(--cream), var(--sky) 47%, var(--sand) 82%, var(--cream));
+}
+header {
+  background: #ffffff54;
+  border-bottom: 1px solid #ffffff9c;
+  box-shadow: inset 0 1px 0 #ffffff9c;
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+}
+header .bar { gap: 14px; }
+.bar-tools, .appearance button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.appearance { position: relative; flex: none; min-width: 110px; }
+.appearance button {
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 580;
+  color: var(--ink);
+}
+.appearance .theme-trigger, .chart-choice, #page-heading [data-refresh], .btn:not(.primary),
+.hero .kicker, #camera #open-clip, #camera #pause-clip, .bar nav:has(button) {
+  background: linear-gradient(155deg,#ffffffb8,#ffffff4d);
+  border: 1px solid #ffffffd9;
+  box-shadow: inset 0 1px 0 #fff, 0 2px 6px #14272708;
+  color: var(--ink);
+}
+.appearance .theme-trigger { width: 100%; justify-content: center; }
+.theme-trigger svg {
+  width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6;
+}
+.appearance .lens {
+  display: block;
+  width: 21px; height: 21px; padding: 0; border-radius: 50%;
+  border: 1px solid #ffffffa6;
+  background: linear-gradient(135deg, var(--accent) 42%, var(--deep) 43% 68%, var(--foam) 69%);
+  box-shadow: 0 0 0 1px #122c3917;
+}
+.lens::before { display: none; }
+#themes {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 216px;
+  max-width: 85vw;
+  padding: 10px;
+  background: linear-gradient(145deg,#fff,var(--foam));
+  border: 1px solid white;
+  border-radius: 22px;
+  box-shadow: 0 14px 40px #12333329;
+  z-index: 10;
+}
+#themes[hidden] { display: none; }
+#themes strong { display:block; padding: 5px 12px 8px; font-size: 14px; }
+#themes button { width:100%; min-height: 44px; }
+#themes button:hover, #themes [aria-pressed="true"] { background: #ffffffc9; }
+#themes [aria-pressed="true"]::after { content: "✓"; margin-left: auto; }
+:focus-visible { outline: 3px solid var(--bright); outline-offset: 3px; }
+.panel, body#top article, .sheet, body#top figure, dialog:not(#zoom), #drawer {
+  color: var(--ink);
+  background: var(--glass);
+  border: 1px solid #ffffffcf;
+  border-bottom-color: #ffffff78;
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  box-shadow: var(--rim);
+}
+dialog:not(#zoom), #drawer { background-color: #ffffffad; }
+body .primary, body .primary:hover, .bar nav button.active, .bar nav button:hover,
+.egg-totals div:first-child, .metric:first-child, .chart-choice button[aria-pressed="true"] {
+  background: var(--shine);
+  color: white;
+  box-shadow: inset 0 1px 1px #ffffff68, 0 3px 8px #132c3312;
+}
+body .primary:hover { background: var(--accent); }
+#page-heading [data-refresh]:hover, #camera #open-clip:hover, #camera #pause-clip:hover,
+.btn:not(.primary):hover, .theme-trigger:hover { background: #ffffffcd; }
+#top h1 em, .link, #camera-status, #egg-graphs strong { color: var(--bright); }
+#top .surface { background: #ffffff40; border-color: #ffffff9c; }
+#top .hero figure { background: linear-gradient(145deg,#ffffff9c,#ffffff4f); }
+#top .chart svg { fill: var(--deep); }
+#top .chart div:last-child svg { fill: var(--ink); }
+#top .sample, #camera-model {
+  background: #0d242680;
+  border: 1px solid #ffffff61;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+#top .tracking span { background: #fffffff0; }
+#top figcaption { gap: 8px; }
+#top .bar-tools { gap: 12px; }
+#top .bar { gap: 10px; }
+#top .steps [aria-pressed="true"] { background: #ffffff8c; }
+#top #preview { background: #ffffff5c; }
+#top .hero p { color: var(--ink); }
+#top .hero .kicker { font-size: 11px; }
+@media (min-width: 1020px) {
+  .bar:has(nav:not([hidden])) { display:grid; grid-template-columns: 1fr auto 1fr; }
+  .bar .brand { justify-self: start; }
+  .bar .bar-tools { justify-self: end; }
+}
+@media (max-width: 1090px) {
+  .appearance { min-width: 40px; }
+  .appearance .theme-trigger { padding: 8px; }
+  .theme-trigger span, .theme-trigger svg { display:none; }
+}
+@media (min-width:768px) and (max-width:965px) {
+  #top .bar nav { gap: 12px; }
+  #top .bar .btn { font-size: 12px; min-height: 38px; padding-inline: 10px; }
+  #top .bar .brand { font-size:18px; }
+  #top .bar-tools { gap: 6px; }
+}
+@media (max-width:767px) {
+  #top .bar-tools { gap: 6px; }
+  #top .bar-tools #themes { right: -44px; }
+  body::before { background-size: 160% 100%, auto, auto, auto; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #themes:not([hidden]) { animation: enter .26s var(--ease) both; }
+  .theme-trigger { transition: transform .2s var(--ease); }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root { --glass: #ffffffd9; }
+  header { background: var(--cream); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--cream); --frost: none; }
+  header, #top .hero figure { background: var(--cream); }
+  body::before { display:none; }
+}
