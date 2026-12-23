@@ -1,8 +1,6 @@
 import hashlib
 import mimetypes
 import os
-import threading
-from collections import deque
 import secrets
 import sqlite3
 import time
@@ -120,6 +118,8 @@ async def headers(request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
+    if request.url.path in ("/dashboard", "/static/index.html"):
+        response.headers["Content-Security-Policy"] += "; media-src 'self' blob:"
     if request.url.path in ("/static/detector.mjs", "/static/behaviour.mjs"):
         response.headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
     if request.url.path.startswith("/static/ort/"):
@@ -207,48 +207,31 @@ def home():
     return FileResponse("static/landing.html")
 
 
-class DemoRequest(Model):
+class CameraGuest(Model):
     name: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f]+$")
-    email: str = Field(max_length=254, pattern=r"^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$")
 
 
-# Single worker. Bound both submission rate and inbox storage.
-inbox_lock = threading.Lock()
-submissions = deque()
-
-
-@app.post("/api/demo", status_code=201)
-def request_demo(contact: DemoRequest):
-    with inbox_lock:
-        now = time.monotonic()
-        while submissions and submissions[0] < now - 60:
-            submissions.popleft()
-        if len(submissions) >= 10:
-            raise HTTPException(429, "Try again in a minute.")
-        submissions.append(now)
-        item = dict(id=secrets.token_hex(16), t=int(time.time()), **contact.model_dump())
-        if mongo is not None:
-            inbox = mongo.db.demo_requests
-            if inbox.count_documents({}) >= 250:
-                raise HTTPException(503, "Inbox full")
-            inbox.insert_one(item)
-        else:
-            with connect() as db:
-                if db.execute("SELECT COUNT(*) FROM demo_requests").fetchone()[0] >= 250:
-                    raise HTTPException(503, "Inbox full")
-                db.execute("INSERT INTO demo_requests VALUES(:id,:name,:email,:t)", item)
+@app.post("/api/guests", status_code=201, dependencies=[Depends(admin)])
+def create_guest(contact: CameraGuest):
+    # Preserve existing passes and storage without accepting public submissions.
+    item = dict(id=secrets.token_hex(16), t=int(time.time()), name=contact.name, email="")
+    if mongo is not None:
+        mongo.db.demo_requests.insert_one(item)
+    else:
+        with connect() as db:
+            db.execute("INSERT INTO demo_requests VALUES(:id,:name,:email,:t)", item)
     return {"saved": True}
 
 
-@app.get("/api/demo", dependencies=[Depends(admin)])
-def demo_inbox():
+@app.get("/api/guests", dependencies=[Depends(admin)])
+def list_guests():
     if mongo is not None:
         return list(mongo.db.demo_requests.find({}, {"_id": 0, "digest": 0}).sort("t", -1))
     with connect() as db:
         return [dict(row) for row in db.execute("SELECT d.*,p.expires FROM demo_requests d LEFT JOIN camera_passes p ON d.id=p.request_id ORDER BY d.t DESC")]
 
 
-@app.post("/api/demo/{item_id}/pass", dependencies=[Depends(admin)])
+@app.post("/api/guests/{item_id}/pass", dependencies=[Depends(admin)])
 def issue_pass(item_id: str):
     key = "cam_" + secrets.token_urlsafe(24)
     digest = hashlib.sha256(key.encode()).hexdigest()
@@ -258,17 +241,17 @@ def issue_pass(item_id: str):
             {"id": item_id}, {"$set": {"digest": digest, "expires": expires}}
         )
         if not result.matched_count:
-            raise HTTPException(404, "Request no longer exists")
+            raise HTTPException(404, "Guest no longer exists")
     else:
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM demo_requests WHERE id=?", (item_id,)).fetchone():
-                raise HTTPException(404, "Request no longer exists")
+                raise HTTPException(404, "Guest no longer exists")
             db.execute("INSERT OR REPLACE INTO camera_passes VALUES(?,?,?)", (item_id, digest, expires))
     return {"key": key, "expires": expires}
 
 
-@app.delete("/api/demo/{item_id}/pass", dependencies=[Depends(admin)])
+@app.delete("/api/guests/{item_id}/pass", dependencies=[Depends(admin)])
 def revoke_pass(item_id: str):
     if mongo is not None:
         mongo.db.demo_requests.update_one(
@@ -300,8 +283,8 @@ def camera_session():
     return {"ok": True}
 
 
-@app.delete("/api/demo/{item_id}", dependencies=[Depends(admin)])
-def delete_demo(item_id: str):
+@app.delete("/api/guests/{item_id}", dependencies=[Depends(admin)])
+def delete_guest(item_id: str):
     if mongo is not None:
         mongo.db.demo_requests.delete_one({"id": item_id})
     else:
@@ -730,6 +713,7 @@ def describe(hen, now, hours, last_seen, observations):
         moving = [r["activity"] for r in rows if r["activity"] is not None]
         samples.append(
             dict(
+                covered_hours=len(moving),
                 activity=round(mean(moving), 1) if len(moving) >= 4 else None,
                 visits=sum(r["visits"] for r in rows),
             )
@@ -749,6 +733,8 @@ def describe(hen, now, hours, last_seen, observations):
         reason = f"Activity {current['activity']}% vs usual {baseline}%"
         if low and fewer:
             reason += f" · {current['visits']} feeder reads vs usual {mean(s['visits'] for s in prior):.1f}"
+    movement_status = status
+    movement_reason = reason
     if last_seen and now - last_seen > 900:
         status, reason = (
             "Unseen",
@@ -762,7 +748,9 @@ def describe(hen, now, hours, last_seen, observations):
     earlier = [n for n, group in zip(totals[1:], meals[1:]) if covered(group)]
     usual = round(mean(earlier), 2) if len(earlier) >= 3 else None
     checks = []
-    if covered(meals[0]) and usual and totals[0] < 0.6 * usual:
+    comparable = covered(meals[0]) and bool(usual)
+    feed_drop = comparable and totals[0] < 0.6 * usual
+    if feed_drop:
         checks.append(f"Measured feed {totals[0]:g} g vs usual {usual:g} g. Check coverage and bird")
     if still >= 300:
         checks.append(f"No detected movement for {still // 60} min of observations")
@@ -772,8 +760,34 @@ def describe(hen, now, hours, last_seen, observations):
         if status in ("Watch", "Inspect", "Unseen"):
             checks.append(reason)
         status, reason = "Inspect", " · ".join(checks)
+    # Keep each comparison visible even when a different signal drives the summary.
+    checked = sum(day["eggs"] is not None for day in days[1:])
+    laid_days = sum(bool(day["eggs"]) for day in days[1:])
+    signals = [
+        dict(label="Recent movement",
+             state="Inspect" if still >= 300 else "Observed" if recent is not None else "Unknown",
+             detail=(f"{recent:g}% moving in latest sample · {still // 60}m {still % 60}s still"
+                     if recent is not None else "No identified sample in the last 90 seconds.")),
+        dict(label="Activity over 6 hours",
+             state="In range" if movement_status == "Normal" else movement_status,
+             detail=(movement_reason if baseline is not None else
+                     f"{current['covered_hours']} sampled hours (need 4) · {len(prior)} prior windows (need 3). "
+                     "Each hour needs 10 samples.")),
+        dict(label="Measured feed",
+             state="Inspect" if feed_drop else "In range" if comparable else "Learning",
+             detail=(f"{totals[0]:g} g in 24h vs usual {usual:g} g" if comparable else
+                     f"{len(meals[0])} visits in 24h · {len(earlier)} prior windows. "
+                     "Need visits 6h apart today and in 3 prior windows.")),
+        dict(label="Confirmed laying",
+             state="Inspect" if laying_drop else "Observed" if checked == 7 else "Incomplete",
+             detail=f"Laid on {laid_days} of {checked} checked days in the past 7 complete days."
+                    + (" No eggs on both latest checked days." if laying_drop else "")),
+    ]
     return dict(
         hen,
+        signals=signals,
+        laying_checked_24h=any(e["kind"] in ("egg", "no_egg") and now - e["t"] < DAY
+                              for e in observations),
         **current,
         eggs=eggs,
         laying=days,

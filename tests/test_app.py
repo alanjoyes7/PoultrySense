@@ -53,6 +53,10 @@ def test_stillness_missing_data_and_laying_change():
         checks = [dict(kind=kind, t=now-day*app.DAY) for day, kind in laying]
         return app.describe({"tag": "A"}, now, [], samples[0]["t"] if samples else None, samples + checks)
     quiet = describe(range(11))
+    assert quiet["signals"][0]["state"] == "Inspect"
+    assert describe(range(5, 17))["signals"][0]["state"] == "Unknown"
+    assert not quiet["laying_checked_24h"]
+    assert describe([], [(0, "no_egg")])["laying_checked_24h"]
     assert quiet["still_seconds"] == 300 and quiet["status"] == "Inspect"
     assert describe([0, 1, 2, 8, 9, 10])["still_seconds"] == 60
     assert describe(range(40, 55))["status"] == "Unseen"
@@ -292,6 +296,8 @@ def test_intake_change_requires_measured_windows():
     drop = inspect([[(0, 5), (7, 10)]] + prior)
     assert drop["usual_g"] == 50 and drop["status"] == "Inspect"
     assert "Measured feed" in drop["reason"]
+    assert drop["signals"][2]["state"] == "Inspect"
+    assert inspect([[(0, 5)]] + prior)["signals"][2]["state"] == "Learning"
     for day in ([], [(1, 1)], [(0, 1), (3, 1)], [(0, 15), (7, 15)]):
         assert inspect([day] + prior)["status"] == "Learning"
 

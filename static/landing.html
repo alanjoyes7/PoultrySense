@@ -38,13 +38,7 @@
           ><a href="#pilot">Field data</a><a href="#faq">FAQ</a>
         </nav>
         <div class="actions">
-          <a href="/dashboard">Sign in</a
-          ><button class="primary btn" data-demo>
-            Request a demo
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M4 12h16m-7-7 7 7-7 7" />
-            </svg>
-          </button>
+          <a class="primary btn" href="/dashboard">Open dashboard →</a>
         </div>
         <button id="menu" aria-label="Open menu" aria-controls="drawer">
           <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -62,13 +56,7 @@
       <nav>
         <a href="#features">Features</a><a href="#workflow">How it works</a
         ><a href="#pilot">Field data</a><a href="#faq">FAQ</a
-        ><a href="/dashboard">Sign in</a
-        ><button class="primary btn" data-demo>
-          Request a demo
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M4 12h16m-7-7 7 7-7 7" />
-          </svg>
-        </button>
+        ><a class="primary btn" href="/dashboard">Open dashboard →</a>
       </nav>
     </dialog>
     <main>
@@ -82,16 +70,10 @@
           </div>
           <h1>Your flock,<br /><em>in focus.</em></h1>
           <p>
-            Track hens on camera, count eggs and check shed conditions from one
-            dashboard.
+            Follow hens and quails, count eggs and see which birds need a closer look.
           </p>
           <div class="buttons">
-            <button class="primary btn" data-demo>
-              Request a demo
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <path d="M4 12h16m-7-7 7 7-7 7" />
-              </svg></button
-            ><a class="btn" href="#workflow"
+            <a class="primary btn" href="/dashboard">Open dashboard →</a><a class="btn" href="#workflow"
               >How it works
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d="M12 4v16m-7-7 7 7 7-7" /></svg
@@ -345,12 +327,7 @@
         <div>
           <div class="kicker">FAQ</div>
           <h2>Common questions</h2>
-          <button class="primary btn" data-demo>
-            Request a demo
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M4 12h16m-7-7 7 7-7 7" />
-            </svg>
-          </button>
+          <a class="primary btn" href="/dashboard">Open dashboard →</a>
         </div>
         <div>
           <details name="faq">
@@ -387,8 +364,8 @@
           <details name="faq">
             <summary>Who can see the farm dashboard?</summary>
             <p>
-              Owners use the farm access key. Guests can request a seven-day
-              camera preview pass through Request a demo. Video contributors use
+              Farm owners sign in with a private key and can issue a seven-day
+              camera pass in Settings. Video contributors use
               separate codes. Keep your farm key private.
             </p>
           </details>
@@ -424,8 +401,7 @@
             >
           </div>
           <div>
-            <strong>Connect</strong><button data-demo>Request a demo</button
-            ><button id="copy">Copy site link</button>
+            <strong>Connect</strong><a class="primary btn" href="/dashboard">Open dashboard →</a><button id="copy">Copy site link</button>
           </div>
         </div>
         <div class="bottom">© PoultrySense<a href="#top">Back to top ↑</a></div>
@@ -437,43 +413,6 @@
           <path d="M5 5l14 14M19 5 5 19" />
         </svg>
       </button>
-    </dialog>
-    <dialog id="demo" aria-labelledby="title">
-      <button class="close" aria-label="Close">
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <path d="M5 5l14 14M19 5 5 19" />
-        </svg>
-      </button>
-      <h2 id="title">Request a demo</h2>
-      <form>
-        <p>
-          Request a seven-day camera preview pass or a walkthrough. The owner
-          will review your details.
-        </p>
-        <label
-          >Name<input
-            name="name"
-            required
-            autocomplete="name"
-            maxlength="80"
-            pattern=".*\S.*"
-        /></label>
-        <label
-          >Email<input
-            name="email"
-            type="email"
-            autocomplete="email"
-            maxlength="254"
-            pattern=".+@.+\..+"
-            required
-        /></label>
-        <p role="alert"></p>
-        <button class="btn primary">Send request</button>
-      </form>
-      <p hidden tabindex="-1">
-        Your request is in the farm owner’s inbox. If approved, the owner can
-        send your camera pass privately.
-      </p>
     </dialog>
     <div id="toast" role="status"></div>
   </body>

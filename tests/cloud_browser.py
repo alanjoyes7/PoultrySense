@@ -55,20 +55,16 @@ try:
         friend.goto(url)
         assert friend.evaluate("document.documentElement.scrollWidth <= innerWidth")
         friend.locator("#menu").click()
-        friend.locator("#drawer [data-demo]").click()
-        friend.locator("#demo button.primary").click()
-        assert friend.locator("form:invalid").count() == 1
-        friend.locator("[name=name]").fill("Test farmer")
-        friend.locator("[name=email]").fill("farmer@example.org")
-        friend.locator("#demo button.primary").click()
-        friend.get_by_text("Demo request saved").wait_for()
-        assert friend.request.get(url + "/api/demo").status == 401
-        friend.keyboard.press("Escape")
+        friend.locator("#drawer a[href='/dashboard']").click()
+        friend.locator("[name=key]").wait_for()
+        assert friend.request.post(url + "/api/demo").status == 404
+        assert friend.request.post(url + "/api/guests", data={"name":"Guest"}).status == 401
         owner.locator("header .actions a").click()
         owner.locator("[name=key]").fill(os.environ["ADMIN_TOKEN"])
         owner.get_by_text("Sign in").click()
         owner.get_by_text("Settings", exact=True).click()
-        owner.get_by_text("farmer@example.org", exact=False).wait_for()
+        owner.locator("#new-guest input").fill("Test farmer")
+        owner.get_by_text("Add guest").click()
         owner.get_by_text("Grant camera access").click()
         invitation = owner.locator("#inbox textarea").input_value()
         token = invitation.split("Camera pass: ")[1]
@@ -81,15 +77,15 @@ try:
         assert not guest.locator("#sync-counts").is_visible()
         headers = {"Authorization": "Bearer " + token}
         assert guest.request.get(url+"/api/mobile/model",headers=headers).status == 200
-        for endpoint in ("state","demo","production"):
+        for endpoint in ("state","guests","production"):
             assert guest.request.get(url+"/api/"+endpoint,headers=headers).status == 401
         assert guest.request.post(url+"/api/mobile/counts",headers=headers,data={"birds":1,"eggs":2}).status == 401
         owner.get_by_text("Revoke access").click()
         owner.get_by_text("Grant camera access").wait_for()
         assert guest.request.get(url+"/api/mobile/model",headers=headers).status == 401
         guest.close()
-        owner.get_by_text("Delete request").click()
-        owner.get_by_text("No requests yet.").wait_for()
+        owner.get_by_text("Remove guest").click()
+        owner.get_by_text("No guests yet.").wait_for()
         owner.get_by_text("Start sharing", exact=True).click()
         codes = owner.locator("#share-controls code")
         assert codes.first.inner_text() == url + "/contribute"

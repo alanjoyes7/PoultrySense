@@ -14,9 +14,13 @@
 
 <sub>Demo with a simulated camera and sample records. The camera sees zero eggs right now. Three eggs remain on the books until someone confirms collection.</sub>
 
+## Watch two quails
+
+Open **Start camera** or **Test a video**. Mark the feeder and water zones, then review estimated actions by track. [How to test and save a CSV →](GUIDE.md#test-a-video-or-watch-two-quails)
+
 ## Try it with one egg
 
-1. [Sign in](https://poultrysense.onrender.com/dashboard) with an owner key or [request a camera pass](https://poultrysense.onrender.com/?demo=1).
+1. [Sign in](https://poultrysense.onrender.com/dashboard) with an owner key or a private seven-day camera pass from the owner.
 2. Tap **Start camera** and allow access. Turn on **Egg check** for a private preview.
 3. Place an egg on a plain, dark surface. Keep the entire shell in view.
 
@@ -35,4 +39,4 @@ For production, turn off Egg check, draw one box around the **whole nest** and e
 
 **Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
 
-**Camera test** · On 365 held-out images, model4 matched 47 of 74 birds and 56 of 83 eggs. It produced three false boxes across 308 negative images. Check totals by hand. [Full results and limitations →](GUIDE.md#current-model-and-limitations)
+**Camera validation** · Model14 is the temporary default. Across 232 validation images it matched 156 of 246 bird boxes and 111 of 146 egg boxes. It produced six false boxes on 143 negative images. Verify counts and identity by hand. [Try the one-quail field check](GUIDE.md#next-field-check-with-one-quail). [Full results and limitations →](GUIDE.md#current-model-and-limitations)

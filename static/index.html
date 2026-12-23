@@ -12,6 +12,7 @@
     <script defer src="/static/aruco/aruco_4x4_1000.js"></script>
     <script defer src="/static/tracking.js"></script>
     <script defer src="/static/behaviour.js"></script>
+    <script defer src="/static/quail.js"></script>
     <script defer src="/static/mobile.js"></script>
     <script defer src="/static/camera.js"></script>
     <script defer src="/static/production.js"></script>
@@ -46,7 +47,7 @@
         <div class="login-photo" aria-hidden="true"></div>
         <div class="eyebrow">PoultrySense</div>
         <h1>Farm access</h1>
-        <p>Monitor your flock or try the camera.</p>
+        <p>Monitor your flock or review a recording on this device.</p>
         <label
           >Access key or camera pass<input
             type="password"
@@ -54,7 +55,7 @@
             autocomplete="current-password"
             name="key" /></label
         ><button class="primary">Sign in</button>
-        <p>Need a camera pass? <a href="/?demo=1">Request access</a></p>
+        <p>Ask the farm owner for a seven-day camera pass.</p>
       </form>
       <div id="error" role="alert"></div>
       <div id="page-heading" hidden></div>
@@ -92,6 +93,25 @@
             ></canvas>
           </div>
           <div id="mobile-options" hidden>
+            <div class="row clip-controls">
+              <button type="button" class="link" id="open-clip">Test a video</button>
+              <input type="file" accept="video/*" hidden id="clip-file">
+              <button type="button" class="link" hidden id="pause-clip">Pause</button>
+              <small id="clip-time"></small>
+            </div>
+            <section class="quail-watch" id="watch" hidden>
+              <div class="row"><b>Behaviour estimates</b>
+                <button class="link" id="actions-save" disabled>Save CSV</button></div>
+              <small>Fixed view only. Choose a station and drag around it on the video. Eating and drinking are possible visits. Resting means still. Apart means prolonged separation.</small>
+              <div class="row">
+                <select id="draw-target" aria-label="Draw a zone">
+                  <option value="nest">Nest</option><option>Feeder</option><option>Water</option>
+                </select>
+                <button class="link" id="clear-stations">Clear stations</button>
+              </div>
+              <div id="actions-now"></div>
+              <small>Estimates only · Save before replaying or switching sources</small>
+            </section>
             <div class="row">
               <button id="flip" class="link">Switch to front camera</button>
               <label><input id="egg-check" type="checkbox" /> Egg check</label>
@@ -105,7 +125,7 @@
               device.</small
             >
             <div id="bird-options" hidden>
-              <label><input type="checkbox" id="behaviour-preview" /> Behaviour preview · Experimental</label>
+              <label><input type="checkbox" id="behaviour-preview" /> Research classifier · Optional</label>
               <small id="behaviour-status" role="status"></small>
               <label><input type="checkbox" id="monitor-birds" /> Save individual activity</label>
               <div id="bird-links" hidden>

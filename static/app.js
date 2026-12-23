@@ -148,11 +148,21 @@ modal.addEventListener("input", () => {
     "Estimated intake · " + Math.max(0, grams).toFixed(2) + " g";
 });
 
+function healthReview(h) {
+  const identity = h.marker == null ? "Manual link" : "Marker " + h.marker;
+  return '<section class="health-review"><div class="row"><b>Health checks · ' + esc(h.tag) +
+    '</b><small>' + identity + '</small></div>' +
+    h.signals.map(s => '<div class="health-check"><div class="row"><b>' + esc(s.label) +
+      '</b><span class="chip ' + esc(s.state.replaceAll(" ", "")) + '">' + esc(s.state) +
+      '</span></div><small>' + esc(s.detail) + '</small></div>').join("") +
+    '<small>Check the bird and the observations behind each flag. These checks cannot diagnose disease.</small></section>';
+}
+
 function birdDetails(h) {
   const recent = h.recent_activity == null ? "No recent sample" : h.recent_activity + "% moving";
   const still = h.still_seconds >= 60 ? " · Still for " + Math.floor(h.still_seconds / 60) + " min" : "";
   return '<div class="bird-history"><p class="notice">' + esc(h.reason) + '</p>' +
-    '<b>Latest activity</b><p>' + recent + still + (h.last_seen ? " · " + stamp(h.last_seen) : "") +
+    healthReview(h) + '<b>Latest activity</b><p>' + recent + still + (h.last_seen ? " · " + stamp(h.last_seen) : "") +
     '</p><div class="row"><b>Feed · Last 24h</b><button type="button" data-weigh="' + h.tag +
     '" class="link">+ Weigh visit</button></div><p>' +
     (h.intake_g == null ? "No weighed visits" : h.intake_g + " g estimated · " + h.weighed_visits +
@@ -202,7 +212,7 @@ function flock() {
               (h.still_seconds >= 60 ? " · Still " + Math.floor(h.still_seconds / 60) + "m" : ""),
             h.intake_g == null ? "—" : h.intake_g + " g",
             h.visits,
-            h.eggs,
+            h.laying_checked_24h ? h.eggs : "—",
             '<span class="chip ' + h.status + '">' + h.status + "</span>",
             '<button class="link" data-hen="' + h.tag + '">View →</button> <button class="remove" data-remove="' + h.tag + '">Remove</button>',
           ]),
@@ -328,7 +338,7 @@ function render() {
         )
         .join("") +
       '<button class="primary">Save limits</button> <span id="saved"></span></form></section>' +
-      '<section class="panel section"><h2>Demo requests</h2><div id="inbox">Loading…</div></section>' +
+      '<section class="panel section"><h2>Camera passes</h2><p>Give a friend seven days to test the camera and videos. Farm records stay private.</p><form id="new-guest"><label>Friend or device name<input name="name" maxlength="80" required></label><button class="link">Add guest</button></form><div id="inbox">Loading…</div></section>' +
       (farm.sharing_available ? '<section class="panel section" id="sharing"><h2>Video contributions</h2><div id="share-controls">Checking link…</div></section>' : '') +
       '<section class="panel section"><h2>Reset farm</h2><p>Erase hens, events, readings, egg history and the nest balance. Restore default alert limits. Your login, models, videos and training dataset stay intact.</p><button class="remove" data-reset>Reset farm records</button></section>' +
       "<button data-logout>Sign out</button>";
@@ -339,24 +349,24 @@ function render() {
 
 async function showInbox(inbox) {
   try {
-    const items = await api("demo");
-    inbox.textContent = items.length ? "" : "No requests yet.";
+    const items = await api("guests");
+    inbox.textContent = items.length ? "" : "No guests yet.";
     for (const item of items) {
       const row = document.createElement("p");
       row.style.overflowWrap = "anywhere";
-      row.textContent = [stamp(item.t), item.name, item.email].join(" · ") + " ";
+      row.textContent = [stamp(item.t), item.name].join(" · ") + " ";
       const button = document.createElement("button");
-      button.textContent = "Delete request";
+      button.textContent = "Remove guest";
       button.onclick = async () => {
         if (!confirm("Delete this contact and revoke any camera pass?")) return;
         try {
-          await api("demo/" + item.id, null, "DELETE");
+          await api("guests/" + item.id, null, "DELETE");
           await showInbox(inbox);
         } catch {
-          alert("Could not delete this request.");
+          alert("Could not delete this guest.");
         }
       };
-      const path = "demo/" + item.id + "/pass";
+      const path = "guests/" + item.id + "/pass";
       const active = item.expires * 1000 > Date.now();
       const grant = document.createElement("button");
       grant.className = "primary";
@@ -369,7 +379,7 @@ async function showInbox(inbox) {
           await showInbox(inbox);
           const message = document.createElement("section");
           const info = document.createElement("p");
-          info.textContent = "Camera preview only for 7 days. Verify " + item.email +
+          info.textContent = "Camera preview only for 7 days. Verify " + item.name +
             " and send this sign-in information privately. The pass is shown once.";
           const text = document.createElement("textarea");
           text.readOnly = true;
@@ -408,7 +418,7 @@ async function showInbox(inbox) {
       inbox.append(row);
     }
   } catch {
-    inbox.textContent = "Could not load demo requests.";
+    inbox.textContent = "Could not load camera passes.";
   }
 }
 async function refresh() {
@@ -531,6 +541,14 @@ document.addEventListener("submit", async (e) => {
     v = Object.fromEntries(new FormData(f));
   e.submitter.disabled = true;
   try {
+    if (f.id === "new-guest") {
+      try {
+        await api("guests", v);
+        f.reset();
+        await showInbox($("#inbox"));
+      } catch { alert("Could not add guest. Check the name and try again."); }
+      return;
+    }
     if (f.id === "login") {
       sessionStorage.keyFarm = v.key;
       f.reset();

@@ -76,6 +76,8 @@ def test_mongo_individual_birds(cloud):
     assert cloud.post("/api/mobile/activity", headers=admin, json=sample).is_success
     assert cloud.post("/api/eggs", headers=admin, json=dict(tag="A", id="zero", kind="no_egg")).is_success
     a,b = cloud.get("/api/state", headers=admin).json()["hens"]
+    assert a["laying_checked_24h"] and not b["laying_checked_24h"]
+    assert a["signals"][0]["state"] == "Observed" and b["signals"][0]["state"] == "Unknown"
     assert a["marker"] == 0 and a["recent_activity"] == 52 and a["laying"][0]["eggs"] == 0
     assert b["recent_activity"] is None and b["laying"][0]["eggs"] is None
     assert cloud.put("/api/hens/A/marker", headers=admin, json={"marker":None}).is_success

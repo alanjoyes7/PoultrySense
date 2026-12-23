@@ -15,6 +15,7 @@
   const isMobile = () => panel.dataset.browser === "true";
   async function select(bounds) {
     try {
+      if (isMobile() && bounds.length && mobile.station(bounds)) return;
       if (isMobile()) mobile.select(bounds);
       else await api("camera/region",bounds);
       note.textContent = bounds.length ? "Only egg centers inside the blue box count." : "Full frame · Drag on the video to select a nest.";

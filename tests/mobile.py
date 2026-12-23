@@ -54,6 +54,28 @@ try:
             return original.call(this, label, ...args);
           };
         }""")
+        if os.environ.get("PRACTICE_VIDEO"):
+            page.locator("#clip-file").set_input_files(os.environ["PRACTICE_VIDEO"])
+            page.locator("#watch").wait_for()
+            assert page.locator("#pause-clip").inner_text() == "Play"
+            assert page.locator("#sync-counts").is_disabled()
+            assert page.locator("#monitor-birds").is_disabled()
+            print(page.locator("#camera-status").inner_text())
+            page.locator("#draw-target").select_option("Feeder")
+            page.locator("#preview").drag_to(page.locator("#preview"),
+                source_position={"x":12,"y":12},target_position={"x":80,"y":80})
+            page.get_by_text("Feeder marked",exact=False).wait_for()
+            page.locator("#pause-clip").click()
+            page.wait_for_timeout(4000)
+            page.locator("#pause-clip").click()
+            assert page.locator("#pause-clip").inner_text() == "Resume"
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            print(page.locator("#actions-now").inner_text()[:350])
+            with page.expect_download() as dl:
+                page.locator("#actions-save").click()
+            assert "Isolation" in Path(dl.value.path()).read_text()
+            page.locator("#camera-toggle").click()
+            assert page.locator("#camera-toggle").inner_text() == "Start camera"
         page.locator("#camera-toggle").click()
         def live():
             page.wait_for_function("""()=>/Live|unavailable|Cannot/.test(document.querySelector('#camera-status').textContent)""")

@@ -67,6 +67,7 @@ class BirdTracker {
     const readings = [];
     const prev = this.tracks.filter(t => now - t.time < 1500);
     const matches = markerMatches(boxes, markers || []);
+    const centres = prev.map(t => ({x: t.box.cx, y: t.box.cy}));
     const costs = boxes.map(b => prev.map(t => trackingCost(t.box, b)));
     const tracks = boxes.map((b, i) => {
       const distance = Math.min(...costs[i]);
@@ -75,32 +76,37 @@ class BirdTracker {
       const crowded = boxes.some(other => other !== b &&
         (containsPoint(other, {x: b.cx, y: b.cy}) ||
          containsPoint(b, {x: other.cx, y: other.cy})));
+      // A merged detection can be closest to one bird while covering both.
+      // A split can similarly place the old centre inside two new boxes.
+      const ambiguous = crowded ||
+        centres.filter(point => containsPoint(b, point)).length > 1 ||
+        (distance < 0.7 && boxes.filter(other => containsPoint(other, centres[j])).length > 1);
       const unique = distance < 0.7 &&
         costs[i].filter(d => d <= distance + 0.16).length === 1 &&
         costs.filter(row => row[j] <= distance + 0.16).length === 1;
-      const t = unique && !crowded && !prev[j].blocked ? prev[j] :
+      const t = unique && !ambiguous && !prev[j].blocked ? prev[j] :
         {id: this.next++, trail: []};
       t.time = now;
       t.box = b;
-      t.blocked = crowded;
+      t.blocked = ambiguous;
       t.trail.push([b.cx,b.cy]);
       if (t.trail.length > 16) t.trail.shift();
       if (t.tag && !hens.some(h => h.tag === t.tag && h.marker == t.marker)) {
-        t.tag = t.marker = t.motion = null;
+        t.tag = t.marker = t.motion = t.percent = null;
       }
-      if (markers && !crowded) {
+      if (markers && !ambiguous) {
         const mark = matches.get(b);
         const bird = mark && hens.find(h => h.marker === mark.id);
         if (bird) {
           if (t.marker !== mark.id) {
             t.marker = mark.id;
-            t.tag = t.motion = null;
+            t.tag = t.motion = t.percent = null;
             t.hits = 0;
           }
           // Require two matching scans. Never use a guessed marker position.
           if (++t.hits >= 2) t.tag = bird.tag;
         } else if (t.marker != null || markers.some(m => containsPoint(b, m))) {
-          t.tag = t.marker = t.motion = null;
+          t.tag = t.marker = t.motion = t.percent = null;
           t.blocked = true;
         }
       }

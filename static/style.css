@@ -1,3 +1,8 @@
+.health-review { padding: 14px; background: rgba(97,139,100,.08); border: var(--line); border-radius: 16px; }
+.health-check { margin-top: 10px; border-top: var(--line); padding: 10px 0 4px; }
+.health-review .row { flex-wrap: wrap; gap: 6px; font-size: 14px; }
+.health-review small { display: block; line-height: 1.5; margin-top: 4px; }
+.health-review > small { margin-top: 12px; }
 #bird-options {
   margin-top: 12px;
   border-top: var(--line);
@@ -1013,3 +1018,27 @@ dialog::backdrop {
 #net-intake { display: block; font-variant-numeric: tabular-nums; }
 #behaviour-status { display: block; margin: 0 0 6px; }
 #behaviour-status:empty { display: none; }
+
+.quail-watch {
+  background: #f0f5ec;
+  border: 1px solid #d6e1d2;
+  border-radius: 16px;
+  padding: 14px;
+  margin-block: 12px;
+  color: #184d3b;
+}
+#camera .quail-watch .row { justify-content: space-between; margin: 4px 0 8px; }
+#camera .quail-watch button { margin: 0; }
+#camera .quail-watch small { display: block; line-height: 1.55; margin: 6px 0; }
+.quail-watch select { width: auto; padding: 6px 10px; }
+.action-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 10px 0 4px;
+  border-top: 1px solid #d6e1d2;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.action-line small { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+.clip-controls { padding-block: 8px; }

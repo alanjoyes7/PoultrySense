@@ -3,6 +3,52 @@ function browserCamera(panel, canvas, status, button) {
     sync = panel.querySelector("#sync-counts");
   const note = panel.querySelector("#sync-note");
   const eggCheck = panel.querySelector("#egg-check");
+  const watch = new QuailWatch(panel);
+  const summary = panel.querySelector("#watch");
+  const clip = panel.querySelector("#clip-file");
+  const pause = panel.querySelector("#pause-clip");
+  const elapsed = panel.querySelector("#clip-time");
+  const zoneNote = panel.querySelector("#zone-note");
+  panel.querySelector("#open-clip").onclick = () => clip.click();
+  clip.onchange = () => {
+    const file = clip.files[0];
+    if (!file) return;
+    clip.value = "";
+    stop();
+    toggle(file);
+  };
+  pause.onclick = async () => {
+    const run = current;
+    if (!run?.file) return;
+    if (run.video.ended) {
+      watch.records.clear();
+      watch.download.disabled = true;
+      watch.output.textContent = "";
+      tracker = new BirdTracker();
+      run.video.currentTime = 0;
+    }
+    if (run.video.paused) {
+      await run.video.play();
+      pause.textContent = "Pause";
+    } else {
+      run.video.pause();
+      pause.textContent = "Resume";
+    }
+  };
+  panel.querySelector("#clear-stations").onclick = () => {
+    watch.zones = {};
+    zoneNote.textContent = "Feeder and water zones cleared.";
+    redraw();
+  };
+  watch.zone.onchange = () => {
+    zoneNote.textContent = "Drag a box around the " + watch.zone.value.toLowerCase() + " on the video.";
+  };
+  function redraw() {
+    if (current?.file && current.video.paused && current.width && current.lastFrame) {
+      context.putImageData(current.lastFrame,0,0);
+      watch.draw(context,current.width,current.height);
+    }
+  }
   const behaviour = new BehaviourPreview(panel);
   const monitoring = panel.querySelector("#monitor-birds");
   const linkPanel = panel.querySelector("#bird-links");
@@ -14,6 +60,7 @@ function browserCamera(panel, canvas, status, button) {
   let tracker = new BirdTracker(), nestVisit = new NestVisit(), scanned = -Infinity;
   function resetBirds() {
     tracker = new BirdTracker();
+    watch.segment++;
     nestVisit = new NestVisit();
     scanned = -Infinity;
     linkPanel.hidden = !monitoring.checked;
@@ -47,37 +94,50 @@ function browserCamera(panel, canvas, status, button) {
     if (button) tracker.link(Number(button.dataset.unlink), null);
   };
   function trackBirds(run, boxes) {
-    const save = monitoring.checked && !farm?.guest && !eggCheck.checked;
+    const save = !run.file && monitoring.checked && !farm?.guest && !eggCheck.checked;
     const hens = save ? farm.hens : [];
-    const now = performance.now();
+    const now = run.file ? run.frameTime : performance.now();
     let markers = null;
     if (save && hens.some(h => h.marker != null) && now - scanned >= 450) {
       scanned = now;
       markers = readMarkers(ctx.getImageData(run.left, run.top, run.width, run.height));
     }
+    const previous = tracker.tracks.filter(t => t.tag).map(t => t.tag);
     const readings = tracker.update(boxes, now, hens, markers);
-    if (farm?.guest) behaviour.stop();
+    watch.update(tracker.tracks,now,run.width,run.height);
+    if (farm?.guest || run.file) behaviour.stop();
     else behaviour.sample(tracker.tracks, input, run, now);
     if (!save) return;
     const tracked = tracker.tracks.filter(t => t.tag);
+    const lost = previous.filter(tag => !tracked.some(t => t.tag === tag));
+    if (lost.length) feedback.textContent = "Link lost · " + lost.join(", ") +
+      ". Saving paused for these birds. Show the marker again or relink a clear track.";
     choices(number, tracker.tracks.filter(t => !t.blocked && !t.tag && t.marker == null)
       .map(t => [t.id, "Track " + t.id]), "Track");
     choices(bird, hens.filter(h => h.marker == null && !tracked.some(t => t.tag === h.tag))
       .map(h => [h.tag, h.name + " · " + h.tag]), "Bird");
-    const html = tracked.map(t => {
+    const restored = tracked.filter(t => t.marker != null && !previous.includes(t.tag));
+    if (!lost.length && restored.length) feedback.textContent = "Marker confirmed · " +
+      restored.map(t => t.tag).join(", ") + ". Activity saves after 30 seconds of continuous identification.";
+    const blocked = tracker.tracks.filter(t => t.blocked).length;
+    const scanning = tracker.tracks.filter(t => !t.tag && t.marker != null).length;
+    const html = '<small>' + tracked.length + ' of ' + boxes.length + ' linked' +
+      (blocked ? ' · ' + blocked + ' ambiguous' : '') +
+      (scanning ? ' · Confirming marker' : '') + '</small>' +
+      (tracked.map(t => {
       const still = Math.floor((t.motion?.still || 0) / 1000);
       const activity = t.percent == null ? "Sampling" : t.percent + "% moving";
       return '<div class="track-row"><b>#' + t.id + ' · ' + esc(t.tag) + '</b> ' +
         '<span>' + activity + ' · Still ' + still + 's</span>' +
         (t.marker != null ? '<small>Marker ' + t.marker + '</small>' :
-          '<button class="link" data-unlink="' + t.id + '">Unlink</button>') + '</div>';
+          '<small>Manual</small><button class="link" data-unlink="' + t.id + '">Unlink</button>') + '</div>';
     }).join("") || '<small>' + (hens.length ? "No linked birds in view." :
-      "Register a bird in My flock first.") + '</small>';
+      "Register a bird in My flock first.") + '</small>');
     if (results.innerHTML !== html) results.innerHTML = html;
     for (const sample of readings) {
       const session = tracker;
       api("mobile/activity", sample).then(() => {
-        if (tracker === session) feedback.textContent = "Saved activity · " + sample.tag +
+        if (tracker === session && tracker.tracks.some(t => t.tag === sample.tag)) feedback.textContent = "Saved activity · " + sample.tag +
           " · " + new Date().toLocaleTimeString();
       }).catch(() => {
         if (tracker === session) {
@@ -91,10 +151,10 @@ function browserCamera(panel, canvas, status, button) {
   eggCheck.onchange = () => {
     behaviour.stop();
     monitoring.checked = false;
-    monitoring.disabled = eggCheck.checked;
+    monitoring.disabled = eggCheck.checked || !!current?.file;
     resetBirds();
     sync.checked = false;
-    sync.disabled = eggCheck.checked;
+    sync.disabled = eggCheck.checked || !!current?.file;
     select([]);
     panel.querySelector("#zone-note").textContent =
       "Full frame · Drag to select a nest.";
@@ -112,7 +172,7 @@ function browserCamera(panel, canvas, status, button) {
     pending = false;
   function reset() {
     candidate = saved = null;
-    note.textContent = eggCheck.checked
+    note.textContent = current?.file ? "Local playback · Farm saving disabled" : eggCheck.checked
       ? "Preview only. Show one whole egg against a dark, plain background."
       : farm?.guest
         ? "Camera pass · Private preview only"
@@ -129,6 +189,19 @@ function browserCamera(panel, canvas, status, button) {
     run.controller.abort();
     run.video.srcObject?.getTracks().forEach((track) => track.stop());
     run.video.srcObject = null;
+    if (run.file) {
+      run.video.pause();
+      run.video.removeAttribute("src");
+      run.video.load();
+      URL.revokeObjectURL(run.file);
+    }
+    pause.hidden = true;
+    elapsed.textContent = "";
+    flip.disabled = false;
+    eggCheck.disabled = false;
+    sync.disabled = monitoring.disabled = eggCheck.checked;
+    summary.hidden = !watch.records.size;
+    watch.output.textContent = watch.records.size ? "Session ended · Save the CSV before starting again." : "";
     run.worker?.terminate();
     clearTimeout(run.timer);
     clearTimeout(run.watchdog);
@@ -169,7 +242,7 @@ function browserCamera(panel, canvas, status, button) {
   };
 
   async function observe(run, birds, eggs) {
-    if (eggCheck.checked || !sync.checked || pending || gesture) return;
+    if (run.file || eggCheck.checked || !sync.checked || pending || gesture) return;
     const now = performance.now();
     if (!candidate || candidate.eggs !== eggs)
       candidate = { eggs, since: now, frames: 0 };
@@ -199,9 +272,20 @@ function browserCamera(panel, canvas, status, button) {
   function capture(run) {
     if (current !== run) return;
     const { video } = run;
+    if (run.file && run.width && (video.paused || run.frameTime === video.currentTime * 1000)) {
+      clearTimeout(run.watchdog);
+      run.timer = setTimeout(() => capture(run),120);
+      return;
+    }
     if (video.readyState < 2 || !video.videoWidth) {
       run.timer = setTimeout(() => capture(run), 100);
       return;
+    }
+    if (run.file) {
+      clearTimeout(run.watchdog);
+      run.frameTime = video.currentTime * 1000;
+      run.watchdog = setTimeout(() => stop("Video processing timed out."),30000);
+      elapsed.textContent = video.currentTime.toFixed(1) + " / " + video.duration.toFixed(1) + "s";
     }
     const scale = 416 / Math.max(video.videoWidth, video.videoHeight);
     const width = Math.round(video.videoWidth * scale),
@@ -210,6 +294,8 @@ function browserCamera(panel, canvas, status, button) {
       top = Math.floor((416 - height) / 2);
     if (run.width && run.width !== width) {
       select([]);
+      watch.zones = {};
+      resetBirds();
       sync.checked = false;
       reset();
       panel.querySelector("#zone-note").textContent =
@@ -234,7 +320,8 @@ function browserCamera(panel, canvas, status, button) {
     context.font = "bold 15px sans-serif";
     let birds = 0,
       eggs = 0;
-    panel.querySelector("#bird-options").hidden = !!farm?.guest || eggCheck.checked;
+    panel.querySelector("#bird-options").hidden = !!farm?.guest || eggCheck.checked || !!run.file;
+    summary.hidden = eggCheck.checked;
     if (!eggCheck.checked) trackBirds(run, boxes.filter(b => !b.egg));
     for (const box of boxes) {
       // Single-egg mode allows weaker candidates, never writing them to the ledger.
@@ -254,7 +341,7 @@ function browserCamera(panel, canvas, status, button) {
         y = box.y * height;
       const t = box.egg ? null : tracker.tracks[birds - 1];
       const label = (box.egg ? "Egg " : (t.tag || "#" + t.id) + " ") +
-        Math.round(box.score * 100) + "%" + behaviour.label(t);
+        Math.round(box.score * 100) + "%" + behaviour.label(t) + (t?.estimate ? " · " + t.estimate : "");
       if (t && t.trail.length > 1) {
         context.beginPath();
         context.strokeStyle = "#fff9";
@@ -281,11 +368,13 @@ function browserCamera(panel, canvas, status, button) {
         (b - y) * height,
       );
     }
+    if (run.file) run.lastFrame = context.getImageData(0,0,width,height);
+    if (!eggCheck.checked) watch.draw(context,width,height);
     const counts = eggCheck.checked
       ? "Live · Possible eggs " + eggs
-      : "Live · Birds " + birds + " · Eggs " + eggs;
+      : (run.file ? "Video" : "Live") + " · Birds " + birds + " · Eggs " + eggs;
     status.textContent = run.version ? counts + " · " + run.version : counts;
-    if (monitoring.checked && !gesture && !eggCheck.checked) {
+    if (!run.file && monitoring.checked && !gesture && !eggCheck.checked) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
       if (tag) {
         suggestion.hidden = false;
@@ -298,16 +387,27 @@ function browserCamera(panel, canvas, status, button) {
     }
     observe(run, birds, eggs);
   }
-  async function toggle() {
+  async function toggle(file = null) {
     if (current) return stop();
     if (
-      !navigator.mediaDevices?.getUserMedia ||
+      (!file && !navigator.mediaDevices?.getUserMedia) ||
       !window.Worker ||
       !window.WebAssembly
     ) {
       status.textContent =
         "Open the HTTPS dashboard directly in an updated Chrome or Safari browser.";
       return;
+    }
+    watch.reset();
+    summary.hidden = true;
+    zoneNote.textContent = "Drag around the nest to limit egg counting.";
+    tracker = new BirdTracker();
+    resetBirds();
+    if (file) {
+      sync.checked = monitoring.checked = eggCheck.checked = false;
+      sync.disabled = monitoring.disabled = flip.disabled = eggCheck.disabled = true;
+      select([]);
+      resetBirds();
     }
     reset();
     const video = document.createElement("video");
@@ -317,20 +417,37 @@ function browserCamera(panel, canvas, status, button) {
     button.textContent = "Stop camera";
     status.textContent = "Allow camera access on this device…";
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: facing },
-          width: { ideal: 960 },
-          height: { ideal: 720 },
-        },
-      });
-      if (current !== run) return stream.getTracks().forEach((t) => t.stop());
-      video.srcObject = stream;
-      stream.getVideoTracks()[0].onended = () => {
-        if (current === run) stop("Camera disconnected. Start again.");
-      };
-      await video.play();
+      if (file) {
+        button.textContent = "Close video";
+        status.textContent = "Opening local video…";
+        run.file = URL.createObjectURL(file);
+        reset();
+        video.onerror = () => {
+          if (current === run) stop("Cannot decode this clip. Try an H.264 MP4.");
+        };
+        video.onended = () => {
+          if (current === run) pause.textContent = "Replay";
+        };
+        video.src = run.file;
+        await video.play();
+        video.pause();
+        video.currentTime = 0;
+      } else {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: facing },
+            width: { ideal: 960 },
+            height: { ideal: 720 },
+          },
+        });
+        if (current !== run) return stream.getTracks().forEach((t) => t.stop());
+        video.srcObject = stream;
+        stream.getVideoTracks()[0].onended = () => {
+          if (current === run) stop("Camera disconnected. Start again.");
+        };
+        await video.play();
+      }
       if (current !== run) return;
       status.textContent = "Loading detector · Keep this tab open…";
       const fail = () => {
@@ -349,7 +466,14 @@ function browserCamera(panel, canvas, status, button) {
         if (data.error) return fail();
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(fail, 30000);
-        if (data.ready) return capture(run);
+        if (data.ready) {
+          if (run.file) {
+            pause.hidden = false;
+            pause.textContent = "Play";
+            zoneNote.textContent = "Select Feeder or Water and draw on this frame, then press Play.";
+          }
+          return capture(run);
+        }
         display(run, data.boxes);
         run.timer = setTimeout(() => capture(run), 80);
       };
@@ -374,6 +498,16 @@ function browserCamera(panel, canvas, status, button) {
     toggle,
     stop,
     select,
+    station(bounds) {
+      const key = watch.zone.value;
+      if (!current || key === "nest" || eggCheck.checked) return false;
+      if (bounds[2]-bounds[0] < .025 || bounds[3]-bounds[1] < .025)
+        throw Error("Draw a larger station.");
+      watch.zones = {...watch.zones, [key]:bounds};
+      zoneNote.textContent = key + " marked. Keep the camera in place.";
+      redraw();
+      return true;
+    },
     drag(value) {
       gesture = value;
     },

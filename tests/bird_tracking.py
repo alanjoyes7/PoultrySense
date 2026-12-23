@@ -19,30 +19,7 @@ os.environ.update(
 )
 import app
 
-CAMERA = """async () => {
-  const canvas = document.createElement('canvas');
-  canvas.width=416; canvas.height=320;
-  const ctx=canvas.getContext('2d');
-  function draw(){
-    ctx.fillStyle='#d6d1b4'; ctx.fillRect(0,0,416,320);
-    ctx.fillStyle='white'; ctx.fillRect(65,115,88,88);
-    ctx.fillStyle='black'; ctx.fillRect(76,126,66,66);
-    ctx.fillStyle='white';
-    // OpenCV DICT_4X4_50, marker zero, independent of the page's SVG generator.
-    for(let i=0;i<16;i++) if((0xb532 >> (15-i)) & 1)
-      ctx.fillRect(87+11*(i%4),137+11*Math.floor(i/4),11,11);
-  }
-  draw(); setInterval(draw, 75);
-  navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(10);
-  window.Worker = class {
-    postMessage(data){
-      const box = cx => ({x:cx-.175,y:.2,w:.35,h:.6,cx,cy:.5,egg:false,score:.95});
-      const output = data.model ? {ready:true} : {boxes:[box(.26),box(.74)]};
-      setTimeout(()=>this.onmessage({data:output}),5);
-    }
-    terminate(){}
-  };
-}"""
+CAMERA = Path(__file__).with_name("practice_camera.js").read_text(encoding="utf8")
 
 SCENARIOS = """() => {
   const box = cx => ({x:cx-.1,y:.3,w:.2,h:.4,cx,cy:.5});
@@ -50,6 +27,11 @@ SCENARIOS = """() => {
   const tracker=new BirdTracker();
   tracker.update([box(.2),box(.7)],0,hens);
   if (!tracker.link(1,a) || tracker.link(2,a)) throw Error("duplicate identity");
+  const merge = new BirdTracker();
+  merge.update([box(.3),box(.55)],0,hens);
+  merge.link(1,a);
+  merge.update([{...box(.36),x:.14,w:.44}],500,hens);
+  if (!merge.tracks[0].blocked || merge.tracks[0].tag) throw Error("merged boxes retained identity");
   const reports=[];
   for(let i=1;i<65;i++){
     const x=i%2 ? .23 : .2;
@@ -67,6 +49,27 @@ SCENARIOS = """() => {
   if(tracker.tracks[0].tag!=='B') throw Error('marker identity lost');
   tracker.update([box(.5)],35000,hens,[...sighting,...sighting]);
   if(tracker.tracks[0].tag) throw Error('duplicate marker');
+  const watch = new QuailWatch(document.querySelector("#camera").cloneNode(true));
+  const bird = x => ({id:1,box:{cx:x,cy:.5,w:.1,h:.1}});
+  const one=bird(.2), two={...bird(.8),id:2};
+  for (let i=0;i<=22;i++) watch.classify(one,[one,two],500*i,400,400);
+  if(one.estimate!=="Resting · Apart") throw Error("separation and rest");
+  watch.classify(one,[one],11500,400,400);
+  if(one.estimate!=="Resting") throw Error("absent companion inferred as isolation");
+  one.box.cx=.25;
+  watch.classify(one,[one],12000,400,400);
+  if(one.estimate!=="Walking") throw Error("movement");
+  for(const [name,action] of [["Feeder","Eating"],["Water","Drinking"]]){
+    watch.zones = {[name]:[.1,.4,.3,.6]};
+    const t=bird(.2);
+    for(let i=0;i<8;i++){
+      t.box.cx=.2+.01*(i%2);
+      watch.classify(t,[t],i*500,400,400);
+    }
+    if(t.estimate!=="Possible "+action) throw Error(name);
+    watch.classify(t,[t],8000,400,400);
+    if(t.estimate!=="Uncertain") throw Error("gap");
+  }
   const area=[.3,.2,.7,.8];
   for (const count of [1,2]) {
     const history=new NestVisit(), hits=[];
