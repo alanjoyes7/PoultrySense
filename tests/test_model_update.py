@@ -1,6 +1,7 @@
 """Use temporary files and synthetic scores to exercise both promotion outcomes."""
 
 import io
+import json
 import os
 from argparse import Namespace
 from zipfile import ZipFile
@@ -38,10 +39,93 @@ def test_download_selection(tmp_path):
     assert updater.latest(tmp_path) == new
 
 
+def test_archived_numbers_stay_reserved(tmp_path, monkeypatch):
+    monkeypatch.setattr(updater, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(store, "MODELS", tmp_path / "models")
+    store.MODELS.mkdir()
+    store.model_path("model4").write_bytes(b"baseline")
+    old = tmp_path / "runs/model12/import.json"
+    old.parent.mkdir(parents=True)
+    old.write_text(json.dumps({"sha256": store.digest(b"archived")}))
+    monkeypatch.setattr(
+        updater,
+        "read_export",
+        lambda path: (b"checkpoint", path.read_bytes(), {}, None),
+    )
+    zip_path = tmp_path / "results.zip"
+    zip_path.write_bytes(b"archived")
+    with pytest.raises(ValueError, match="archived model12"):
+        updater.import_zip(zip_path)
+    assert not (tmp_path / "runs/model13").exists()
+    zip_path.write_bytes(b"new")
+    assert updater.import_zip(zip_path) == "model13"
+    assert updater.import_zip(zip_path) == "model13"
+
+
+def test_restarted_series_keeps_single_number_and_rollback(tmp_path, monkeypatch):
+    monkeypatch.setattr(updater, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(store, "MODELS", tmp_path / "models")
+    monkeypatch.setattr(store, "POINTER", tmp_path / "state/active-model.json")
+    monkeypatch.setattr(
+        updater, "read_export", lambda p: (b"pt", p.read_bytes(), {}, None)
+    )
+    legacy = updater.RUNS / "history/legacy"
+    for name, data in [
+        ("model4", b"rollback"),
+        ("model14", b"active"),
+        ("model15", b"retired"),
+    ]:
+        updater.save(
+            legacy / name / "import.json",
+            {"version": name, "sha256": store.digest(data)},
+        )
+    active = {"version": "model1", "sha256": store.digest(b"active")}
+    reference = {"version": "reference", "sha256": store.digest(b"rollback")}
+    updater.write(store.model_path("model1"), b"active")
+    updater.write(store.model_path("reference"), b"rollback")
+    updater.save(
+        updater.RUNS / "model1/import.json", dict(active, hosted_version="model14")
+    )
+    updater.save(store.POINTER, active)
+    updater.save(store.POINTER.with_name("previous-model.json"), reference)
+    assert updater.versions() == ["model1"]
+    path = tmp_path / "test.zip"
+    path.write_bytes(b"active")
+    assert updater.import_zip(path) == "model1"
+    path.write_bytes(b"retired")
+    with pytest.raises(ValueError, match="archived model15"):
+        updater.import_zip(path)
+    for local in (2, 3, 4):
+        path.write_bytes(str(local).encode())
+        version = updater.import_zip(path)
+        assert version == f"model{local}"
+        assert updater.import_zip(path) == version
+        info = {"version": version, "sha256": store.digest(path.read_bytes())}
+        updater.verify_identity(info)
+        record = json.loads((updater.RUNS / version / "import.json").read_text())
+        assert record["version"] == version and "hosted_version" not in record
+    with pytest.raises(ValueError, match="identity"):
+        updater.verify_identity(dict(active, sha256="changed"))
+    uploads = []
+    monkeypatch.setattr(
+        updater,
+        "hosted_upload",
+        lambda old, new, data: uploads.append(
+            (old["version"], new["version"])
+        ),
+    )
+    updater.rollback(active)
+    assert store.local_info() == reference
+    updater.rollback(reference)
+    assert store.local_info() == active
+    assert uploads == [("model1", "reference"), ("reference", "model1")]
+    assert store.model_path("reference").read_bytes() == b"rollback"
+
+
 def test_export_safety():
     import onnx
 
-    data = store.model_path("model2").read_bytes()
+    data = store.model_path(store.DEFAULT).read_bytes()
     assert store.browser_export(data) == data
     model = onnx.load_model_from_string(data)
     model.graph.input[0].type.tensor_type.shape.dim[-1].dim_value = 640
@@ -52,6 +136,43 @@ def test_export_safety():
     ).value = "{0:'egg',1:'bird'}"
     with pytest.raises(ValueError, match="class 0"):
         store.browser_export(model.SerializeToString())
+
+
+def test_report_links_the_original_files_to_the_numeric_check(tmp_path, monkeypatch):
+    pt = io.BytesIO()
+    with ZipFile(pt, "w") as checkpoint:
+        checkpoint.writestr("model/data.pkl", b"never loaded")
+    data = pt.getvalue()
+    original = b"with metadata"
+    dataset = store.digest(b"training data")
+    monkeypatch.setattr(store, "browser_export", lambda raw: b"normalized")
+    report = {
+        "version": 1,
+        "images": 182,
+        "checkpoint_sha256": store.digest(data),
+        "onnx_sha256": store.digest(original),
+        "dataset_sha256": dataset,
+        "max_errors": {"selected_to_pt": [0, 0], "pt_to_onnx": [0.01, 0.0001]},
+    }
+
+    def read(**changes):
+        path = tmp_path / "result.zip"
+        with ZipFile(path, "w") as z:
+            z.writestr("candidate.pt", data)
+            z.writestr("candidate.onnx", original)
+            z.writestr("dataset.sha256", dataset)
+            z.writestr("validation/export_check.json", json.dumps(report | changes))
+        return updater.read_export(path)
+
+    _, weights, reports, sha = read()
+    assert weights == b"normalized" and sha == dataset
+    assert "validation/export_check.json" in reports
+    for field in ("checkpoint_sha256", "onnx_sha256", "dataset_sha256"):
+        with pytest.raises(ValueError, match="does not match"):
+            read(**{field: store.digest(b"different")})
+    for bad in (0.002, float("nan"), -1, None):
+        with pytest.raises(ValueError, match="verification failed"):
+            read(max_errors=report["max_errors"] | {"pt_to_onnx": [0, bad]})
 
 
 def test_workflow(tmp_path, monkeypatch):

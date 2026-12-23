@@ -469,7 +469,7 @@ def behaviour_model():
     return FileResponse(path, media_type="application/octet-stream")
 
 
-# Temporary paired verifier for the owner's model14 field trial only.
+# Temporary paired verifier for the owner's model1 field trial only.
 TRIAL_BASE = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db"
 TRIAL_SHA = "a6911760b5330d1128aefb165ef7b00190344d9409dc4d47df32d128db55b3e4"
 TRIAL_SIZE = 3721622
@@ -478,7 +478,7 @@ TRIAL_SIZE = 3721622
 @app.put("/api/mobile/scene14", dependencies=[Depends(admin)])
 async def install_scene(request: Request):
     if mongo is None or model_store.cloud_info(mongo.db)["sha256"] != TRIAL_BASE:
-        raise HTTPException(409, "The matching model14 is not active")
+        raise HTTPException(409, "The matching model1 is not active")
     if request.headers.get("content-length") != str(TRIAL_SIZE):
         raise HTTPException(413, "Expected the pinned scene verifier")
     data = bytearray()
@@ -533,7 +533,7 @@ def model_info():
 @app.put("/api/mobile/model", dependencies=[Depends(admin)])
 async def update_model(
     request: Request,
-    x_model_version: str = Header(pattern=f"^{model_store.VERSION}$"),
+    x_model_version: str = Header(pattern=f"^(?:{model_store.VERSION}|{model_store.DEFAULT}|{model_store.REFERENCE})$"),
     x_model_sha256: str = Header(pattern="^[a-f0-9]{64}$"),
     if_match: str = Header(pattern="^[a-f0-9]{64}$"),
 ):

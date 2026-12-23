@@ -89,7 +89,7 @@ try:
             }""")
             print("Playback measurements",sample, page.locator("#detection-info").inner_text())
             assert sample["frames"]>sample["checks"]>0 and sample["top"]<1 and sample["bottom"]<1
-            if "model14" in page.locator("#camera-status").inner_text():
+            if page.locator("#camera-status").inner_text().endswith("· model1"):
                 assert "Experimental" in page.locator("#detection-info").inner_text()
             page.locator("#pause-clip").click()
             assert page.locator("#pause-clip").inner_text() == "Resume"
@@ -120,8 +120,8 @@ try:
         if os.environ.get("WATCH_CAPTURE"):
             page.locator("#camera").screenshot(path=os.environ["WATCH_CAPTURE"])
         status = page.locator("#camera-status").inner_text()
-        assert "Birds " in status and "Eggs " in status and " · model" in status
-        if status.endswith("model2"):
+        assert "Birds " in status and "Eggs " in status and (" · model" in status or status.endswith(("packaged", "reference")))
+        if status.endswith("packaged"):
             assert "Birds 2" in status
         assert page.request.get(url+"/api/mobile/behaviour").status == 401
         page.locator("#behaviour-preview").check()

@@ -86,9 +86,71 @@ def near_match(bits, thumb, prior):
     return None
 
 
+def mark_reviewed(root, records):
+    """Link the private visual review to exact source pairs, never to a filename alone."""
+    shed = root / "dataset/sources/shed"
+    index = shed / "label-review.json"
+    review = (
+        json.loads(index.read_text(encoding="utf8"))
+        if index.exists()
+        else {"version": "shed-v2", "held": {}, "revised": {}}
+    )
+    if review["version"] != "shed-v2":
+        raise ValueError("Unknown shed label review")
+    revised = Counter()
+    for name, entry in review["revised"].items():
+        split = entry["split"]
+        key = f"images/{split}/shed_{name}.jpg"
+        if (
+            key not in records
+            or sha((shed / key.replace("/shed_", "/")).read_bytes()) != entry["image"]
+        ):
+            raise ValueError("Changed or missing review frame " + name)
+        label = shed / "labels" / split / (name + ".txt")
+        if sha(label.read_bytes().replace(b"\r\n", b"\n")) != entry["label"]:
+            raise ValueError(
+                "Changed label. Recheck and update label-review.json for " + name
+            )
+        row = records[key]
+        counts = entry.get("counts")
+        if counts is None:
+            counts = [0, 0]
+            counts[entry["class"]] = entry["boxes"]
+        if [row["birds"], row["eggs"]] != counts:
+            raise ValueError("Rebuild from reviewed labels for " + name)
+        row["review"] = review["version"]
+        revised[split] += 1
+    flag_file = shed / "review-flags.json"
+    flagged = (
+        json.loads(flag_file.read_text(encoding="utf8")) if flag_file.exists() else {}
+    )
+    for path, row in records.items():
+        if row["source"] in ("shed", "shedcrop"):
+            name = Path(path).stem.split("_", 1)[1]
+            if name in review["held"]:
+                raise ValueError("Held frame reappeared in the training set " + name)
+            # Keep the user's saved file intact. Block its crop as well as the
+            # original until the annotation has actually been revised.
+            if row["split"] == "train" and name in flagged:
+                current = (shed / "labels/train" / (name + ".txt")).read_bytes()
+                if sha(current) == flagged[name]["label"]:
+                    row["flags"].append(flagged[name]["reason"])
+    if not index.exists():
+        return {}
+    return {
+        "version": review["version"],
+        "revised": dict(revised),
+        "held": len(review["held"]),
+        "sha256": sha(index.read_bytes()),
+    }
+
+
 def balance(root, src, out, origins):
     base = root / "dataset/sources/detection/prepared/all/sources.json"
     groups = {r["name"]: r["group"] for r in json.loads(base.read_text())}
+    # Visual review of the Quail Detector v7 training images. Never filter the
+    # reserved evaluation day by appearance or by detector performance.
+    held = json.loads(Path(__file__).with_name("held_quail.json").read_text())
     records = {}
     signatures = {}
     splits = {}
@@ -111,9 +173,12 @@ def balance(root, src, out, origins):
         ):
             raise ValueError("Recording spans splits: " + name)
         raw = src.read(path)
+        image_hash = sha(raw)
         labels = src.read(label)
         counts, flags, bits, thumb = inspect_image(raw, labels)
         flags.extend(issues)
+        if source == "quail" and split == "train" and image_hash in held:
+            flags.append("quail_" + held[image_hash])
         # This pinned outdoor export has sideways, stretched frames with partial labels.
         if source == "yard":
             flags.append("orientation_review")
@@ -124,11 +189,12 @@ def balance(root, src, out, origins):
             "birds": counts[0],
             "eggs": counts[1],
             "flags": flags,
-            "image": sha(raw),
+            "image": image_hash,
             "label": sha(labels),
         }
         records[path] = rec
         signatures[path] = (bits, thumb)
+    review = mark_reviewed(root, records)
     prior = []
     used = defaultdict(Counter)
 
@@ -162,16 +228,17 @@ def balance(root, src, out, origins):
             budget = used[s]
             # Cap both frames and total instances from dense scenes. Keep whole labels.
             photo_limit = {
-                "nesthen": 95,
-                "head": 25,
-                "legs": 25,
-                "ped": 25,
-                "indoor": 60,
-                "background": 25,
-                "people": 30,
-                "upper": 15,
-                "lower": 15,
-                "shedcrop": 65,
+                "nesthen": 132,
+                "head": 48,
+                "legs": 48,
+                "ped": 40,
+                "indoor": 102,
+                "background": 37,
+                "people": 39,
+                "upper": 21,
+                "lower": 21,
+                "shedcrop": 103,
+                "conveyor": 10,
             }.get(s)
             bird_limit = {
                 "dense": 420,
@@ -193,6 +260,7 @@ def balance(root, src, out, origins):
             out.writestr(ZipInfo(member), src.read(member))
     report = {
         "policy": "grouped-v2",
+        "shed_review": review,
         "checked": len(records),
         "excluded": dict(
             Counter(r["excluded"] for r in records.values() if "excluded" in r)

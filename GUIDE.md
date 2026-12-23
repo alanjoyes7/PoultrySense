@@ -141,7 +141,7 @@ Five minutes at 30 fps contain **9,000 original frames**. The default interval g
 
 **Do I draw everything myself?** Review every image you include. Keep the correct proposals. Add the missing objects and fix incorrect boxes. If the image has two birds and three eggs and the editor proposes two birds and two eggs correctly, draw just the missing egg and save. If all five are correct, press **S**. If all are missed, draw all five. A blank proposal can mean the detector failed. Press **N** only when you have verified that neither class is present.
 
-This PC uses the verified `models/model4.pt` checkpoint for both classes by default. A fresh installation with no local selection uses `models/yolo11n.pt` and `models/poultry.pt` as fallbacks. Existing labels and cached proposals are skipped. The command never silently replaces them. The preview you see on your phone uses a separate exported ONNX file.
+This PC uses the verified `models/model1.pt` checkpoint for both classes by default. A fresh installation with no local selection uses `models/yolo11n.pt` and `models/poultry.pt` as fallbacks. Existing labels and cached proposals are skipped. The command never silently replaces them. The preview you see on your phone uses a separate exported ONNX file.
 
 In this project 26 sampled frames are still pending. Finishing the new videos alone may leave the current ZIP unchanged. You can explicitly [export only the saved labels](#review-boxes) while postponing difficult frames. Consider returning to them later so crowded scenes are represented.
 
@@ -167,7 +167,7 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 ### Test a video or watch two quails
 
-**Choose the mode before opening the camera or a clip.** The browser defaults to **Experimental · 4 views** for the temporary model14 trial. Video plays independently of the detection boxes. Check the line below the player to see the actual mode and time per check. On a slow phone, stop the camera or close the clip, then select **Standard · Faster** and start again. Incompatible devices or a missing scene model can trigger Standard automatically.
+**Choose the mode before opening the camera or a clip.** The browser defaults to **Experimental · 4 views** for the temporary model1 trial. Video plays independently of the detection boxes. Check the line below the player to see the actual mode and time per check. On a slow phone, stop the camera or close the clip, then select **Standard · Faster** and start again. Incompatible devices or a missing scene model can trigger Standard automatically.
 
 1. Open **Overview → Test a video** in the browser dashboard and choose a local clip, for example `videos/shed4.mp4`. The player starts paused. This runs the active detector locally. No footage is uploaded and count and movement writes are disabled. Use H.264 MP4 if your browser cannot decode the original.
 2. For a live session, choose **Start camera** on a phone or laptop instead. Keep both quails and the feeding and water stations in a fixed view. Leave Egg check off. Use the numbered tracks for a quick observation. To save real movement summaries, register Q01 and Q02 and follow [Track individual birds](#track-individual-birds). A camera pass allows preview without access to farm records.
@@ -197,7 +197,7 @@ Practice replaces camera input and YOLO detections with drawings and known boxes
 
 ### Next field check with one quail
 
-Keep model14 as the temporary camera default. Pause repeated training and check that the dashboard can follow a known bird across multiple observations. Use a separate local farm for simulated records. Do not create fake events in production.
+Keep model1 as the temporary camera default. Pause repeated training and check that the dashboard can follow a known bird across multiple observations. Use a separate local farm for simulated records. Do not create fake events in production.
 
 1. **Identity and movement.** Start with a single identifiable quail and a fixed camera. Register a tag such as Q01. Link the visible track or use a verified visual marker. Enable **Save individual activity**. Compare a few minutes of the bird's actual motion with the timeline. Let it leave the frame naturally. A lost identity or a stopped camera should create a gap, never hours of inferred inactivity. Recheck the link on return.
 2. **Feeding.** If you have a kitchen scale and can observe one unambiguous visit, record before, after and external spill weights in **Weigh visit**. If measurement is unavailable leave intake unknown. The camera cannot weigh feed.
@@ -314,7 +314,7 @@ The downloader verifies the 12 selected ZIP members by CRC32. Source clips and J
 
 ### Expanded behaviour training
 
-The website still serves the original three-action preview, alongside the temporary YOLO11n `model4` trial for birds and eggs. The two research candidates below are local files. Their v2 and v3 suffixes are independent of the numbered YOLO detectors. None of these action predictions measure feed mass or diagnose illness.
+The website still serves the original three-action preview, alongside the temporary YOLO11n model1 trial for birds and eggs. The two research candidates below are local files. Their v2 and v3 suffixes are independent of the numbered YOLO detectors. None of these action predictions measure feed mass or diagnose illness.
 
 | Evaluation | Live preview | Behaviour v2 | Behaviour v3 |
 | --- | ---: | ---: | ---: |
@@ -415,7 +415,7 @@ In VS Code select **Python → Select Interpreter** and choose `.edge\Scripts\py
 | --- | --- |
 | `.\.edge\Scripts\python start.py` | Local dashboard with the locally selected browser detector. |
 | `.\.edge\Scripts\python start.py --camera` | Server webcam, Python tracking and automatic local reporting with the two baseline models. |
-| `.\.edge\Scripts\python start.py --camera --weights models/model4.pt` | Python camera with the current trial checkpoint. |
+| `.\.edge\Scripts\python start.py --camera --weights models/model1.pt` | Python camera with the current trial checkpoint. |
 | `.\.edge\Scripts\python start.py --port 8001` | Use a different port if 8000 is busy. Open the matching dashboard URL. |
 | `Invoke-RestMethod http://127.0.0.1:8000/health` | Check storage connectivity. |
 | `git status --short` | Inspect changes before committing. |
@@ -471,7 +471,7 @@ Use **0 = bird** and **1 = egg**. Draw one tight rectangle around each visible o
 .\.edge\Scripts\python vision/update_dataset.py --prepare-only
 
 # Alternative for future footage, use your trusted model for new proposals
-.\.edge\Scripts\python vision/update_dataset.py --prepare-only --weights models/model4.pt
+.\.edge\Scripts\python vision/update_dataset.py --prepare-only --weights models/model1.pt
 
 # Resume pending labels, or inspect saved labels with backups
 .\.edge\Scripts\python vision/annotate.py --dataset dataset/sources/shed
@@ -505,16 +505,48 @@ The command finds new footage under `videos/`, proposes boxes and opens the edit
 | `dataset/sources/shed/` | Editable farm labels, recording index, proposals, gallery and the reviewed snapshot used by camera checks and limited sharing. |
 | `dataset/sources/roboflow/` | Optional additional YOLO detection ZIPs. |
 | `dataset/sources/` | Original archives, task-specific research data and prepared subsets. Keep these for future rebuilds. Behaviour and identity labels have different meanings from detection boxes. |
-| `PoultrySense-T4.zip` | The one training ZIP to upload. Contains the same images and labels as the local dataset, the verified model4 checkpoint and source notes. |
-| `runs/` | Offline experiments and reports. Each run has its own checkpoint history. |
+| `PoultrySense-T4.zip` | The one training ZIP to upload. Contains the same images and labels as the local dataset, the quail study plan, pinned model14, reference model4, generic YOLO11n and source notes. |
+| `runs/` | Current model reports, plus the pre-reset import history in `history/legacy/`. |
 
 Make corrections to source labels first. The builder refuses to discard changed files in the generated YOLO folder. Back up edits and reconcile them with their source before rebuilding.
 
-The balanced December package has **904 training, 182 validation and 313 test images**. Training contains 2,300 bird boxes and 1,545 egg boxes, with 220 empty backgrounds. The 105 original shed training frames remain. The other recordings stay in their original validation and test splits. The test now includes 20 nest photos and 8 quail images from a reserved date. Only 11 test frames come from the shed, so the benchmark is provisional.
+### Current quail-first package
 
-The builder screened 3,009 candidate pairs. It preserves source labels and selects whole images. It sets source budgets, checks for near-duplicates, separates known recording groups, excludes photos with plastic eggs, sets aside a sideways outdoor source and flags unusually small, elongated or overlapping boxes. These checks cannot certify every object or prove that different recordings show independent scenes. The per-image decisions are in `dataset/yolo/audit.json`. Source labels remain in `dataset/sources`. The `prepared/roboflow` directory is a legacy experiment, not the balanced training set.
+The quail-v3 ZIP preserves the mixed split of **1,343 training, 212 validation and 313 test images**. The default fine-tune starts from model1 (original model14) with 936 training views, including 371 negatives and 125 views with at least four birds. The 169-image development subset excludes known overlapping night-cage clips and hen-specific bird examples. The complete validation split remains available for comparison. Hens have been deferred. The existing detector still reports bird and egg and can recognize hens.
+
+The study plan is in `dataset/yolo/study.json`. Inspect `vision/quail_study.py` when new related clips or hen recordings arrive. It combines known similar recording IDs and assumes newly reviewed shed footage is in scope. Public-source groupings are estimates. A crop is kept with its parent. Never treat a missed bird in a crowded frame as an empty scene.
+
+### Earlier 23 December training snapshot
+
+| Split | Images | Bird boxes | Egg boxes | Empty frames |
+|---|---:|---:|---:|---:|
+| Training | 1,324 | 2,941 | 1,917 | 371 |
+| Validation | 186 | 208 | 86 | 123 |
+| Test | 313 | 116 | 84 | 248 |
+
+
+The earlier crowded-scene review revised 75 older labels and set aside 22 unclear shed frames and 21 unclear public training photos. The validation and test labels were revised before this round of training. The new imports added four validation images and kept every prior evaluation pair in that revised version unchanged. Earlier tables use older references. Keep the test split for the final choice. Only 11 test images come from the shed.
+
+The builder screened 3,293 candidate pairs. It preserves original source files and records which images and crops enter the package. It sets source budgets, checks for near-duplicates, separates known recording groups, excludes photos with plastic eggs, sets aside a sideways outdoor source and flags unusually small, elongated or overlapping boxes. These checks cannot certify every object or prove that different recordings show independent scenes. The per-image decisions are in `dataset/yolo/audit.json`. Source labels remain in `dataset/sources`. The `prepared/roboflow` directory is a legacy experiment, not the balanced training set.
 
 The 57 new iNaturalist training photos have 60 bird and 8 egg boxes. They include CC BY-NC content. Keep the experiment private and academic. See `vision/field_quail.json` for each photo, observation link, author, license, hash and annotations. If these photos are missing after restoring the other inputs, run `.\.edge\Scripts\python vision/prepare_t4.py --field-quail` before opening the notebook.
+
+### Previous integrated detector experiment
+
+Model9 used the 904-image training set. The previous `integrated-v1` ZIP kept those 904 pairs and added 326. In that experiment, the 182 validation and 313 test pairs stayed unchanged. That historical comparison used model4 as its starting point. Do not randomly redistribute adjacent video frames. Use a fresh Colab session so it does not reuse an earlier ZIP in /content. Confirm the training count before starting.
+
+| Added training material | Images | Treatment |
+|---|---:|---|
+| [CageAwareEggDataset](https://huggingface.co/datasets/Fish916/CageAwareEggDataset) | 59 | Egg belt crops exclude hens without bird labels. Map class 2 to egg. |
+| [Conveyor eggs](https://www.kaggle.com/datasets/jonathanaguilara/huevos-de-gallina) | 10 | Convert egg outlines to boxes. Use cropped lanes with complete annotations. |
+| [ChickenDet](https://doi.org/10.5281/zenodo.20672799) | 34 | Use screened training photos from additional recordings. |
+| [Chicken Detection and Tracking](https://universe.roboflow.com/chickens/chicken-detection-and-tracking) | 13 | Use new hand labels instead of treating photos in the empty folder as negatives. |
+| Additional shed crops and nesting hens | 74 | Retain the original split of each recording. |
+| Additional backgrounds and people | 136 | Increase coverage of common false detections without using benchmark frames. |
+
+The ZIP records new source files and crop coordinates in `additional-training.json`. Keep the experiment private. Behaviour, identity and movement datasets retain their own tasks. Some raw quail-egg labels have displaced boxes. Only reviewed examples from that source enter training. Rerun `.\.edge\Scripts\python tests/roboflow_import.py` after rebuilding. The precise counts will change if you add new inputs.
+
+**Model9 decision.** On the same 313 test images the browser detected 62 of 95 birds and 48 of 84 eggs. Model4 detected 57 birds and 57 eggs. Model9 produced 14 false boxes on 248 negative images compared with three for model4. On eight quail test images it detected 16 of 21 birds compared with nine for model4. In a separate replay of 153 frames sampled from shed4 and shed5, model9 returned no egg boxes. Model4 returned an egg box on one frame in normal mode and on 27 frames at the preview threshold. This small replay cannot establish performance on other recordings. Model4 remains active. The owner PC has the comparison in `runs/model9/camera-comparison.json`. The original model9 input checksum applies to the earlier ZIP only.
 
 ### Add Roboflow datasets
 
@@ -536,11 +568,11 @@ One crowded chicken dataset contributes 27,817 of the 32,753 training bird boxes
 
 ### Run locally
 
-The selected checkpoint on this laptop is **model4** from the focused shedD run. The model2 ONNX file remains the browser graph template and rollback copy. Previous CSV and JSON measurements remain under `runs/`. Use a new run name each time.
+The selected checkpoint on this laptop is **model1**. The previous model4 is retained as reference for rollback. The packaged ONNX file remains the browser graph template. Previous CSV and JSON measurements remain under `runs/`. Use a new run name each time.
 
 ```powershell
 .\.edge\Scripts\python vision/monitor.py --source 0
-.\.edge\Scripts\python vision/train_detector.py --name nextRun --data yolo --start models/model4.pt --gentle --epochs 10 --rate 0.0002
+.\.edge\Scripts\python vision/train_detector.py --name nextRun --data yolo --start models/model1.pt --gentle --epochs 10 --rate 0.0002
 ```
 
 The yolo option trains on the entire unified training split. Resume an interrupted run with its original name and `--resume`. Training leaves the live detector unchanged.
@@ -560,13 +592,13 @@ Keep the ZIP, models and review report private. Review each source's terms befor
 
 ### Training handoff
 
-Use [PoultrySense_Colab.ipynb](PoultrySense_Colab.ipynb) and the single `PoultrySense-T4.zip`. The notebook loads model4 and keeps the test split separate. The return file is `PoultrySense-results.zip`. No other training ZIP is needed. Private source archives and station credentials stay on the owner PC.
+Use [PoultrySense_Colab.ipynb](PoultrySense_Colab.ipynb) and the single `PoultrySense-T4.zip`. The notebook fine-tunes model1 (original model14) and keeps the test split separate. The return file is `PoultrySense-results.zip`. No other training ZIP is needed. Private source archives and station credentials stay on the owner PC.
 
 On Windows run `.\.edge\Scripts\python vision/update_model.py --dry-run` from the project root to review the result without activation.
 
 **How negative images work**
 
-A picture with no target has a matching empty YOLO text file. The trainer penalizes bird or egg confidence at unmatched locations. The training set includes people and body parts because the camera previously flagged them as poultry. The unified T4 set has 220 negatives among 904 training images. The browser evaluation adds extra images and checks 143 validation negatives and 308 test negatives. Evaluation images never update the model.
+A picture with no target has a matching empty YOLO text file. The trainer penalizes bird or egg confidence at unmatched locations. The training set includes people and body parts because the camera previously flagged them as poultry. The unified T4 set has 371 negatives among 1,343 training images. The browser evaluation adds extra images and checks 143 validation negatives and 308 test negatives. Evaluation images never update the model.
 
 - If a person is holding an egg, label just the egg. Include all visible birds if present.
 - For a truly empty scene, delete wrong boxes and press **N**. For an ambiguous scene press **Space** to keep it pending.
@@ -580,7 +612,7 @@ Use the following from the project root on the owner PC with the current reviewe
 .\.edge\Scripts\python -m vision.public_archives
 .\.edge\Scripts\python -m vision.chickenverse_sample
 .\.edge\Scripts\python -m vision.study_mix --fetch-github
-.\.edge\Scripts\python vision/train_detector.py --name transferRepeat --data transfer --start models/model4.pt --epochs 5 --freeze 10 --rate 0.00015
+.\.edge\Scripts\python vision/train_detector.py --name transferRepeat --data transfer --start models/model1.pt --epochs 5 --freeze 10 --rate 0.00015
 .\.edge\Scripts\python -m vision.detector_gate --split val runs/detectors/transferRepeat/browser.onnx
 ~~~
 
@@ -593,9 +625,9 @@ On the owner PC, use the existing prepared `all` and `roboflow` splits and the C
 ~~~powershell
 .\.edge\Scripts\python -m vision.farm_sample
 .\.edge\Scripts\python -m vision.study_mix --farm
-.\.edge\Scripts\python vision/train_detector.py --name farmRepeat --data farm --gentle --start models/model4.pt --epochs 6 --freeze 10 --rate 0.00015
+.\.edge\Scripts\python vision/train_detector.py --name farmRepeat --data farm --gentle --start models/model1.pt --epochs 6 --freeze 10 --rate 0.00015
 .\.edge\Scripts\python -m vision.detector_gate --split val runs/detectors/farmRepeat/browser.onnx
-.\.edge\Scripts\python -m vision.detector_report runs/detectors/farmRepeat/browser.onnx --baseline models/model4.onnx
+.\.edge\Scripts\python -m vision.detector_report runs/detectors/farmRepeat/browser.onnx --baseline models/reference.onnx
 ~~~
 
 The `--gentle` option limits the initial learning rate for biases and reduces resizing during augmentation. Open `runs/detectors/comparison.html` locally to compare detections with the reference labels. Keep this report private because it includes shed photos. These commands leave the live detector unchanged.
@@ -653,16 +685,41 @@ The current detector training workflow includes the compatible labelled research
 
 Use [Google Colab](https://colab.research.google.com/) and the [project notebook](PoultrySense_Colab.ipynb). Both files for this run are in the project root. The dataset ZIP is intentionally excluded from Git.
 
+**No code changes are needed for ordinary training.** Leave `FINAL_TEST = False`. Both `candidate.pt` and `candidate.onnx` are included in the download either way. Set it to `True` only once after choosing the final model to include an extra evaluation on the test split. Changing the flag does not train for more epochs, improve the weights or deploy anything.
+
 1. Choose **File → Upload notebook** and open `PoultrySense_Colab.ipynb`.
 2. Choose **Runtime → Change runtime type → GPU**. Select a free GPU if available. Check the [Colab FAQ](https://research.google.com/colaboratory/faq.html) for allocation limits. The notebook stops when no GPU is available.
 3. Connect and run each cell in order using **Shift+Enter**. The first cells install dependencies and print the accelerator. Restart the runtime if the installer requests it.
-4. Upload **PoultrySense-T4.zip**. Expect **904 train / 182 validation / 313 test** for the December rebuild. The notebook checks the checkpoint hash before loading it. Keep credentials and raw videos private.
-5. Inspect the sample boxes. Correct significant errors locally and rebuild the ZIP before continuing.
-6. Run training. On a T4 the notebook continues from model4 for up to 45 epochs with patience 10, batch 16 and 416-pixel input. If memory runs out, reduce batch to 8 or 4. It selects a checkpoint on validation data. The held-out test is for final evaluation.
-7. Check the validation comparison and inspect the sample predictions. The notebook evaluates the usual best, last and periodic checkpoints using the same fixed thresholds. It favors the weaker class and penalizes background false alarms and bird-to-egg errors. Look for the selected filename and the full validation breakdown in `validation/checkpoints.yaml` inside the result ZIP. During experiments keep `FINAL_TEST = False`. Once the candidate is frozen, set it to `True` and run the final cell once to compare both checkpoints. Download **PoultrySense-results.zip** to Downloads. Keep this ZIP private because its plots may show your footage.
-8. Keep **PoultrySense-T4.zip** unchanged in the project root and retain the source folder until the comparison finishes. Use the next command on the PC that holds your numbered models.
+4. Upload **PoultrySense-T4.zip** from the project root in a fresh runtime. Match the SHA-256 against `Get-FileHash .\PoultrySense-T4.zip`. Keep the input ZIP unchanged until you have checked the output.
+5. Inspect sample annotations. Default settings are `QUAIL_FIRST = True`, `RUN_GROUPED_CV = True` and `FINAL_TEST = False`. With mixed-flock training enabled later by setting `QUAIL_FIRST = False`, the folds still describe the quail study only.
+6. Three validation runs each start from the generic YOLO11n weights and run eight fixed epochs. The three folds fit/score 654/255, 642/286 and 576/299 views in the current package. The 96 derived shed crops never score as independent images. Each of the other 840 views is scored once. See `validation/grouped_cv.json` for fold and pooled results. These scores measure a fresh model, not model14. If this exact study is already complete, you may skip it with `RUN_GROUPED_CV = False`.
+7. Separately fine-tune model1 (model14 inside the ZIP) at 416 pixels, batch 16, up to 20 epochs with patience six. Reduce batch size to eight if needed. Training replays difficult negatives, crowded birds and missed eggs using training examples only. Compare the selected checkpoint on the mixed validation set and inspect `validation/experiment.json` and `validation/camera_metrics.yaml`.
+8. Download **PoultrySense-results.zip**. Keep it private and use the evaluation command below. The model15 run from `PoultrySense-results (9).zip` already completed. Further training is paused while gathering new footage.
 
 ## Test and replace the detector
+
+### Model numbers
+
+Local and hosted detectors share the same numbers. Numbering restarted on 23 December 2026. Run `.\.edge\Scripts\python vision/update_model.py --list` to see the active local detector and the next available number.
+
+| Local file | Purpose |
+|---|---|
+| `models/model1.pt` and `models/model1.onnx` | The original model14 weights. Python, the dashboard and the hosted camera use model1. |
+| `models/reference.pt` and `models/reference.onnx` | Original model4, retained for comparison, training and rollback. |
+| `models/packaged.onnx` | The bundled fallback and trusted export graph, formerly model2. |
+| `models/scene14.onnx` and `models/behaviour.onnx` | Extra scene checks and the separate behaviour preview. |
+| `models/yolo11n.pt` and `models/poultry.pt` | General training seed and annotation fallback. |
+
+The next distinct import becomes **model2**. If approved, it will also be called **model2** on the live camera. A number is assigned even when the model fails validation. Only a passing, published model changes the hosted camera. Older reports use the original numbers. Keep `runs/history/legacy/`, the current `runs/model1/` and future import records with your backup. The T4 ZIP keeps `model14.pt` and `model4.pt` internally to preserve the checked training inputs. Leave those names alone.
+
+
+### How to check an export
+
+The final notebook cell now checks the selected checkpoint, the compact PyTorch file and the ONNX file on identical validation pixels. It compares the raw box coordinates and bird and egg scores before filtering. Export stops if the model shape changes, a value is invalid or the maximum differences exceed 0.10 input pixels or 0.001 confidence. The results ZIP includes `validation/export_check.json`. The Windows importer checks the report against the checkpoint, ONNX and dataset hashes before loading the normalized browser weights. Older ZIPs without this report still work. Always compare the actual browser detections too.
+
+**Earlier local audit.** On the previous 182 validation images, models 4 through 10 each gave the same per-image counts of matches, extra detections and misses before and after conversion on identical pixels. The largest difference was under 0.011 pixels and 0.000027 confidence. Reports are under `runs/history/legacy/model11/export-audit/`. This checks conversion fidelity. It cannot prove that every training label is correct or that a camera produces the same pixels as a saved JPEG.
+
+The YOLO training summary, exported checkpoint and browser report answer different questions. YOLO evaluates a range of score cutoffs, the notebook chooses a checkpoint at the camera cutoffs, and the browser resizes frames using a canvas. Compare the same checkpoint, images, thresholds and matching rules before drawing conclusions.
 
 ### One command after Colab
 
@@ -676,7 +733,7 @@ Or choose **Terminal → Run Task → PoultrySense · Import and compare latest 
 
 1. Finds the most recently modified `PoultrySense-results.zip` in your Downloads folder, including copies such as `PoultrySense-results (2).zip`. Use `--zip "D:\path\results.zip"` for a different location.
 2. Saves the checkpoint as `models/modelN.pt`, the browser export as `models/modelN.onnx` and reports under `runs/modelN/`. Only learned weights compatible with the bundled YOLO11n graph are accepted. The updater never executes the downloaded PyTorch checkpoint.
-3. Assigns the next number **on this PC at import**. Identical browser weights reuse their number, even if the ZIP was renamed. A model keeps its number when it loses the comparison. The general pretrained files `yolo11n.pt` and `poultry.pt` have separate jobs.
+3. Assigns the next number **on this PC at import**. Identical installed browser weights reuse their number, even if the ZIP was renamed. The updater identifies archived copies by hash and asks you to restore them before comparison. A model keeps its number when it loses the comparison. The general pretrained files `yolo11n.pt` and `poultry.pt` have separate jobs.
 4. Runs both browser detectors on the same validation frames. The terminal shows matches, extra detections, misses, precision, recall and F1. See `runs/modelN/val-vs-modelK.json` for the exact figures.
 5. Activates a passing detector. Stop and restart **Start camera** on each device to see the new model number beside the live counts. The browser always loads the chosen ONNX export. Python webcam workers still use the file selected with `--weights`.
 
@@ -686,16 +743,16 @@ The first check requires at least 10 shed validation images and labels for both 
 
 The updater then runs the mixed validation and held-out tests in Chrome. Each class must reach **95% precision** and **85% recall** on both splits. A single false box on a negative image blocks publication. The sensitive egg preview at 25% also has to stay clear. Missing benchmark files stop the update. Use the rebuild commands above first.
 
-The current browser benchmark has **202 validation images** and **365 test images**. The browser adds 20 validation faces, 60 test faces and 20 test hen-egg images to the expanded dataset. The 308 test negatives include people, head and leg crops, backgrounds and five plain colour frames. A negative image can produce several boxes. These are raw camera detections before tracking or daily production counting.
+The current browser benchmark has **232 validation images** and **365 test images**. The browser adds 20 validation faces, 60 test faces and 20 test hen-egg images to the expanded dataset. The 308 test negatives include people, head and leg crops, backgrounds and five plain colour frames. A negative image can produce several boxes. These are raw camera detections before tracking or daily production counting.
 
 ```powershell
-# Compare exports on validation. These diagnostic commands never activate a model.
-.\.edge\Scripts\python vision/detector_gate.py --split val models/model2.onnx models/model4.onnx
-.\.edge\Scripts\python vision/calibrate_detector.py models/model4.onnx
+# After importing a new model2, compare it with model1 on validation.
+.\.edge\Scripts\python vision/detector_gate.py --split val models/model1.onnx models/model2.onnx
+.\.edge\Scripts\python vision/calibrate_detector.py models/model2.onnx
 
 # Select a candidate on validation before using the held-out test.
-.\.edge\Scripts\python vision/detector_gate.py --split test models/model2.onnx models/model4.onnx
-.\.edge\Scripts\python vision/detector_report.py models/model4.onnx
+.\.edge\Scripts\python vision/detector_gate.py --split test models/model1.onnx models/model2.onnx
+.\.edge\Scripts\python vision/detector_report.py models/model2.onnx --baseline models/model1.onnx
 Start-Process .\runs\detectors\comparison.html
 ```
 
@@ -709,21 +766,21 @@ The diagnostic confidence sweep uses only validation images and leaves the camer
 
 # List the versions on this PC and compare a specific number
 .\.edge\Scripts\python vision/update_model.py --list
-.\.edge\Scripts\python vision/update_model.py --compare model5
+.\.edge\Scripts\python vision/update_model.py --compare model2
 
 # Independent held-out evaluation after choosing a model
-.\.edge\Scripts\python vision/update_model.py --test model5
+.\.edge\Scripts\python vision/update_model.py --test model2
 
 # See boxes on a video, then optionally try the webcam. Press Q to exit.
-.\.edge\Scripts\python vision/monitor.py --weights models/model4.pt --source "videos/egg1.mp4" --conf 0.36
-.\.edge\Scripts\python vision/monitor.py --weights models/model4.pt --source 0 --conf 0.36
+.\.edge\Scripts\python vision/monitor.py --weights models/model1.pt --source "videos/egg1.mp4" --conf 0.36
+.\.edge\Scripts\python vision/monitor.py --weights models/model1.pt --source 0 --conf 0.36
 ```
 
-Replace `model5` with the number assigned at import. Only open trusted `.pt` files. These preview commands keep counts out of the farm. Use `videos/egg1.mp4` for a quick check and a fresh clip in `videos/test/` for a more meaningful one. Look for false eggs in an empty nest, missed eggs next to each other, and extra boxes on crowded birds. Python and browser predictions can differ slightly. Use the browser validation report for the activation decision. Repeated tuning against the test set makes it less informative.
+Replace `model2` with the number assigned at import. Only open trusted `.pt` files. These preview commands keep counts out of the farm. Use `videos/egg1.mp4` for a quick check and a fresh clip in `videos/test/` for a more meaningful one. Look for false eggs in an empty nest, missed eggs next to each other, and extra boxes on crowded birds. Python and browser predictions can differ slightly. Use the browser validation report for the activation decision. Repeated tuning against the test set makes it less informative.
 
 ### Publishing and rollback
 
-The owner PC uses `MODEL_SITE=https://poultrysense.onrender.com` and the matching `ADMIN_TOKEN` in its private `.env`. For automated updates, only a passing browser model is uploaded to the farm. The updater checks the live version and checksum before publishing and verifies the download afterward. MongoDB keeps one active detector across farm resets and code deployments. The project ships with `model2` as its initial browser detector. No Git push or Render redeploy is needed for a new set of weights.
+The owner PC uses `MODEL_SITE=https://poultrysense.onrender.com` and the matching `ADMIN_TOKEN` in its private `.env`. For automated updates, only a passing browser model is uploaded to the farm. The updater checks the live version and checksum before publishing and verifies the download afterward. MongoDB keeps one active detector across farm resets and code deployments. The project ships with `packaged.onnx` as its initial browser detector. No Git push or Render redeploy is needed for a new set of weights.
 
 With `MODEL_SITE` absent, the command updates only the local SQLite-backed dashboard started by `start.py`. A training collaborator should use `--dry-run` and send the results ZIP to the owner privately. Never share the owner key. Keep private backups of `models/`, `runs/`, `.local/active-model.json`, `.local/previous-model.json` and your dataset. A fresh clone only has the packaged browser model.
 
@@ -736,20 +793,20 @@ If a network error interrupts verification, rerun the same command with the same
 **Local training option** · The local training folder is ready. On a CPU this can take substantially longer than Colab.
 
 ~~~powershell
-.\.edge\Scripts\python vision/train_detector.py --data yolo --start models/model4.pt --name myRun --gentle --epochs 10 --rate 0.0002
+.\.edge\Scripts\python vision/train_detector.py --data yolo --start models/model1.pt --name myRun --gentle --epochs 10 --rate 0.0002
 ~~~
 
 ### Current model and limitations
 
-Model14 is the temporary detector by owner decision. The previous model4 is available for rollback. Model15 remains offline. The release requirements apply to every future replacement. The offline comparison takes bird boxes from the named detector and egg boxes from model4 on identical frames. An actual two-model camera would require loading both models and running both inferences.
+Both cameras use model1, formerly model14. The previous model4 is available for rollback as `reference.onnx`. The original model15 was retired. The release requirements apply to every future replacement. The offline comparison takes bird boxes from the named detector and egg boxes from model4 on identical frames. An actual two-model camera would require loading both models and running both inferences.
 
 #### Model14 validation study on 23 December 2026
 
-The browser trial uses the same model14 weights as Standard. For each sampled frame it checks the original view, a mirror image and smaller versions of both. Two ridge classifiers on frozen MobileNetV3 Small features check whether the scene contains poultry or eggs and specifically whether birds are present. The classifiers were fitted on 1,343 training images, including 371 negatives. The Python camera still runs the base detector.
+The browser trial uses the same model1 weights as Standard. For each sampled frame it checks the original view, a mirror image and smaller versions of both. Two ridge classifiers on frozen MobileNetV3 Small features check whether the scene contains poultry or eggs and specifically whether birds are present. The classifiers were fitted on 1,343 training images, including 371 negatives. The Python camera still runs the base detector.
 
 | 232 mixed validation images | Bird precision / recall | Egg precision / recall | Normal / sensitive false boxes on 143 negatives |
 |---|---|---|---|
-| Standard model14 | 82.5% / 63.4% | 100% / 76.0% | 6 / 2 |
+| Standard model1 | 82.5% / 63.4% | 100% / 76.0% | 6 / 2 |
 | Experimental in Chrome | 89.5% / 65.9% | 100% / 79.5% | 0 / 0 |
 
 Chrome matched 162 of 246 birds and 116 of 146 eggs. It produced 19 extra bird boxes in scenes with targets. No bird overlapped a predicted egg by the benchmark criterion. These are validation results from repeated development trials. The final test remains unused in this study. The trial still falls short of 95% precision and 85% recall for each class. Normal and sensitive preview counts overlap and are measured separately. Real phone performance depends on the device.
@@ -764,7 +821,7 @@ An offline eight-view run with additional crops matched 175 birds and 118 eggs, 
 .\.edge\Scripts\python -B -m vision.zoom_study
 ~~~
 
-Use the project root, matching validation data, saved Standard benchmark and private model14 export. The first two commands rebuild the offline study. Export writes `models/scene14.onnx` locally. Back up the pinned file first. Check the browser worker with `vision.check_scene` and read `runs/model14/view-study/browser-val.json`. The final command is an optional offline comparison. Keep weights and reports private. Browser trials require the exact verified scene file and model14 export. None of these commands publishes a model.
+Use the project root, matching validation data, saved Standard benchmark and private model1 export. The first two commands rebuild the offline study. Export writes `models/scene14.onnx` locally. Back up the pinned file first. Check the browser worker with `vision.check_scene` and read `runs/model1/view-study/browser-val.json`. The final command is an optional offline comparison. Keep weights and reports private. Browser trials require the exact verified scene file and model14 export. None of these commands publishes a model.
 
 #### Earlier face and background benchmark
 
@@ -781,9 +838,9 @@ Use the project root, matching validation data, saved Standard benchmark and pri
 
 Model4 still found the most birds with the fewest false boxes, tied on false boxes with the Colab weight transfer. 7B reduced false boxes on head crops from 88 to zero and leg crops from 48 to one compared with original model7. These counts are specific to the test set. No variant qualified for release.
 
-**Model4 fine-tune** · The owner PC trained model4N for seven epochs on 600 images, including 304 negatives and the extra ChickenDet and COCO photos. On the 365-image camera test it found 43 of 74 birds and 48 of 83 eggs, with nine false boxes on the 308 negative images. Original model4 found 47 birds and 56 eggs with three false boxes. The candidate stays offline under `runs/detectors/model4N/`. The T4 notebook starts from original model4.
+**Model4 fine-tune** · The owner PC trained model4N for seven epochs on 600 images, including 304 negatives and the extra ChickenDet and COCO photos. On the 365-image camera test it found 43 of 74 birds and 48 of 83 eggs, with nine false boxes on the 308 negative images. Original model4 found 47 birds and 56 eggs with three false boxes. The candidate stays offline under `runs/detectors/model4N/`. That T4 notebook started from original model4.
 
-### Balanced model4 trials
+### Historical balanced model4 trials
 
 The local CPU trials used the Chrome detector at 416 pixels, confidence 0.36 for birds and 0.60 for eggs, with one-to-one matching at 0.50 IoU. All 495 validation and test image/label pairs were identical across the two builds. This is a reused development benchmark. It does not measure accuracy across new farms.
 
@@ -801,18 +858,18 @@ A ran for six epochs on 847 training photos before the field supplement. B train
 | model4 | 67.9% / 60.0% | 95.0% / 67.9% | 3 |
 | balance4C | 65.9% / 63.2% | 94.4% / 60.7% | 6 |
 
-Keep model4. The normal-mode error on `shed_shed5_0000810.jpg` scored 0.629. Raising the egg cutoff to 0.65 lost five true test detections. The updated release check flags egg predictions overlapping labeled birds without a matching egg. Keep real eggs and birds together in future recordings, including empty trays, different birds, lighting and distances. Reserve unseen sessions for field testing.
+That earlier trial retained model4. The normal-mode error on `shed_shed5_0000810.jpg` scored 0.629. Raising the egg cutoff to 0.65 lost five true test detections. The updated release check flags egg predictions overlapping labeled birds without a matching egg. Keep real eggs and birds together in future recordings, including empty trays, different birds, lighting and distances. Reserve unseen sessions for field testing.
 
 Run a local validation comparison from the project root. The files in `runs/detectors/camera_audit` include predictions and source breakdowns. Use `--test` only after freezing a candidate.
 
 ```powershell
-.\.edge\Scripts\python -m vision.audit_camera models/model4.onnx
+.\.edge\Scripts\python -m vision.audit_camera models/reference.onnx
 .\.edge\Scripts\python -m vision.audit_camera runs/detectors/balance4C/browser.onnx
 ```
 
 ### Earlier CPU studies
 
-The current T4 archive has 904 training images. The smaller CPU trials below used separate mixes.
+The earlier 23 December T4 archive had 1,324 training images. The smaller CPU trials below used separate mixes.
 
 - **7A** scored 354 training backgrounds with model7. It selected the 179 that produced false bird boxes and 49 easier examples, then trained on 514 images for seven epochs.
 - **7B** added 125 screened [COCO 2017](https://cocodataset.org/#download) photos from a separate public pool and 32 more [ChickenDet](https://doi.org/10.5281/zenodo.20672799) training photos. With 179 difficult negatives and other bird and egg training photos this gives 600 images. The detector trained for eight epochs with the first 22 layers frozen. COCO sources, licence IDs and links are in `dataset/sources/detection/coco_people/credits.json`. The [annotation mirror](https://huggingface.co/datasets/merve/coco) calls the public split val2017. In PoultrySense these extra images are for training only. Do not report scores on COCO val2017 as independent evaluation.
@@ -853,7 +910,7 @@ Use new run names on later attempts and compare their browser exports on validat
 
 None passed the release criteria. Model4 remains the temporary selection. The per-model reports are in `runs/detectors/modelN/val-gate.json`. The older measurements below describe previous dataset versions.
 
-**Expanded camera test** · The app serves model4 (shedD) as an explicitly authorized temporary trial. It has not reached the release thresholds. The 365-image test is deliberately rich in negative examples. It measures the camera worker at the default settings, before tracking or counting. Results on this mix depend on how many empty and occupied scenes are included.
+**Expanded camera test** · This earlier trial served model4 (shedD). It has not reached the release thresholds. The 365-image test is deliberately rich in negative examples. It measures the camera worker at the default settings, before tracking or counting. Results on this mix depend on how many empty and occupied scenes are included.
 
 | Detector | Bird precision | Bird recall | Egg precision | Egg recall | False boxes on 308 negatives |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -868,9 +925,9 @@ The focused run **shedD** stopped at epoch eight and retained epoch five. It sco
 
 #### What the Roboflow trial changed
 
-The CPU trial trained on 446 images, including the new Roboflow quails. Its best epoch was three. The trainer stopped at six after three epochs without improvement. The current notebook starts with model4.
+The CPU trial trained on 446 images, including the new Roboflow quails. Its best epoch was three. The trainer stopped at six after three epochs without improvement. That earlier notebook started with model4.
 
-| Check | Live model4 | Roboflow trial |
+| Check | Earlier model4 | Roboflow trial |
 | --- | ---: | ---: |
 | Quail boxes matched on 17 labelled Roboflow test images | 21 of 47 | 37 of 47 |
 | Bird precision on mixed validation | 77.8% | 61.9% |
@@ -885,7 +942,7 @@ On the 11 shed test frames, all 19 extra model4 bird boxes overlapped a referenc
 
 The most valuable additions are new camera angles, clearly labelled crowded quails, and empty views taken with the intended camera. Keep whole recording sessions together. For the next independent test, set aside fresh recordings before choosing thresholds or training.
 
-Open the local comparison with `Start-Process .\runs\detectors\comparison.html`. Check the 25 validation frames with the arrow keys. The reference labels may also have errors. Use the label editor to correct training and validation data, then regenerate the exports. To regenerate the visual comparison for shedD, run `.\.edge\Scripts\python vision/detector_report.py models/model4.onnx`.
+Open the local comparison with `Start-Process .\runs\detectors\comparison.html`. Check the 25 validation frames with the arrow keys. The reference labels may also have errors. Use the label editor to correct training and validation data, then regenerate the exports. To regenerate the visual comparison for the new model2 after validating both detectors, run `.\.edge\Scripts\python vision/detector_report.py models/model2.onnx --baseline models/model1.onnx`.
 
 #### Earlier shed-only comparison
 
@@ -917,7 +974,7 @@ To report counts to the original hosted farm from a separate Python camera worke
 ```powershell
 $env:FARM_URL = 'https://poultrysense.onrender.com'
 $env:DEVICE_TOKEN = ((Get-Content .env | Where-Object { $_ -match '^DEVICE_TOKEN=' }) -split '=', 2)[1].Trim()
-.\.edge\Scripts\python vision/monitor.py --weights models/model4.pt --source 0 --select-nest --publish
+.\.edge\Scripts\python vision/monitor.py --weights models/model1.pt --source 0 --select-nest --publish
 Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
 ```
 

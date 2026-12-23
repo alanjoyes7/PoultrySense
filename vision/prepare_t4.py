@@ -1,4 +1,4 @@
-"""Build one private Colab upload using verified model4 and YOLO detection ZIPs."""
+"""Build one private Colab upload using verified weights and YOLO detection ZIPs."""
 
 import argparse
 import hashlib
@@ -8,6 +8,7 @@ import math
 import re
 import subprocess
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -388,6 +389,17 @@ def summary(package):
     return splits
 
 
+def retry_rename(source, destination):
+    """A Windows indexer can briefly keep a freshly written folder open."""
+    for delay in (0.1, 0.25, 0.5, 1, 2, 3):
+        try:
+            source.rename(destination)
+            return
+        except PermissionError:
+            time.sleep(delay)
+    source.rename(destination)
+
+
 def publish(root, stage, package):
     """Replace only a verified, generated view. Refuse to discard manual edits."""
     dest = root / "PoultrySense-T4.zip"
@@ -421,6 +433,7 @@ def publish(root, stage, package):
                 "poultry.yaml",
                 "training.json",
                 "audit.json",
+                "study.json",
             ):
                 path = pending / name
                 if not path.resolve().is_relative_to(pending.resolve()):
@@ -432,15 +445,15 @@ def publish(root, stage, package):
     (pending / "checksums.json").write_text(json.dumps(checksums, indent=2))
     old = stage / "old"
     if target.exists():
-        target.rename(old)
+        retry_rename(target, old)
     try:
-        pending.rename(target)
+        retry_rename(pending, target)
         package.replace(dest)
     except OSError:
-        if target.exists():
-            target.rename(pending)
+        if target.exists() and not pending.exists():
+            retry_rename(target, pending)
         if old.exists():
-            old.rename(target)
+            retry_rename(old, target)
         raise
 
 
@@ -453,9 +466,9 @@ def build(root=ROOT):
     inbox = raw / "roboflow"
     inbox.mkdir(parents=True, exist_ok=True)
     archives = latest_exports(inbox)
-    weights = root / "models/model4.pt"
+    weights = root / "models/reference.pt"
     if sha(weights) != TRUSTED_PT:
-        raise ValueError("Restore the verified model4.pt checkpoint before packaging.")
+        raise ValueError("Restore the verified reference.pt checkpoint before packaging.")
     (root / ".local").mkdir(exist_ok=True)
     with TemporaryDirectory(dir=root / ".local", prefix="colab-") as td:
         stage = Path(td)
@@ -477,6 +490,20 @@ def build(root=ROOT):
                 print(archive.name, dict(counts))
                 log.append(f"{archive.name} {sha(archive)} {dict(counts)}")
             additional_sources(root, out, seen)
+            if __package__:
+                from .integrate_detector import integrate
+            else:
+                from integrate_detector import integrate
+            integrated = integrate(root, out, seen, origins)
+            print("Extra training candidates", dict(integrated))
+            log.extend(
+                [
+                    "Fei Shi and Weihong Ma, CageAwareEggDataset, CC BY 4.0. Channel 2 egg belt crops only. https://huggingface.co/datasets/Fish916/CageAwareEggDataset",
+                    "Jonathan Aguilar, Huevos de gallina, cropped training polygons converted to boxes. https://www.kaggle.com/datasets/jonathanaguilara/huevos-de-gallina",
+                    "Mohamed Traore, Chicken Detection and Tracking v2, public domain. New hand labels on selected training photos. https://universe.roboflow.com/chickens/chicken-detection-and-tracking",
+                    "Additional ChickenDet training photos only. File provenance and crop windows in additional-training.json.",
+                ]
+            )
             log.extend(
                 [
                     "ChickenDet training photos and labels, ChickenVerse, CC BY-NC-SA 4.0 https://doi.org/10.5281/zenodo.20672799",
@@ -501,11 +528,15 @@ def build(root=ROOT):
         with ZipFile(tmp) as src:
             splits = summary(src)
         with ZipFile(tmp, "a") as out:
+            if __package__:
+                from .quail_study import package
+            else:
+                from quail_study import package
             info = {
                 "version": 1,
-                "checkpoint": "model4.pt",
                 "splits": splits,
                 "audit": audit,
+                **package(root, out),
             }
             out.writestr(ZipInfo("training.json"), json.dumps(info, indent=2))
             if sum(e.file_size for e in out.infolist()) > 4_000_000_000:

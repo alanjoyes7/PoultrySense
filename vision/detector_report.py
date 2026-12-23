@@ -41,7 +41,7 @@ def make_report(candidate, active):
     frames = Frames("val")
     labels = {k: v for k, v in frames.labels.items() if frames.sources[k] == "shed"}
     name = candidate.parent.name if candidate.name == "browser.onnx" else candidate.stem
-    if name == "model4" and not (REPORT / name / "val-gate.json").exists():
+    if name == "reference" and not (REPORT / name / "val-gate.json").exists():
         name = "shedD"  # predictions() verifies the export against its measured hash
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
@@ -98,7 +98,7 @@ def make_report(candidate, active):
             ):
                 continue
             m = data["scores"]
-            if path.parent.name == "shedD" and (REPORT / "model4" / path.name).exists():
+            if path.parent.name == "shedD" and (REPORT / "reference" / path.name).exists():
                 continue
             cells = [display_name(path.parent.name)]
             for k in ("bird", "egg"):
@@ -161,6 +161,6 @@ document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(1);if(e.key
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--baseline", type=Path, default=ROOT / "models/model2.onnx")
+    parser.add_argument("--baseline", type=Path, default=ROOT / "models/packaged.onnx")
     args = parser.parse_args()
     make_report(args.candidate, args.baseline)

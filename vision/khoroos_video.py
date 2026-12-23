@@ -165,13 +165,13 @@ def analyse(path, output, detector, actions, device, seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("videos", type=Path, nargs="+")
-    parser.add_argument("--weights", type=Path, default=Path("models/model4.pt"))
+    parser.add_argument("--weights", type=Path, default=Path("models/reference.pt"))
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--seconds", type=float, default=10)
     parser.add_argument("--out", type=Path, default=Path("runs/khoroos/review"))
     args = parser.parse_args()
     if hashlib.sha256(args.weights.read_bytes()).hexdigest() != MODEL4:
-        raise ValueError("Expected the verified model4.pt for this benchmark")
+        raise ValueError("Expected the verified reference.pt for this benchmark")
     from khoroos.models.action import ActionRecognizer
     from ultralytics import YOLO
 

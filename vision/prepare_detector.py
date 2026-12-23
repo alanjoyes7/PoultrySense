@@ -196,8 +196,35 @@ def carton(data):
         )
 
 
+def crop_labels(boxes, width, height, window):
+    """Use the exact pixel window. Skip an entire view if it leaves a sliver."""
+    x0, y0, x1, y1 = window
+    cw, ch = x1 - x0, y1 - y0
+    fixed = []
+    for k, x, y, a, b in boxes:
+        left = max((x - a / 2) * width, x0)
+        right = min((x + a / 2) * width, x1)
+        top = max((y - b / 2) * height, y0)
+        bottom = min((y + b / 2) * height, y1)
+        w, h = right - left, bottom - top
+        if w <= 0 or h <= 0:
+            continue
+        if min(w, h) < 3 or w * h < 0.45 * a * width * b * height:
+            return []
+        fixed.append(
+            (
+                k,
+                ((left + right) / 2 - x0) / cw,
+                ((top + bottom) / 2 - y0) / ch,
+                w / cw,
+                h / ch,
+            )
+        )
+    return fixed
+
+
 def crop_views(data):
-    """Extra crop per training frame. Preserve partial boxes with visible area."""
+    """Add at most one fully labelled view per training frame."""
     source = ROOT / "dataset/sources/shed"
     rng = np.random.default_rng(134)
     for sample in list(data.manifest):
@@ -215,25 +242,11 @@ def crop_views(data):
             continue
         size = float(rng.uniform(0.67, 0.92))
         u, v = rng.uniform(0, 1 - size, size=2)
-        cropped = image[
-            int(h * v) : int(h * (v + size)), int(w * u) : int(w * (u + size))
-        ]
-        fixed = []
-        for k, x, y, a, b in boxes:
-            l, t = max(x - a / 2, u), max(y - b / 2, v)
-            r, d = min(x + a / 2, u + size), min(y + b / 2, v + size)
-            if r <= l or d <= t or (r - l) * (d - t) < 0.23 * a * b:
-                continue
-            fixed.append(
-                (
-                    k,
-                    ((l + r) / 2 - u) / size,
-                    ((t + d) / 2 - v) / size,
-                    min(1.0, (r - l) / size),
-                    min(1.0, (d - t) / size),
-                )
-            )
+        x0, x1 = int(w * u), int(w * (u + size))
+        y0, y1 = int(h * v), int(h * (v + size))
+        fixed = crop_labels(boxes, w, h, (x0, y0, x1, y1))
         if fixed:
+            cropped = image[y0:y1, x0:x1]
             data.put("train", "shedcrop", label.stem, cropped, fixed, sample["group"])
 
 

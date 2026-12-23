@@ -30,6 +30,8 @@ shed_dataset/
 *.webm
 *.m4v
 *.onnx
+!models/packaged.onnx
+!models/behaviour.onnx
 *.safetensors
 *.pem
 *.key

@@ -263,8 +263,8 @@
     {
       "id": "model",
       "type": "promptString",
-      "description": "Trusted checkpoint name without extension, e.g. model4",
-      "default": "model4"
+      "description": "Trusted checkpoint name without extension, e.g. model1",
+      "default": "model1"
     },
     {
       "id": "source",

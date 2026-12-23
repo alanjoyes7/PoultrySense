@@ -115,7 +115,10 @@ def test_live_detector(cloud, tmp_path, monkeypatch):
     import onnx
     import requests
     import model_store as store
+    from vision import update_model
     from vision.update_model import SITE, hosted_upload
+
+    monkeypatch.setattr(update_model, "RUNS", tmp_path / "runs")
 
     endpoint = "/api/mobile/model"
     base = store.packaged()
@@ -148,7 +151,18 @@ def test_live_detector(cloud, tmp_path, monkeypatch):
     assert cloud.put(endpoint, headers=headers, content=candidate).status_code == 409
     assert cloud.post("/api/reset", headers=admin, json={"confirmation": "RESET"}).is_success
     assert cloud.get(endpoint, headers=admin).content == candidate
-    hosted_upload(target, base, payload)
+    # Renaming identical normalized weights changes only the identifier.
+    renamed = dict(target, version="model1")
+    hosted_upload(target, renamed, candidate)
+    assert cloud.get(endpoint + "/info", headers=admin).json() == renamed
+    assert cloud.get(endpoint, headers=admin).headers["X-Model-Version"] == "model1"
+    assert cloud.get(endpoint, headers=admin).content == candidate
+    reserved = {**headers, "If-Match": renamed["sha256"], "X-Model-Version": "reference"}
+    assert cloud.put(endpoint, headers=reserved, content=candidate).status_code == 409
+    next_model = dict(base, version="model2")
+    hosted_upload(renamed, next_model, payload)
+    assert cloud.get(endpoint + "/info", headers=admin).json() == next_model
+    hosted_upload(next_model, base, payload)
     assert cloud.get(endpoint, headers=admin).content == payload
 
 

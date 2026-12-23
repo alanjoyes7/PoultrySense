@@ -100,11 +100,11 @@ def compare(paths, split, *, t4=False):
     dest.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         chrome = pw.chromium.launch(channel="chrome")
-        for index, path in enumerate([ROOT / "models/model4.onnx", *paths]):
+        for index, path in enumerate([ROOT / "models/reference.onnx", *paths]):
             model = path.parent.name if path.name == "browser.onnx" else path.stem
-            if index and model == "model4":
+            if index and model == "reference":
                 raise ValueError(
-                    "Use a distinct candidate name, model4 is the baseline"
+                    "Use a distinct candidate name, reference is the baseline"
                 )
             weights = path.read_bytes()
             sha = hashlib.sha256(weights).hexdigest()
@@ -150,7 +150,7 @@ def compare(paths, split, *, t4=False):
             for mode in ("alone", "pair") if index else ("alone",):
                 outcome = report[mode]
                 scores = outcome["scores"]
-                name = model if mode == "alone" else model + " birds + model4 eggs"
+                name = model if mode == "alone" else model + " birds + reference eggs"
                 print(
                     f"{split} | {name} | "
                     + " | ".join(

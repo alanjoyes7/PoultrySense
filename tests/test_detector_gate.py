@@ -1,5 +1,6 @@
 """Regression checks for detector releases. No camera, model or cloud needed."""
 
+import json
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -7,6 +8,7 @@ import pytest
 
 from vision import update_model
 from vision.calibrate_detector import scan
+from vision.compare_pair import T4Frames, combine, evaluate
 from vision.detector_gate import rejection, summarize
 
 
@@ -43,6 +45,47 @@ def test_distinct_negative_modes():
     assert rejection(dict(baseline(), false_boxes=1))
     assert rejection(dict(baseline(), negative_frames=0))
     assert rejection(dict(baseline(), egg_check_false_boxes=1))
+
+
+def test_pair_uses_current_zip_and_preserves_egg_errors(tmp_path):
+    path = tmp_path / "sample.zip"
+    digest = update_model.store.digest
+    records = {}
+    with ZipFile(path, "w") as z:
+        for source, label in [
+            ("quail", b"0 0.5 0.5 0.5 0.5"),
+            ("shed", b"0 0.5 0.5 0.5 0.5\n1 0.1 0.1 0.1 0.1"),
+            ("head", b""),
+        ]:
+            key = f"images/test/{source}.jpg"
+            data = source.encode()
+            records[key] = {
+                "split": "test",
+                "source": source,
+                "image": digest(data),
+                "label": digest(label),
+            }
+            z.writestr(key, data)
+            z.writestr(f"labels/test/{source}.txt", label)
+        z.writestr("audit.json", json.dumps({"records": records}))
+    with pytest.raises(ValueError, match="held out"):
+        T4Frames("train", path)
+    frames = T4Frames("test", path)
+    assert frames.read("images/test/quail.jpg") == b"quail"
+    bird = {"x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5, "score": 0.7, "egg": False}
+    eggs = {key: [] for key in frames.labels}
+    eggs["images/test/quail.jpg"] = [dict(bird, egg=True)]
+    birds = {key: [bird] for key in frames.labels}
+    result = evaluate(frames, combine(birds, eggs))
+    assert result["by_source"]["quail"]["bird_matches"] == 1
+    assert result["birds_as_eggs"] == 1
+    assert result["false_boxes"] == result["affected_negative_frames"] == 1
+    assert result["scores"]["egg"]["missed"] == 1
+    with ZipFile(path, "a") as z:
+        z.writestr("images/test/extra.jpg", b"extra")
+        z.writestr("labels/test/extra.txt", b"")
+    with pytest.raises(ValueError, match="manifest"):
+        T4Frames("test", path)
 
 
 def test_expanded_training_identity(tmp_path, monkeypatch):

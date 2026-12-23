@@ -6,17 +6,24 @@ import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from vision.prepare_t4 import TRUSTED_PT, categories, latest_exports, remap, sha
-from vision.selection import selected_weights
 from vision.update_model import training_archive_matches
 
 
 def verify():
+    from vision.prepare_t4 import retry_rename
+
+    source = Mock()
+    source.rename.side_effect = [PermissionError(), None]
+    with patch("vision.prepare_t4.time.sleep"):
+        retry_rename(source, "published")
+    assert source.rename.call_count == 2
     with tempfile.TemporaryDirectory() as folder:
         inbox = Path(folder)
         for filename, workspace, version in [
@@ -54,6 +61,24 @@ def verify():
         except ValueError:
             continue
         raise AssertionError("Invalid box accepted")
+    import numpy as np
+
+    from vision.integrate_detector import crop, egg_box
+    from vision.prepare_detector import crop_labels
+
+    sample = np.zeros((100, 100, 3), dtype=np.uint8)
+    egg = egg_box("0 0.3 0.3 0.7 0.3 0.7 0.7 0.3 0.7")
+    assert crop(sample, [egg], (0, 0, 50, 100)) is None
+    _, boxes = crop(sample, [egg], (10, 10, 90, 90))
+    assert np.allclose(boxes, [[0.5, 0.5, 0.5, 0.5]])
+    # Keep an intact bird, reject the whole view if a second bird would
+    # be visible with no label, and clip against the actual pixel window.
+    birds = [(0, 0.25, 0.5, 0.2, 0.4), (0, 0.8, 0.5, 0.4, 0.4)]
+    assert not crop_labels(birds, 100, 50, (0, 0, 70, 50))
+    assert np.allclose(
+        crop_labels(birds, 100, 50, (0, 0, 80, 50)),
+        [(0, 0.3125, 0.5, 0.25, 0.4), (0, 0.875, 0.5, 0.25, 0.4)],
+    )
     target = ROOT / "PoultrySense-T4.zip"
     assert training_archive_matches(
         sha(target), sha(ROOT / "dataset/sources/shed/reviewed.zip")
@@ -65,7 +90,7 @@ def verify():
         assert (
             hashlib.sha256(merged.read("model4.pt")).hexdigest()
             == TRUSTED_PT
-            == sha(selected_weights())
+            == sha(ROOT / "models/reference.pt")
         )
         from vision.prepare_t4 import summary
 
@@ -87,6 +112,94 @@ def verify():
             assert hashlib.sha256(merged.read(filename)).hexdigest() == row["image"]
             label = f"labels/{split}/{Path(filename).stem}.txt"
             assert hashlib.sha256(merged.read(label)).hexdigest() == row["label"]
+        from vision.quail_study import GENERIC, MODEL14, RECIPE, plan
+
+        assert manifest["recipe"] == RECIPE and manifest["checkpoint"] == "model14.pt"
+        assert (
+            hashlib.sha256(merged.read("model14.pt")).hexdigest()
+            == MODEL14
+            == sha(ROOT / "models/model1.pt")
+        )
+        assert hashlib.sha256(merged.read("yolo11n.pt")).hexdigest() == GENERIC
+        raw = merged.read("study.json")
+        assert raw == (ROOT / "dataset/yolo/study.json").read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == manifest["study_sha256"]
+        study = json.loads(raw)
+        assert study == plan(audit["records"])
+        assert (
+            study["folds"] == manifest["folds"]
+            and study["training"] == manifest["focus"]
+        )
+        seen_groups = {}
+        for key, row in study["rows"].items():
+            assert kept[key]["split"] == "train"
+            assert (
+                seen_groups.setdefault(kept[key]["group"], row["fold"]) == row["fold"]
+            )
+            assert not kept[key]["birds"] or kept[key]["source"] in {
+                "quail",
+                "fieldquail",
+                "shed",
+                "shedcrop",
+            }
+        assert len(study["folds"]) == 3
+        assert all(kept[n]["split"] == "val" for n in study["selection"])
+        assert sum(f["validation"]["images"] for f in study["folds"]) == sum(
+            kept[n]["source"] != "shedcrop" for n in study["rows"]
+        )
+        review = audit["shed_review"]
+        assert review == manifest["audit"]["shed_review"]
+        if review:
+            shed = ROOT / "dataset/sources/shed"
+            index = shed / "label-review.json"
+            assert review["sha256"] == sha(index)
+            original = json.loads(index.read_text())
+            assert review["held"] == len(original["held"])
+            revised = {
+                Path(k).stem.removeprefix("shed_"): v
+                for k, v in audit["records"].items()
+                if v.get("review") == "shed-v2"
+            }
+            assert revised.keys() == original["revised"].keys()
+            assert Counter(r["split"] for r in revised.values()) == review["revised"]
+            for stem, row in revised.items():
+                split = row["split"]
+                assert row["source"] == "shed"
+                label = (shed / "labels" / split / (stem + ".txt")).read_text()
+                assert (
+                    hashlib.sha256(label.encode()).hexdigest()
+                    == original["revised"][stem]["label"]
+                )
+                if "excluded" not in row:
+                    packed = merged.read(f"labels/{split}/shed_{stem}.txt").decode()
+                    assert list(map(float, packed.split())) == list(
+                        map(float, label.split())
+                    )
+            for name in kept:
+                assert Path(name).stem.split("_", 1)[-1] not in original["held"]
+        held = json.loads((ROOT / "vision/held_quail.json").read_text())
+        assert not any(
+            r["image"] in held for r in kept.values() if r["split"] == "train"
+        )
+        shed = ROOT / "dataset/sources/shed"
+        flags = shed / "review-flags.json"
+        if flags.exists():
+            for stem, flag in json.loads(flags.read_text()).items():
+                if sha(shed / "labels/train" / (stem + ".txt")) == flag["label"]:
+                    for prefix in ("shed_", "shedcrop_"):
+                        assert f"images/train/{prefix}{stem}.jpg" not in kept
+        provenance = json.loads(merged.read("additional-training.json"))
+        for path, meta in kept.items():
+            if meta["source"] not in {"flock", "road", "belt", "conveyor"}:
+                continue
+            entry = provenance[Path(path).stem]
+            assert entry["source"] == meta["source"] and meta["split"] == "train"
+            if meta["source"] in {"belt", "conveyor"}:
+                assert meta["eggs"] > 0 and meta["birds"] == 0
+                x, y, right, bottom = entry["window"]
+                assert 0 <= x < right and 0 <= y < bottom
+            else:
+                assert meta["birds"] > 0 and meta["eggs"] == 0
         if "fieldquail" in audit["training_by_source"]:
             credits = json.loads(merged.read("field-quail-credits.json"))
             for path, row in kept.items():

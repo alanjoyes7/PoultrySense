@@ -9,7 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / "models"
-DEFAULT = "model2"
+DEFAULT = "packaged"
+REFERENCE = "reference"
+REFERENCE_SHA = "83f706076a703b734f24f0dfecae896350588b0ea9f5df1b00b67b533c6bcafe"
 POINTER = ROOT / ".local" / "active-model.json"
 MAX_BYTES = 14 * 1024**2
 VERSION = r"model[1-9][0-9]{0,8}"
@@ -20,8 +22,8 @@ def digest(data):
 
 
 def model_path(version):
-    if not re.fullmatch(VERSION, version):
-        raise ValueError("Use a numbered model such as model3.")
+    if version not in (DEFAULT, REFERENCE) and not re.fullmatch(VERSION, version):
+        raise ValueError("Use a numbered model such as model1.")
     return MODELS / f"{version}.onnx"
 
 
@@ -91,6 +93,8 @@ def publish(db, expected, version, data):
     except Exception as exc:
         raise HTTPException(422, "Invalid browser detector") from exc
     info = {"version": version, "sha256": digest(data)}
+    if version == REFERENCE and info["sha256"] != REFERENCE_SHA:
+        raise HTTPException(409, "Only the original rollback model may use reference.")
     if version == current["version"] or (version == DEFAULT and info != packaged()):
         raise HTTPException(409, "Cannot overwrite an existing version.")
     try:

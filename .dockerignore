@@ -7,6 +7,6 @@
 !cloud_media.py
 !PoultrySense_Colab.ipynb
 !models/
-!models/model2.onnx
+!models/packaged.onnx
 !models/behaviour.onnx
 !model_store.py

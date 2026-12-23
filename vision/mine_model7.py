@@ -31,10 +31,10 @@ def main():
 
     result = OUT / "hard7"
     result.mkdir(exist_ok=True)
-    model = (ROOT / "models/model7.onnx").read_bytes()
+    model = (ROOT / ".local/archive/2026-12-22-review/models/model7.onnx").read_bytes()
     if (
         hashlib.sha256(model).hexdigest()
-        != json.loads((ROOT / "runs/model7/import.json").read_text())["sha256"]
+        != json.loads((ROOT / "runs/history/legacy/model7/import.json").read_text())["sha256"]
     ):
         raise ValueError("Wrong starting model")
     source = OUT / "all"

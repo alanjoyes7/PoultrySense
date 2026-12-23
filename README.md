@@ -39,4 +39,4 @@ For production, turn off Egg check, draw one box around the **whole nest** and e
 
 **Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
 
-**Camera validation** · The temporary four-view model14 trial matched 162 of 246 bird boxes and 116 of 146 egg boxes across 232 validation images. It produced 19 extra bird boxes and no false alarms on 143 negative images. Check the boxes by eye. For quicker updates, choose **Standard** before starting. [Full results and limitations →](GUIDE.md#current-model-and-limitations)
+**Camera validation** · The four-view trial (model1, formerly model14) matched 162 of 246 bird boxes and 116 of 146 egg boxes across 232 validation images. It produced 19 extra bird boxes and no false alarms on 143 negative images. Check the boxes by eye. For quicker updates, choose **Standard** before starting. [Full results and limitations →](GUIDE.md#current-model-and-limitations)

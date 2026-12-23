@@ -11,7 +11,7 @@ from vision.detector_gate import Frames, summarize
 
 
 def capture():
-    weights = Path("models/model4.onnx").read_bytes()
+    weights = Path("models/reference.onnx").read_bytes()
     out = Path("runs/khoroos")
     out.mkdir(exist_ok=True, parents=True)
     with sync_playwright() as p:

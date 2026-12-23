@@ -21,7 +21,7 @@ def main():
     if hashlib.sha256(weights).hexdigest() != DIGEST:
         raise ValueError("Wrong model14 export")
     baseline = json.loads(
-        (ROOT / "runs/model14/comparison/val/model14.json").read_text()
+        (ROOT / "runs/model1/comparison/val/model14.json").read_text()
     )
     if baseline["benchmark"] != benchmark or baseline["sha256"] != DIGEST:
         raise ValueError("Regenerate the matching baseline first")

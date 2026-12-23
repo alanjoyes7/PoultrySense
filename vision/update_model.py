@@ -25,7 +25,7 @@ STUDY = store.ROOT / "runs/transfer/PoultrySense-Study.zip"
 RUNS = store.ROOT / "runs"
 REPORT_FILE = re.compile(
     r"(shed|validation|test)/(?!(?:con|nul|prn|aux|com\d|lpt\d)\.)"
-    r"[a-z0-9_-]{1,100}\.(csv|jpg|png|yaml)",
+    r"[a-z0-9_-]{1,100}\.(csv|jpg|png|yaml|json)",
     re.ASCII | re.IGNORECASE,
 )
 
@@ -71,20 +71,74 @@ def versions():
     return sorted(names, key=lambda name: int(name[5:]))
 
 
+def import_records(folder):
+    for metadata in folder.glob("model*/import.json"):
+        if re.fullmatch(store.VERSION, metadata.parent.name):
+            yield metadata.parent.name, json.loads(metadata.read_text(encoding="utf-8"))
+
+
+def verify_identity(info):
+    """Check provenance without changing the model name on its way to Render."""
+    name = info["version"]
+    store.model_path(name)  # Validate before constructing a metadata path.
+    metadata = RUNS / name / "import.json"
+    if name == store.REFERENCE:
+        metadata = RUNS / "history/legacy/model4/import.json"
+    elif not metadata.exists():
+        return
+    record = json.loads(metadata.read_text(encoding="utf-8"))
+    expected = "model4" if name == store.REFERENCE else name
+    if record["version"] != expected or record["sha256"] != info["sha256"]:
+        raise ValueError("Model identity does not match the saved import.")
+
+
+def next_version(names):
+    return f"model{max((int(name[5:]) for name in names), default=0) + 1}"
+
+
+def check_export_report(raw, pt, onnx, dataset):
+    """Bind the notebook's numeric checks to the original, pre-normalization files."""
+    if len(raw) > 16384:
+        raise ValueError("Unexpected export check size.")
+    report = json.loads(raw)
+    if not isinstance(report, dict) or (
+        report.get("version") != 1
+        or not dataset
+        or report.get("dataset_sha256") != dataset
+        or report.get("checkpoint_sha256") != store.digest(pt)
+        or report.get("onnx_sha256") != store.digest(onnx)
+        or type(report.get("images")) is not int
+        or report["images"] < 1
+        or not isinstance(report.get("max_errors"), dict)
+    ):
+        raise ValueError("Export report does not match the Colab files.")
+    for stage in ("selected_to_pt", "pt_to_onnx"):
+        errors = report["max_errors"].get(stage)
+        if (
+            not isinstance(errors, list)
+            or len(errors) != 2
+            or not all(
+                type(v) in (float, int) and 0 <= v <= limit
+                for v, limit in zip(errors, (0.10, 0.001), strict=True)
+            )
+        ):
+            raise ValueError("Export verification failed at " + stage)
+
+
 def read_export(path):
     if path.stat().st_size > 128 * 1024**2:
         raise ValueError("Results ZIP exceeds 128 MiB.")
     with ZipFile(path) as z:
         entries = z.infolist()
-        names = {i.filename.lower() for i in entries}
+        names = {i.filename for i in entries}
         if (
-            len(names) != len(entries)
+            len({name.lower() for name in names}) != len(entries)
             or len(entries) > 256
             or sum(i.file_size for i in entries) > 192 * 1024**2
             or any(i.file_size > 32 * 1024**2 for i in entries)
         ):
             raise ValueError("Oversized or duplicate files in results ZIP.")
-        if not {"candidate.pt", "candidate.onnx"} <= set(z.namelist()):
+        if not {"candidate.pt", "candidate.onnx"} <= names:
             raise ValueError(
                 "Use PoultrySense-results.zip from the final notebook cell. Both candidate files are required."
             )
@@ -92,7 +146,8 @@ def read_export(path):
         with ZipFile(io.BytesIO(pt)) as checkpoint:
             if not any(name.endswith("/data.pkl") for name in checkpoint.namelist()):
                 raise ValueError("Invalid PyTorch checkpoint file.")
-        weights = store.browser_export(z.read("candidate.onnx"))
+        original = z.read("candidate.onnx")
+        weights = store.browser_export(original)
         dataset = (
             z.read("dataset.sha256").decode().strip()
             if "dataset.sha256" in names
@@ -100,6 +155,12 @@ def read_export(path):
         )
         if dataset is not None and not re.fullmatch("[a-f0-9]{64}", dataset):
             raise ValueError("Invalid dataset checksum.")
+        # Older Colab exports predate the optional report.
+        check_name = "validation/export_check.json"
+        if any(name.lower() == check_name for name in names):
+            if check_name not in names:
+                raise ValueError("Unexpected export report filename.")
+            check_export_report(z.read(check_name), pt, original, dataset)
         # Never unpack user-controlled paths or deserialize a downloaded checkpoint.
         reports = {
             name: z.read(name) for name in z.namelist() if REPORT_FILE.fullmatch(name)
@@ -116,15 +177,23 @@ def import_zip(path):
         if model.is_file() and store.digest(model.read_bytes()) == sha:
             print(f"Already imported as {version}.")
             return version
-    # Archived reports also reserve a number when an older checkpoint is moved.
-    history = [
-        p.parent.name
-        for p in RUNS.glob("model*/import.json")
-        if re.fullmatch(store.VERSION, p.parent.name)
-    ]
-    version = f"model{max(int(name[5:]) for name in known + history) + 1}"
+    # Prior series reserve hashes only. Never reissue a current series number.
+    history = dict(import_records(RUNS))
+    legacy = dict(import_records(RUNS / "history/legacy"))
+    for name, old in [*history.items(), *legacy.items()]:
+        if old.get("sha256") == sha:
+            raise ValueError(
+                f"This export belongs to archived {name}. Compare restored weights "
+                "in a separate working copy, or choose a newer ZIP with --zip."
+            )
+    if store.model_path(store.DEFAULT).is_file() and sha == store.packaged()["sha256"]:
+        raise ValueError("This export is the packaged fallback.")
+    used = set(known) | set(history)
+    version = next_version(used)
     model = store.model_path(version)
     folder = RUNS / version
+    if folder.exists():
+        raise ValueError(f"Review the existing {folder} before importing.")
     print(f"Importing {path.name} as {version}")
     for name, data in reports.items():
         write(folder / name, data)
@@ -158,6 +227,8 @@ def hosted_upload(active, target, data):
         return
     if config["MODEL_SITE"] != SITE or not config.get("ADMIN_TOKEN"):
         raise ValueError("Check MODEL_SITE and ADMIN_TOKEN in the private .env file.")
+    verify_identity(active)
+    verify_identity(target)
     url = SITE + "/api/mobile/model"
     auth = {"Authorization": "Bearer " + config["ADMIN_TOKEN"]}
 
@@ -238,6 +309,27 @@ def training_archive_matches(recorded, shed_sha):
                     return False
                 if "training.json" in z.namelist():
                     info = json.loads(z.read("training.json"))
+                    if info.get("recipe") == "quail-v3":
+                        from vision.quail_study import GENERIC, MODEL14, plan
+
+                        required = {
+                            "model14.pt",
+                            "yolo11n.pt",
+                            "study.json",
+                            "audit.json",
+                        }
+                        if not required.issubset(z.namelist()):
+                            return False
+                        raw = z.read("study.json")
+                        return (
+                            info.get("version") == 1
+                            and info.get("checkpoint") == "model14.pt"
+                            and store.digest(z.read("model14.pt")) == MODEL14
+                            and store.digest(z.read("yolo11n.pt")) == GENERIC
+                            and info.get("study_sha256") == store.digest(raw)
+                            and json.loads(raw)
+                            == plan(json.loads(z.read("audit.json"))["records"])
+                        )
                     return (
                         info.get("version") == 1
                         and info.get("checkpoint") == "model4.pt"
@@ -284,12 +376,16 @@ def run(args):
     baseline = active["version"]
     print(f"Active local browser model: {baseline}")
     if args.list:
-        for name in versions():
+        names = versions()
+        for name in names:
             path = store.model_path(name)
             files = " ".join(
                 ext for ext in (".pt", ".onnx") if path.with_suffix(ext).is_file()
             )
             print(f"  {name}  {files}" + ("  [active]" if name == baseline else ""))
+        reserved = {name for name, _ in import_records(RUNS)}
+        print("Next new import:", next_version(set(names) | reserved))
+        verify_identity(active)
         return
     if args.rollback:
         return rollback(active)

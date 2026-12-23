@@ -7,8 +7,8 @@ from vision.browser_score import decision, iou, score
 from vision.compare_pair import benchmark_hash, evaluate
 from vision.detector_gate import ROOT, Frames
 
-OUT = ROOT / "runs/model14/view-study"
-MODEL = ROOT / "models/model14.onnx"
+OUT = ROOT / "runs/model1/view-study"
+MODEL = ROOT / "models/model1.onnx"
 DIGEST = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db"
 
 # Use the exact RGBA input from the camera benchmark. Decode lower-score
