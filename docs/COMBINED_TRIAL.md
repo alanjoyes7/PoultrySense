@@ -1,25 +1,31 @@
-# Automatic combined detection
+# Balanced camera trial · 24 December 2026
 
-The [dashboard](https://poultrysense.onrender.com/dashboard) chooses the scan automatically. There is no model menu. Keep the tab open for the initial download of about 63 MB of weights plus the runtime.
+Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your phone. Tap **Start camera** and allow access. Wait for **Live · Birds … · Eggs … · Trial**. Keep the tab visible. The first load downloads about 63 MB. **Basic fallback** means the trial could not start. Check connectivity and restart the camera.
 
-- **Camera and videos** use one view per detector. Playback continues while the worker checks a frame. On slower devices the boxes update less often than the video.
-- **Photos** use the highest-scoring detailed scan with multiple views and overlapping crops. It took about 16 seconds per shed frame on the development laptop. That delay would make the boxes stale on moving birds.
-- **Basic fallback** appears if the combination cannot load, fails, or the active base changes. It runs the registered detector alone. Check connectivity and restart the camera to retry. Setting `DISABLE_COMBINED=1` disables new trial downloads.
+- For a quick test, leave saving off and point the rear camera at your birds or eggs for 5–10 seconds. A successful check draws boxes immediately. More time cannot force a missed object to appear.
+- Use **Open photo or video** to check a file locally. Camera, video and photo share the same trial detection rules. File previews cannot change farm records.
+- For a fixed nest, clear an old nest selection first. The owner can enable **Monitoring options → Save nest counts**. Saving needs four consistent readings over at least two seconds. Verify counts and laying attribution manually.
+- Keep a stable angle when observing movement. Switching away stops a live camera. A missed detection is unknown activity. Reconfirm identity after a crossing or disappearance.
 
-Model1 and Model3 propose birds and eggs. The cage specialist contributes bird votes only. A smaller verifier checks the scene and candidate crops. The browser validates all four files before inference. The Atlas base stays Model1. Scripts that score Model1 alone do not measure the combined detector.
+## What runs on the phone
 
-## Validation on 239 images
+The browser checks four signed-in downloads against known hashes. The trial uses a fine-tuned base, Model3, a cage detector and an eight-output crop verifier. It checks small groups at several scales and verifies nearby eggs separately. The camera preview plays independently while a worker checks one frame at a time. Small or crowded birds take longer. Check the actual phone before relying on motion measurements.
 
-| Automatic scan | Bird precision / recall | Egg precision / recall | False boxes on 143 negatives |
+The registered Model1 remains the fallback. The temporary trial requires that parent to be active. Set `DISABLE_COMBINED=1` and restart the service to use only the registered detector. Reverting the trial commit restores the earlier combination. The trial never replaces the database checkpoint.
+
+## Validation on 239 development images
+
+| Configuration | Bird precision / recall | Egg precision / recall | False boxes on 143 negatives |
 | --- | --- | --- | --- |
-| Camera and video | 85.4% / 47.7% | 100% / 74.0% | 0 |
-| Detailed photo | 89.4% / 64.3% | 97.8% / 85.7% | 0 |
+| Balanced trial | 86.25% / 56.4% | 100% / 85.1% | 0 |
+| Previous Live | 85.4% / 47.7% | 100% / 74.0% | 0 |
+| Previous photo scan | 89.4% / 64.3% | 97.8% / 85.7% | 0 |
 
-The two scans matched 175 and 236 of 367 bird labels, and 114 and 132 of 154 egg labels respectively. These exploratory validation frames helped select the approach. Crowded birds remain easy to miss. The independent final test remains reserved.
+Balanced matched 207 of 367 bird boxes and 131 of 154 eggs. It drew 33 extra birds in positive images and no extra eggs. On crowded shed frames it found 147 of 291 birds, up from 116. The old detailed photo scan had higher recall on this set. Counts are object appearances across frames, not unique animals.
 
-To repeat the checks with the private validation set, local model1 weights, Chrome and the vision environment, run `.\.edge\Scripts\python tests/combined_validation.py live` or replace `live` with `photo` for the longer multi-view pass. The benchmark uses original images. Phone input size and processing speed vary.
+The mixed validation includes repeated scenes and was used during development. Phone camera accuracy may differ. The release requirement of 95% precision and 85% recall for each class is still unmet for birds. No independent final test was opened. This research prototype supports early warnings and cannot diagnose disease.
 
-This is a private, noncommercial student experiment. The trial has **not** passed the release rule of 95% precision and 85% recall for each class with zero negative alarms. It cannot confirm persistent identity or diagnose disease.
+Run `.\.edge\Scripts\python -B tests/combined_validation.py --balanced live` with Chrome and the private validation data to reproduce the benchmark. Without `--balanced`, the script evaluates the historical workers with the original local weights.
 
 ## Research credits
 

@@ -81,6 +81,7 @@ def practice(app, check):
                 )
                 page = browser.new_page(no_viewport=True)
                 page.set_default_timeout(10000)
+                page.route("**/api/mobile/combined/*", lambda r: r.fulfill(status=404))
                 page.route(
                     url + "/api/mobile/model",
                     lambda r: r.fulfill(

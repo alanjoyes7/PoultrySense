@@ -133,10 +133,13 @@ try:
             page.locator("#camera").screenshot(path=os.environ["WATCH_CAPTURE"])
         status = page.locator("#camera-status").inner_text()
         assert "Birds " in status and "Eggs " in status
-        expected = {"model"}
+        expected = {"combined/balanced"}
         if app.model_store.local_info()["sha256"] == "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db":
-            expected.update({"combined/check", "combined/cage", "combined/model3"})
-            assert "fallback" not in status
+            expected.update({"combined/verify", "combined/cage", "combined/model3"})
+            assert "Trial" in status and "fallback" not in status
+        else:
+            expected.add("model")
+            assert "Basic fallback" in status
         assert {url.split("/api/mobile/")[1] for url in assets} == expected
         with app.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]==0
@@ -145,6 +148,8 @@ try:
             page.evaluate("window.fixture='/fixture.jpg'")
         page.locator("#flip").click()
         live()
+        if os.environ.get("EXPECTED_EGGS"):
+            assert "Eggs " + os.environ["EXPECTED_EGGS"] + " · Trial" in page.locator("#camera-status").inner_text()
         page.locator("#watch summary").click()
         assert page.locator("#full-frame").is_hidden()
         page.locator("#preview").drag_to(page.locator("#preview"),

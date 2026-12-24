@@ -17,17 +17,26 @@ from vision.compare_pair import benchmark_hash, evaluate
 from vision.detector_gate import ROOT, Frames
 
 cli = argparse.ArgumentParser(description=__doc__)
+cli.add_argument("--balanced", action="store_true", help="Use the phone trial and its bundled base")
 cli.add_argument("modes", nargs="*", help="live and/or photo (default is both)")
-modes = cli.parse_args().modes or ["live", "photo"]
+options = cli.parse_args()
+modes = options.modes or (["live"] if options.balanced else ["live", "photo"])
+if options.balanced and modes != ["live"]:
+    cli.error("Balanced uses one detection path for camera, video and photos. Use live.")
 if not set(modes) <= {"live", "photo"}:
     cli.error("Choose live or photo")
-d = ROOT / "runs/model3/mobile"
+d = ROOT / ("runs/model3/mobile-balanced" if options.balanced else "runs/model3/mobile")
 d.mkdir(parents=True, exist_ok=True)
 f = Frames("val")
 worker = ROOT / "static/combined.mjs"
 sources = {"/weights": ROOT / "models/model1.onnx", "/static/detector.mjs": worker}
 for name in ("model3", "check", "cage"):
     sources["/" + name] = ROOT / "models/trial" / (name + ".onnx")
+if options.balanced:
+    worker = ROOT / "static/balanced.mjs"
+    sources["/static/detector.mjs"] = worker
+    sources["/weights"] = ROOT / "models/trial/balanced.onnx"
+    sources["/check"] = ROOT / "models/trial/verify.onnx"
 
 
 def serve(route):
@@ -44,6 +53,18 @@ def serve(route):
         )
         return route.fulfill(path=sources.get(path, ROOT / path[1:]), content_type=mime)
     return route.abort()
+
+
+def serve_frame(key):
+    # Playwright can supply the Request as a second positional argument.
+    # Capture the image and MIME type outside the handler's signature.
+    mime = "image/png" if key.endswith(".png") else "image/jpeg"
+    raw = f.read(key)
+
+    def reply(route):
+        return route.fulfill(content_type=mime, body=raw)
+
+    return reply
 
 
 start = START.replace(
@@ -77,18 +98,25 @@ with sync_playwright() as pw:
         out = {}
         times = []
         for i, k in enumerate(f.labels):
-            mime = "image/png" if k.endswith(".png") else "image/jpeg"
-            page.route(
-                ORIGIN + "/frame",
-                lambda r, kind=mime, key=k: r.fulfill(content_type=kind, body=f.read(key)),
-                times=1,
-            )
+            page.route(ORIGIN + "/frame", serve_frame(k), times=1)
             t = time.monotonic()
             out[k] = page.evaluate(predict)
             times.append(time.monotonic() - t)
             if i % 40 == 0:
                 print(mode, i, round(sum(times), 2), flush=True)
         r = evaluate(f, out)
+        egg_groups = [
+            match(out[k], lab, 1, 0.60)
+            for k, lab in f.labels.items()
+            if sum(t[0] == 1 for t in lab) >= 3
+        ]
+        r["egg_groups"] = {
+            "frames": len(egg_groups),
+            "matched": sum(hit for hit, _, _ in egg_groups),
+            "missed": sum(miss for _, _, miss in egg_groups),
+            "extra": sum(extra for _, extra, _ in egg_groups),
+            "nothing_shown": sum(hit + extra == 0 for hit, extra, _ in egg_groups),
+        }
         pair = [
             match(out[k], lab, 0, 0.36)
             for k, lab in f.labels.items()

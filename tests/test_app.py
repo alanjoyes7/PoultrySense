@@ -26,6 +26,7 @@ def test_combined_trial_access(client, monkeypatch):
     import hashlib
 
     monkeypatch.delenv("DISABLE_COMBINED", raising=False)
+    monkeypatch.setattr(app.model_store, "local_info", lambda: {"sha256": app.TRIAL_PARENT})
     prefix = "/api/mobile/combined/"
     assert client.get(prefix + "unknown", headers=admin).status_code == 404
     for name, sha in app.COMBINED.items():
@@ -38,6 +39,8 @@ def test_combined_trial_access(client, monkeypatch):
         cached = {"If-None-Match": res.headers["etag"]}
         assert client.get(url, headers=cached).status_code == 401
         assert client.get(url, headers=admin | cached).status_code == 304
+    monkeypatch.setattr(app.model_store, "local_info", lambda: {"sha256": "changed"})
+    assert client.get(prefix + "balanced", headers=admin).status_code == 404
     monkeypatch.setenv("DISABLE_COMBINED", "1")
     assert client.get(prefix + "check", headers=admin).status_code == 404
 

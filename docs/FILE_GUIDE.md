@@ -5,7 +5,7 @@ Start at the top to follow one request through the app. Each heading names a fol
 | What you want to change | Read in this order |
 | --- | --- |
 | Start the app | `start.py` → `app.py` → `static/index.html` → `static/app.js` |
-| Understand the camera | `camera.js` → `mobile.js` → `combined.mjs` → `tracking.js` → `quail.js` under `static/` |
+| Understand the camera | `camera.js` → `mobile.js` → `balanced.mjs` → `tracking.js` → `quail.js` under `static/` |
 | Understand egg totals | `static/mobile.js` sends stable counts → `app.py` updates the ledger → `static/production.js` draws history |
 | Review one bird | `static/tracking.js` links a track → `app.py` summarizes observations → `static/app.js` shows the profile |
 | Improve the model | `videos/` → `vision/update_dataset.py` → review labels → T4 archive → notebook → `vision/update_model.py --dry-run` → combined validation |
@@ -52,7 +52,8 @@ Folder `static/`
 | [`app.js`](../static/app.js) | Sign-in, navigation, refresh, settings, guest passes, bird profiles and activity forms. |
 | [`camera.js`](../static/camera.js) | Starts and stops capture, routes between browser and local server, handles dragging zones. |
 | [`mobile.js`](../static/mobile.js) | Runs the browser camera and local file checks. Loads the combined detector automatically and controls saving. |
-| [`combined.mjs`](../static/combined.mjs) | Background worker. Combines bird and egg proposals, checks crops and uses extra views for still photos. |
+| [`balanced.mjs`](../static/balanced.mjs) | Temporary camera, video and photo worker. Confirms close groups of eggs and zooms into crowded birds. |
+| [`combined.mjs`](../static/combined.mjs) | Previous worker. Combines bird and egg proposals, checks crops and uses extra views for still photos. |
 | [`detector.mjs`](../static/detector.mjs) | Single-pass browser fallback and reference worker for standalone model comparisons. |
 | [`tracking.js`](../static/tracking.js) | Matches detections over time, reads markers, manages identity and suggests nest visits. |
 | [`quail.js`](../static/quail.js) | Estimates movement, resting, separation and feeder or water visits for any flock size. Exports activity seconds. |
@@ -92,7 +93,9 @@ Folder `models/`
 | `model1.onnx` · Local | Browser base model. The live copy comes from Atlas. Formerly numbered model14. |
 | [`trial/model3.onnx`](../models/trial/model3.onnx) | Second detector used to confirm proposals and recover objects missed by the base. |
 | [`trial/cage.onnx`](../models/trial/cage.onnx) | Specialist for birds in cages. Its egg proposals are discarded. |
-| [`trial/check.onnx`](../models/trial/check.onnx) | Scores scene suitability and candidate crops to reject unlikely detections. |
+| [`trial/balanced.onnx`](../models/trial/balanced.onnx) | Temporary base detector for phone checks. The registered fallback remains untouched. |
+| [`trial/verify.onnx`](../models/trial/verify.onnx) | Eight-output scene and crop verifier for the Balanced worker. |
+| [`trial/check.onnx`](../models/trial/check.onnx) | Earlier worker only. Scores scene suitability and candidate crops to reject unlikely detections. |
 | [`packaged.onnx`](../models/packaged.onnx) | Bundled single-detector fallback for a clean installation without a selected model. |
 | `model2.pt` · Local | Earlier training candidate retained for comparison. |
 | `model2.onnx` · Local | Browser export of the second candidate. |

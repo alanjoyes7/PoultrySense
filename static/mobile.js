@@ -2,7 +2,6 @@ function browserCamera(panel, canvas, status, button) {
   const flip = panel.querySelector("#flip"),
     sync = panel.querySelector("#sync-counts");
   const note = panel.querySelector("#sync-note");
-  const trialBase = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db";
   const small = document.createElement("canvas");
   small.width = small.height = 224;
   const sceneContext = small.getContext("2d",{willReadFrequently:true});
@@ -216,8 +215,6 @@ function browserCamera(panel, canvas, status, button) {
     summary.open = false;
     watch.output.textContent = watch.records.size ? "Session ended · Save the CSV before starting again." : "";
     run.worker?.terminate();
-    run.base = null;
-    run.base = null;
     clearTimeout(run.timer);
     clearTimeout(run.watchdog);
     monitoring.checked = false;
@@ -232,6 +229,11 @@ function browserCamera(panel, canvas, status, button) {
     gesture = null;
     reset();
   }
+  // Release the camera on navigation. A hidden tab must never accrue inactivity.
+  window.addEventListener("pagehide", () => stop());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && current?.video.srcObject) stop("Camera stopped · Start again when ready");
+  });
   function select(bounds) {
     if (
       bounds.length &&
@@ -290,6 +292,11 @@ function browserCamera(panel, canvas, status, button) {
   async function capture(run) {
     if (current !== run) return;
     const { video } = run;
+    if (document.hidden && !run.photo) {
+      clearTimeout(run.watchdog);
+      run.timer = setTimeout(() => capture(run),500);
+      return;
+    }
     if (!run.photo && run.width && ((run.file && video.paused) || run.frameTime === video.currentTime * 1000)) {
       clearTimeout(run.watchdog);
       run.timer = setTimeout(() => capture(run),120);
@@ -302,7 +309,7 @@ function browserCamera(panel, canvas, status, button) {
     run.frameTime = run.photo ? 0 : video.currentTime * 1000;
     run.started = performance.now();
     clearTimeout(run.watchdog);
-    run.watchdog = setTimeout(run.unavailable,run.deep ? 120000 : 30000);
+    run.watchdog = setTimeout(run.unavailable,run.deep ? 120000 : 60000);
     if (run.file && !run.photo) {
       elapsed.textContent = video.currentTime.toFixed(1) + " / " + video.duration.toFixed(1) + "s";
     }
@@ -431,7 +438,7 @@ function browserCamera(panel, canvas, status, button) {
     if (!run.photo) watch.draw(context,width,height);
     const source = run.photo ? "Photo" : run.file ? "Video" : "Live";
     status.textContent = source + " · Birds " + birds + " · Eggs " + eggs +
-      (run.combined ? "" : " · Basic fallback");
+      (run.combined ? " · Trial" : " · Basic fallback");
     if (!run.file && monitoring.checked && !gesture) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
       if (tag) {
@@ -525,28 +532,38 @@ function browserCamera(panel, canvas, status, button) {
         if (current === run) stop("Detector unavailable. Check your connection and try again.");
       };
       run.watchdog = setTimeout(fail,120000);
-      const res = await fetch("/api/mobile/model",options);
-      if (!res.ok) return fail();
-      run.base = await res.arrayBuffer();
-      const supported = res.headers.get("X-Model-SHA256")===trialBase &&
-        typeof OffscreenCanvas!=="undefined" && window.crypto?.subtle;
-      let extras;
-      if (supported) {
-        status.textContent="Loading detector · Keep this tab open…";
-        try {
-          const data = await Promise.all(["model3","check","cage"].map(async key=>{
-            const asset=await fetch("/api/mobile/combined/"+key,options);
-            if (!asset.ok) throw Error("Trial unavailable");
-            return [key,await asset.arrayBuffer()];
-          }));
-          extras=Object.fromEntries(data);
-        } catch { /* Fall back to the regular detector if the trial is unavailable. */ }
+      // A signed-in trial download checks eligibility before loading the specialists.
+      // Fetch the regular detector only on fallback and transfer each buffer once.
+      async function load(path) {
+        const res = await fetch("/api/mobile/"+path,options);
+        if (!res.ok) throw Error("Detector unavailable");
+        return res.arrayBuffer();
       }
-      function launch(combined) {
+      async function basic() {
+        if(current !== run) return;
+        status.textContent = "Loading basic fallback…";
+        clearTimeout(run.watchdog);
+        run.watchdog = setTimeout(fail,120000);
+        try {
+          const model=await load("model");
+          launch(false,{model});
+        } catch { fail(); }
+      }
+      if (typeof OffscreenCanvas==="undefined" || !window.crypto?.subtle)
+        return basic();
+      let assets;
+      try {
+        const model=await load("combined/balanced");
+        if(current !== run)return;
+        const [model3,check,cage]=await Promise.all(
+          ["model3","verify","cage"].map(key=>load("combined/"+key)));
+        assets={model,model3,check,cage};
+      } catch { return basic(); }
+      function launch(combined,buffers) {
         if (current !== run) return;
         run.combined = combined;
         run.deep = combined && isPhoto;
-        const script = combined ? "combined" : "detector";
+        const script = combined ? "balanced" : "detector";
         const worker = run.worker = new Worker("/static/"+script+".mjs",{type:"module"});
         const unavailable = run.unavailable = () => {
           if (current !== run || run.worker !== worker) return;
@@ -560,8 +577,8 @@ function browserCamera(panel, canvas, status, button) {
           sync.checked = monitoring.checked = false;
           resetBirds();
           reset();
-          status.textContent = "Loading basic fallback…";
-          launch(false);
+          run.worker = null;
+          void basic();
         };
         worker.onerror = unavailable;
         worker.onmessage = ({data}) => {
@@ -569,7 +586,7 @@ function browserCamera(panel, canvas, status, button) {
           if (data.error) return unavailable();
           clearTimeout(run.watchdog);
           if (data.ready) {
-            if (run.photo) status.textContent = run.deep ? "Scanning photo in detail…" : "Checking photo…";
+            if (run.photo) status.textContent = run.deep ? "Checking photo · Trial…" : "Checking photo…";
             return capture(run);
           }
           if (!run.showing) {
@@ -586,7 +603,6 @@ function browserCamera(panel, canvas, status, button) {
           display(run,data.boxes);
           if (run.photo) {
             worker.terminate();
-            run.base = null;
             return;
           }
           // Keep video playback independent. Sample the latest frame after each check.
@@ -596,12 +612,9 @@ function browserCamera(panel, canvas, status, button) {
         };
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(unavailable,60000);
-        if (combined) {
-          worker.postMessage({model:run.base,...extras},Object.values(extras));
-          extras = null;
-        } else worker.postMessage({model:run.base},[run.base]);
+        worker.postMessage(buffers,Object.values(buffers));
       }
-      launch(!!extras);
+      launch(true,assets);
     } catch (error) {
       if (current === run)
         stop(

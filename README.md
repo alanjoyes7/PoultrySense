@@ -35,4 +35,4 @@ For a fixed nest, open **Monitoring options**, mark the whole nest and enable **
 
 **Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
 
-**Camera validation** · Live detection matched 175 of 367 bird labels and 114 of 154 eggs. The slower photo scan matched 236 birds and 132 eggs. Both missed birds in crowded scenes. [Full comparison](docs/COMBINED_TRIAL.md)
+**Camera validation** · The temporary Balanced trial matched 207 of 367 bird labels and 131 of 154 eggs on development images. Crowded birds remain difficult. Look for **Trial** beside the camera counts. [Full comparison](docs/COMBINED_TRIAL.md)

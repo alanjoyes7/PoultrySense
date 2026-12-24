@@ -35,6 +35,8 @@ shed_dataset/
 !models/trial/model3.onnx
 !models/trial/check.onnx
 !models/trial/cage.onnx
+!models/trial/balanced.onnx
+!models/trial/verify.onnx
 *.safetensors
 *.pem
 *.key

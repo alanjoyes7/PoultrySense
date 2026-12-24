@@ -1,0 +1,331 @@
+// Temporary Balanced trial. Inputs stay on this device. One inference at a time.
+// The low proposal cutoff is internal. Final cutoffs remain 0.36 and 0.25/0.60.
+import * as ort from "./ort/ort.wasm.min.mjs";
+ort.env.wasm.numThreads = 1;
+ort.env.wasm.wasmPaths = new URL("./ort/", self.location.href).href;
+const size = 416,
+  area = size * size;
+const rgb = new Float32Array(area * 3);
+let verifier, base, specialist, cage;
+
+function overlap(a, b) {
+  const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  return (w * h) / (a.w * a.h + b.w * b.h - w * h);
+}
+
+// YOLO11 raw output [1, 6, 3549] in padded input pixels.
+function decode({ data, dims }, { left, top, width, height }, floor=.12) {
+  const n = dims[2],
+    candidates = [];
+  if (dims[1] !== 6 || n !== 3549) throw Error("Unexpected model");
+  for (let i = 0; i < n; i++) {
+    const egg = data[5 * n + i] > data[4 * n + i];
+    const score = data[(egg ? 5 : 4) * n + i];
+    if (score < floor) continue;
+    const cx = (data[i] - left) / width,
+      cy = (data[n + i] - top) / height;
+    if (cx < 0 || cx > 1 || cy < 0 || cy > 1) continue;
+    const w = data[2 * n + i] / width,
+      h = data[3 * n + i] / height;
+    candidates.push({ egg, score, cx, cy, x: cx - w / 2, y: cy - h / 2, w, h });
+  }
+  const keep = [];
+  for (const box of candidates.sort((a, b) => b.score - a.score)) {
+    if (
+      !keep.some((other) => other.egg === box.egg && overlap(other, box) > 0.45)
+    )
+      keep.push(box);
+    if (keep.length === 100) break;
+  }
+  return keep;
+}
+
+const plane = 224 * 224;
+const scene = new Float32Array(plane * 3);
+function planar(pixels, buffer, n, scale) {
+  for (let i=0,j=0;i<n;i++,j+=4) {
+    buffer[i]=pixels[j]/scale;
+    buffer[n+i]=pixels[j+1]/scale;
+    buffer[2*n+i]=pixels[j+2]/scale;
+  }
+}
+
+// Run one frame at a time. No camera pixels leave this worker.
+const hashes = {
+  model1:"2da20dc542c8fd55dd799ea8ed632726dd712958b98b8c6056803d22c0a98c55",
+  model3:"2554c1c8428c0263d09a7197bd6c8abd6c42112951afeb64a707bdd99df76802",
+  cage:"165729d636ad3b2c7746dcecded62fa6798715b6041c691566dd4a27dc2e85e5",
+  check:"6fce4d386ed95613504dd55ef704054f38f39373cddaa8cbc784aa9518e2c62f",
+};
+async function openModel(key,bytes) {
+  const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  if (Array.from(sha,v=>v.toString(16).padStart(2,"0")).join("")!==hashes[key])
+    throw Error("Detector mismatch");
+  return ort.InferenceSession.create(new Uint8Array(bytes),{executionProviders:["wasm"]});
+}
+const patch=new OffscreenCanvas(224,224);
+const crop=patch.getContext("2d",{willReadFrequently:true});
+const scaled=new OffscreenCanvas(416,416);
+const drawing=scaled.getContext("2d",{willReadFrequently:true});
+const bright=Float32Array.from({length:256},(_,v)=>Math.round(255*(v/255)**.6)/255);
+
+async function appearance(pixels) {
+  planar(pixels,scene,plane,1);
+  const {scores}=await verifier.run({image:new ort.Tensor("float32",scene,[1,3,224,224])});
+  if(scores.data.length!==8 || !scores.data.every(Number.isFinite)) throw Error("Check failed");
+  return scores.data;
+}
+async function inspect(b,source) {
+  const w=source.width,h=source.height;
+  const r=.75*Math.max(12,b.w*w,b.h*h);
+  const x=Math.max(0,Math.floor(b.cx*w-r)),y=Math.max(0,Math.floor(b.cy*h-r));
+  const right=Math.min(w,Math.floor(b.cx*w+r+1)),bottom=Math.min(h,Math.floor(b.cy*h+r+1));
+  if (x>=right || y>=bottom) return false;
+  crop.drawImage(source,x,y,right-x,bottom-y,0,0,224,224);
+  const [, ,egg,object,margin]=await appearance(crop.getImageData(0,0,224,224).data);
+  return {egg,object,margin};
+}
+async function detect(net,pixels,layout,exposure=false) {
+  if (exposure) {
+    for(let i=0,j=0;i<area;i++,j+=4) {
+      rgb[i]=bright[pixels[j]];
+      rgb[area+i]=bright[pixels[j+1]];
+      rgb[2*area+i]=bright[pixels[j+2]];
+    }
+  } else planar(pixels,rgb,area,255);
+  const outputs=await net.run({[net.inputNames[0]]:new ort.Tensor("float32",rgb,[1,3,416,416])});
+  return decode(outputs[net.outputNames[0]],layout,.11);
+}
+function mean(group,power) {
+  const result={score:group[0].score,egg:group[0].egg};
+  const total=group.reduce((a,b)=>a+b.score**power,0);
+  for(const k of ["x","y","w","h","cx","cy"])
+    result[k]=group.reduce((a,b)=>a+b[k]*(b.score**power),0)/total;
+  return result;
+}
+function groups(rows) {
+  let pool=rows.sort((a,b)=>b.score-a.score);
+  const out=[];
+  while(pool.length) {
+    const first=pool.shift(), g=[first];
+    pool=pool.filter(b=>{
+      if(overlap(first,b)<.42) return true;
+      if(first.tag!==b.tag || first.tile!==b.tile) g.push(b);
+      return false;
+    });
+    const b=mean(g,2);
+    if(out.every(a=>overlap(a.box,b)<=.43))
+      out.push({box:b,g,votes:t=>new Set(g.filter(v=>v.score>=t).map(v=>v.tag)).size});
+  }
+  return out;
+}
+function contained(b,t) {
+  const dw=Math.max(0,Math.min(b.x+b.w,t.x+t.w)-Math.max(b.x,t.x));
+  const dh=Math.max(0,Math.min(b.y+b.h,t.y+t.h)-Math.max(b.y,t.y));
+  return dw*dh/Math.min(b.w*b.h,t.w*t.h);
+}
+function positions(length,side) {
+  const steps=Math.ceil((length-side)/(.68*side));
+  return Array.from({length:steps+1},(_,i)=>Math.round(i*(length-side)/(steps||1)));
+}
+function tiles(w,h,scale) {
+  if (!scale) return [[0,0,w,h]];
+  const side=Math.max(1,Math.floor(Math.min(w,h)*scale));
+  return positions(h,side).flatMap(y=>positions(w,side).map(x=>[x,y,side,side]));
+}
+async function localViews(source,nets,scale,flip,rows) {
+  const sw=source.width,sh=source.height;
+  let tile=0;
+  for (const [x,y,w,h] of tiles(sw,sh,scale)) {
+    tile++;
+    const ratio=416/Math.max(w,h),width=Math.round(w*ratio),height=Math.round(h*ratio);
+    const left=Math.floor((416-width)/2),top=Math.floor((416-height)/2);
+    drawing.resetTransform();
+    drawing.fillStyle="#727272";
+    drawing.fillRect(0,0,416,416);
+    if(flip){drawing.translate(2*left+width,0);drawing.scale(-1,1);}
+    drawing.drawImage(source,x,y,w,h,left,top,width,height);
+    const pixels=drawing.getImageData(0,0,416,416).data;
+    for (const [key,net] of nets) {
+      const tag=[key,scale,flip].join("-");
+      for(const b of await detect(net,pixels,{width,height,left,top},flip)) {
+        if (b.egg && key==="cage") continue;
+        if (flip) b.x=1-b.x-b.w;
+        if((x && b.x<.012)||(y && b.y<.012)||(x+w<sw && b.x+b.w>.988)||(y+h<sh && b.y+b.h>.988)) continue;
+        b.x=(x+w*b.x)/sw;b.y=(y+h*b.y)/sh;
+        b.w*=w/sw;b.h*=h/sh;b.cx=b.x+b.w/2;b.cy=b.y+b.h/2;
+        rows.push({...b,tag,tile});
+      }
+    }
+  }
+}
+async function closeup(b,source) {
+  const w=source.width,h=source.height,r=.56*Math.max(12,b.w*w,b.h*h);
+  const x=Math.max(0,Math.floor(b.cx*w-r)),y=Math.max(0,Math.floor(b.cy*h-r));
+  const right=Math.min(w,Math.floor(b.cx*w+r+1)),bottom=Math.min(h,Math.floor(b.cy*h+r+1));
+  crop.drawImage(source,x,y,right-x,bottom-y,0,0,224,224);
+  const [, , , , ,a,e,z]=await appearance(crop.getImageData(0,0,224,224).data);
+  return {eggGap:e-Math.max(a,z),birdGap:a-Math.max(e,z)};
+}
+async function padded(source,scale,flip,exposure,rows,net=base) {
+  const sw=source.width,sh=source.height,ratio=416*scale/Math.max(sw,sh);
+  const width=Math.round(sw*ratio),height=Math.round(sh*ratio);
+  const left=Math.floor((416-width)/2),top=Math.floor((416-height)/2);
+  drawing.resetTransform();
+  drawing.fillStyle="#727272";
+  drawing.fillRect(0,0,416,416);
+  if(flip){drawing.translate(2*left+width,0);drawing.scale(-1,1);}
+  drawing.drawImage(source,left,top,width,height);
+  const pixels=drawing.getImageData(0,0,416,416).data;
+  const tag=["padded",scale,flip,exposure].join("-");
+  for(const b of await detect(net,pixels,{width,height,left,top},exposure)) {
+    if(flip){b.cx=1-b.cx;b.x=b.cx-b.w/2;}
+    rows.push({...b,tag});
+  }
+}
+async function nearEggs(source,clusters,aug) {
+  const sw=source.width,sh=source.height;
+  const left=Math.min(...clusters.map(({box})=>box.x*sw)),top=Math.min(...clusters.map(({box})=>box.y*sh));
+  const right=Math.max(...clusters.map(({box})=>(box.x+box.w)*sw)),bottom=Math.max(...clusters.map(({box})=>(box.y+box.h)*sh));
+  for (const [scale,flip] of [[1.4,false],[1.8,true],[1.1,true]]) {
+    const side=Math.min(sw,sh,Math.max(right-left,bottom-top)*scale);
+    if(side<32)continue;
+    const x=Math.max(0,Math.min(sw-side,(left+right-side)/2)),y=Math.max(0,Math.min(sh-side,(top+bottom-side)/2));
+    drawing.resetTransform();
+    if(flip){drawing.translate(416,0);drawing.scale(-1,1);}
+    drawing.drawImage(source,x,y,side,side,0,0,416,416);
+    const p=drawing.getImageData(0,0,416,416).data;
+    for(const b of await detect(base,p,{width:416,height:416,left:0,top:0},scale>1.5)) {
+      if(!b.egg)continue;
+      if(flip) b.x=1-b.x-b.w;
+      if(b.x<.01 || b.y<.01 || b.x+b.w>.99 || b.y+b.h>.99)continue;
+      b.x=(x+side*b.x)/sw;b.y=(y+side*b.y)/sh;
+      b.w*=side/sw;b.h*=side/sh;b.cx=b.x+b.w/2;b.cy=b.y+b.h/2;
+      aug.push({...b,tag:'near'+scale});
+    }
+  }
+}
+async function live(data,source,present,bird) {
+  const rows=[];
+  for(const [tag,net] of [["model1",base],["model3",specialist],["cage",cage]]) {
+    // The cage model only votes on birds. Egg-only scenes never use it.
+    if(tag==="cage" && bird<0)continue;
+    for(const b of await detect(net,data.pixels,data))
+      if(!b.egg || tag!=="cage") rows.push({...b,tag});
+  }
+  const eggs=[],birds=[];
+  const proposals=rows.filter(x=>x.egg);
+  const clusters=groups(proposals);
+  const potential=clusters.filter(({box})=>box.score>=.35);
+  const many=potential.length>=2;
+  const large=potential.some(({box:b})=>b.w*b.h>.04);
+  const aug=[];
+  if (many || potential.some(({box})=>box.score>=.55)) {
+    if (large) {
+      await padded(source,.70,true,false,aug);
+      await padded(source,.53,false,true,aug);
+      await padded(source,.82,false,false,aug);
+    } else {
+      if(many)await nearEggs(source,potential,aug);
+      for(const [scale,flip] of [[0,true],[1,false]]) {
+        await localViews(source,[["model1",base]],scale,flip,aug);
+      }
+      const paired=clusters.filter(({box,votes})=>box.score>=.60 && votes(.2)>=2);
+      if (paired.length < potential.length) {
+        await localViews(source,[["model1",base]],.63,false,aug);
+        await localViews(source,[["model1",base]],.63,true,aug);
+      }
+    }
+    proposals.push(...aug.filter(x=>x.egg));
+  }
+  for (const {box:b,g,votes} of groups(proposals)) {
+    if(b.score<.25 || votes(.2)<2)continue;
+    const v=await inspect(b,source);
+    const both=g.some(x=>x.tag==="model1" && x.score>=.2) && g.some(x=>x.tag==="model3" && x.score>=.2);
+    const known=v.object>.20 && ((both && v.egg>(bird>0?.5:.3)) ||
+         (many && v.margin>(bird>0?.55:.3) && v.egg>.24 && votes(.35)>=2));
+    // Do not run the tight crop classifier for an already confirmed egg.
+    if(known){eggs.push(b);continue;}
+    if(v.object<=.10)continue;
+    const c=await closeup(b,source);
+    const confirmed=c.eggGap>(bird>0?3:1) && v.object>.10 && votes(.35)>=2 &&
+      (v.egg>.10 || c.eggGap>5) && (bird<=0 || votes(.35)>=3);
+    // Allow a tight group of large eggs in an egg-only scene if several views
+    // agree on the object and the separate crop classifier also prefers egg.
+    const grouped=large && many && bird<0 && present>.40 && c.eggGap>0 &&
+        b.w*b.h>.02 && b.score>=.80 && votes(.60)>=3 && v.object>.15;
+    const overlapGroup=bird<0 && many && votes(.45)>=3 && v.egg>.20 && v.object>.20 && c.eggGap>0;
+    const accepted=confirmed||grouped||overlapGroup;
+
+    if(accepted)eggs.push(b);
+  }
+  const flock=rows.filter(b=>!b.egg);
+  const small=groups([...flock]).filter(({box:b})=>b.score>.16 && b.w*b.h<.06);
+  const crowded=bird>=0 && present>=.32 && small.length>=3;
+  if(crowded){
+    // Small birds need independent checks at a closer scale.
+    const views=[];
+    for(const flip of [false,true]) {
+      await localViews(source,[["model1",base]],.64,flip,views);
+    }
+    await localViews(source,[["cage",cage]],.82,false,views);
+    flock.push(...views.filter(x=>!x.egg));
+  }
+  const strong=[];
+  if (bird>=0) for (const {box:b,g,votes} of groups(flock)) {
+    if(b.score<.36 || eggs.some(e=>overlap(b,e)>.3))continue;
+    const v=await inspect(b,source);
+    const regular=g.filter(x=>["model1","model3","cage"].includes(x.tag));
+    const count=(t)=>regular.filter(x=>x.score>=t).length;
+    const normal=v.egg<.35 && v.object>.15 && (present>=.4 || count(.36)>=3) && count(.2)>=2;
+    if(normal) {
+      // Stabilize box coordinates for original detections and reject
+      // contradictions where only two very weak votes exist.
+      if (!crowded || count(.36)>=2 || votes(.36)>=3 || b.score>.58) {
+        strong.push({b:mean(g,2),main:true}); continue;
+      }
+    }
+    if(v.egg>=.35 || v.object<=.05)continue;
+    // Skip expensive close-ups when neither voting rule can accept the bird.
+    if(!(present>.45 && (count(.2)>=2 || (b.score>.58 && bird>.3 && count(.50)>0))) &&
+       !(crowded && v.object>.15 && b.w*b.h<.08 && b.score>.55 && votes(.32)>=2))continue;
+    const c=await closeup(b,source);
+    const extra=present>.45 && v.object>.05 && c.birdGap>3 &&
+      (count(.2)>=2 || (b.score>.58 && bird>.3 && count(.50)>0));
+    const supported=crowded && v.object>.15 && b.w*b.h<.08 && b.score>.55 &&
+      votes(.32)>=2 && (votes(.32)>=3 || (count(.32)>0 && c.birdGap>2.5)) && c.birdGap>0;
+    if(extra||supported)strong.push({b:mean(g,2),main:extra});
+  }
+  for(const {b,main} of strong){
+    if(!main && strong.some(({b:t,main:p})=> t.w*t.h>b.w*b.h*1.6 && contained(b,t)>.7 && (p || t.score>.6)))continue;
+    if(birds.every(t=>overlap(t,b)<.43))birds.push(b);
+  }
+  return eggs.concat(birds);
+}
+
+async function evaluate(data) {
+  const [present,bird]=await appearance(data.scene);
+  if(present<.2) return [];
+  const source=data.bitmap;
+  if(!source)throw Error("Frame missing");
+  const results=await live(data,source,present,bird);
+  return results.sort((a,b)=>b.score-a.score).slice(0,100);
+}
+self.onmessage=async ({data})=>{
+  try {
+    if(data.model) {
+      base=await openModel("model1",data.model);
+      verifier=await openModel("check",data.check);
+      cage=await openModel("cage",data.cage);
+      specialist=await openModel("model3",data.model3);
+      self.postMessage({ready:true});
+    } else {
+      self.postMessage({boxes:await evaluate(data)});
+    }
+  }catch{
+    self.postMessage({error:true});
+  }finally{
+    data.bitmap?.close();
+  }
+};
