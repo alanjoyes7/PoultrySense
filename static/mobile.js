@@ -10,24 +10,7 @@ function browserCamera(panel, canvas, status, button) {
   const tools = panel.querySelector("#live-tools");
   const timing = panel.querySelector("#check-time");
   const outlineHelp = panel.querySelector("#outline-help");
-  const gpuOptions = panel.querySelector("#gpu-options");
-  const useGpu = panel.querySelector("#use-gpu");
-  const gpuNote = panel.querySelector("#gpu-note");
-  const gpuKey = "poultrysense.camera.gpu";
-  try { useGpu.checked = !!navigator.gpu && localStorage.getItem(gpuKey)==="1"; }
-  catch { useGpu.checked=false; }
-  function rememberGpu() {
-    try {
-      if(useGpu.checked) localStorage.setItem(gpuKey,"1");
-      else localStorage.removeItem(gpuKey);
-      return true;
-    } catch { return false; }
-  }
-  useGpu.onchange=()=>{
-    const saved=rememberGpu();
-    gpuNote.textContent=(useGpu.checked ? "GPU" : "CPU")+
-      " selected. Reopen the camera or file to apply."+(saved ? "" : " This tab only.");
-  };
+  const processorNote = panel.querySelector("#processor-note");
   const reviewOptions = panel.querySelector("#review-options");
   const review = panel.querySelector("#step-review");
   const gap = panel.querySelector("#observation-gap");
@@ -208,7 +191,7 @@ function browserCamera(panel, canvas, status, button) {
         "Some checks took too long for continuous tracking. Gaps are excluded from activity.";
     }
     let markers = null;
-    if (save && hens.some(h => h.marker != null) && now - scanned >= 450) {
+    if (save && run.markerFrame && hens.some(h => h.marker != null) && now - scanned >= 450) {
       scanned = now;
       markers = readMarkers(ctx.getImageData(run.left, run.top, run.width, run.height));
     }
@@ -545,19 +528,26 @@ function browserCamera(panel, canvas, status, button) {
         "View changed. Select the nest again.";
     }
     Object.assign(run, { width, height, left, top });
-    ctx.fillStyle = "#727272";
-    ctx.fillRect(0, 0, 416, 416);
-    ctx.drawImage(video, left, top, width, height);
-    const pixels = ctx.getImageData(0, 0, 416, 416).data;
-    const packet = {pixels,left,top,width,height};
-    const transfer = [pixels.buffer];
-    if (run.combined) {
-      if (!run.photo) packet.frame=run.frame;
+    const packet = {left,top,width,height};
+    const transfer = [];
+    // Marker scans need the original canvas. Keep the original preprocessing
+    // for photos and downscaled sources to avoid resampling them twice.
+    run.markerFrame=!run.file && monitoring.checked && farm?.hens?.some(h=>h.marker!=null);
+    const prepareHere=!run.combined || run.photo || run.markerFrame || Math.max(w,h)>960;
+    if (prepareHere) {
+      ctx.fillStyle = "#727272";
+      ctx.fillRect(0, 0, 416, 416);
+      ctx.drawImage(video, left, top, width, height);
+      packet.pixels = ctx.getImageData(0, 0, 416, 416).data;
+      transfer.push(packet.pixels.buffer);
+    }
+    if (run.combined && prepareHere) {
       sceneContext.drawImage(video,0,0,224,224);
       packet.scene = sceneContext.getImageData(0,0,224,224).data;
       transfer.push(packet.scene.buffer);
     }
     if (run.combined) {
+      if (!run.photo) packet.frame=run.frame;
       const worker = run.worker;
       try {
         const resize = Math.min(1, (run.deep ? 1600 : 960)/Math.max(w,h));
@@ -565,7 +555,8 @@ function browserCamera(panel, canvas, status, button) {
         // Some mobile browsers support bitmap transfers but cannot resize a video directly.
         let bitmap;
         if (!run.bitmapCanvas && typeof createImageBitmap==="function") {
-          try { bitmap = await createImageBitmap(video,{resizeWidth,resizeHeight,resizeQuality:"low"}); }
+          try { bitmap = resize===1 && !prepareHere ? await createImageBitmap(video) :
+            await createImageBitmap(video,{resizeWidth,resizeHeight,resizeQuality:"low"}); }
           catch { /* Retry through a reusable canvas below. */ }
         }
         if (!bitmap) {
@@ -690,8 +681,8 @@ function browserCamera(panel, canvas, status, button) {
     review.checked=review.disabled=false;
     reviewOptions.hidden=!file || isPhoto;
     gap.hidden=true;
-    gpuOptions.hidden=true;
-    gpuNote.textContent="";
+    processorNote.hidden=true;
+    processorNote.textContent="";
     summary.hidden = true;
     summary.open = false;
     open.hidden = true;
@@ -751,6 +742,7 @@ function browserCamera(panel, canvas, status, button) {
           audio: false,
           video: {
             facingMode: { ideal: facing },
+            frameRate: { ideal: 24 },
             width: { ideal: 960 },
             height: { ideal: 720 },
           },
@@ -789,23 +781,28 @@ function browserCamera(panel, canvas, status, button) {
       }
       if (typeof OffscreenCanvas==="undefined" || !window.crypto?.subtle)
         return basic();
-      async function loadCombined(gpu) {
+      async function loadCombined(calibrate) {
         try {
           const primary=await requestAsset("combined/balanced");
           if(current !== run)return;
           // Revalidate the private assets for each start, including CPU retries.
-          const [model,model3,check,cage]=await Promise.all([primary.arrayBuffer(),
+          const [plan,model,model3,check,cage]=await Promise.all([
+            calibrate ? cameraProcessor.plan(run.controller.signal) : run.plan,
+            primary.arrayBuffer(),
             ...["model3","verify","cage"].map(async key=>
               (await requestAsset("combined/"+key)).arrayBuffer())]);
-          launch(true,{model,model3,check,cage},gpu);
+          if(current!==run) return;
+          run.plan=plan;
+          launch(true,{model,model3,check,cage},plan.gpu,plan.sample);
         } catch { return basic(); }
       }
-      function launch(combined,buffers,gpu=false) {
+      function launch(combined,buffers,gpu=false,sample=null,cpuTiming=null) {
         if (current !== run) return;
         run.combined = combined;
         run.gpu = gpu;
         run.deep = combined && isPhoto;
-        if(gpu) status.textContent="Starting GPU detector…";
+        if(sample) status.textContent=gpu ? "Checking GPU speed · 2 of 2…" : "Checking CPU speed · 1 of 2…";
+        else if(gpu) status.textContent="Starting GPU detector…";
         const script = combined ? "balanced" : "detector";
         const worker = run.worker = new Worker("/static/"+script+".mjs",{type:"module"});
         const unavailable = run.unavailable = () => {
@@ -827,11 +824,9 @@ function browserCamera(panel, canvas, status, button) {
           resetBirds();
           reset();
           run.worker = null;
-          if(gpu) {
-            useGpu.checked=false;
-            rememberGpu();
-            run.gpuFailed=true;
-            status.textContent="GPU unavailable · Retrying on CPU…";
+          if(gpu || sample) {
+            run.plan=cameraProcessor.failed();
+            status.textContent="Starting CPU detector…";
             run.watchdog=setTimeout(fail,120000);
             void loadCombined(false);
             return;
@@ -852,11 +847,22 @@ function browserCamera(panel, canvas, status, button) {
           clearTimeout(run.watchdog);
           if (data.ready) {
             if(gpu && !data.gpu) return unavailable();
-            gpuOptions.hidden=!combined || !navigator.gpu;
-            gpuNote.textContent=run.gpuFailed ?
-              "GPU unavailable. Switched to CPU and turned acceleration off." :
-              gpu ? "GPU active. Turn it off if the device gets hot or slows down." :
-              "Applies next time you open the camera or a file. The first GPU start downloads about 22 MB.";
+            if(sample) {
+              if(!data.timing || !data.buffers) return unavailable();
+              if(!gpu) {
+                worker.terminate();
+                return launch(true,data.buffers,true,sample,data.timing);
+              }
+              run.plan=cameraProcessor.compare(cpuTiming,data.timing);
+              if(!run.plan.gpu) {
+                worker.terminate();
+                status.textContent="Starting CPU detector…";
+                return launch(true,data.buffers,false);
+              }
+              // Keep the warm GPU worker. No benchmark sample reaches display().
+            }
+            processorNote.hidden=!combined;
+            if(combined) processorNote.textContent=cameraProcessor.describe(run.plan);
             if (run.photo) status.textContent = run.deep ? "Checking photo · Trial…" : "Checking photo…";
             else status.textContent="Checking first frame…";
             outlineHelp.hidden=!combined;
@@ -901,9 +907,9 @@ function browserCamera(panel, canvas, status, button) {
         run.watchdog = setTimeout(unavailable,60000);
         const parallel=combined && !gpu && navigator.hardwareConcurrency>=4 &&
           (navigator.deviceMemory==null || navigator.deviceMemory>=4);
-        worker.postMessage({...buffers,parallel,gpu},Object.values(buffers));
+        worker.postMessage({...buffers,parallel,gpu,sample},Object.values(buffers));
       }
-      await loadCombined(useGpu.checked && !!navigator.gpu);
+      await loadCombined(true);
     } catch (error) {
       if (current === run)
         stop(

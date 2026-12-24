@@ -69,7 +69,7 @@ async function assist({op,model,model3,pixels,layout,bitmap,scale,split}) {
 }
 async function initialize(data) {
   if(data.gpu) {
-    // Only opted-in sessions load the GPU runtime. A single worker owns
+    // Only calibration and selected GPU sessions load the GPU runtime. One worker owns
     // the device. The page restarts with the same weights on CPU on error.
     const adapter=await navigator.gpu?.requestAdapter();
     if(!adapter || adapter.info?.isFallbackAdapter || adapter.isFallbackAdapter)
@@ -445,7 +445,20 @@ async function live(data,source,present,bird) {
   return eggs.concat(birds);
 }
 
+// For unscaled video, one transferable bitmap is enough. Keep both large
+// canvas readbacks off the UI thread and take every view from the same frame.
+function prepare(data) {
+  const {bitmap,left,top,width,height}=data;
+  drawing.resetTransform();
+  drawing.fillStyle="#727272";
+  drawing.fillRect(0,0,size,size);
+  drawing.drawImage(bitmap,left,top,width,height);
+  crop.drawImage(bitmap,0,0,224,224);
+  data.pixels=drawing.getImageData(0,0,size,size).data;
+  data.scene=crop.getImageData(0,0,224,224).data;
+}
 async function evaluate(data) {
+  if(!data.pixels) prepare(data);
   const [present,bird]=await appearance(data.scene);
   if(present<.2) return [];
   const source=data.bitmap;
@@ -453,6 +466,31 @@ async function evaluate(data) {
   const results=await live(data,source,present,bird);
   return results.sort((a,b)=>b.score-a.score).slice(0,100);
 }
+
+// This path uses the bundled coop photo only. Never post these boxes as
+// live results or send them to the tracker. Time the complete detection path.
+async function benchmark(sample) {
+  const bitmap=await createImageBitmap(sample);
+  try {
+    const ratio=size/Math.max(bitmap.width,bitmap.height);
+    const width=Math.round(bitmap.width*ratio),height=Math.round(bitmap.height*ratio);
+    const left=Math.floor((size-width)/2),top=Math.floor((size-height)/2);
+    const input={bitmap,width,height,left,top};
+    await evaluate(input); // Shader compilation and first-run setup are one-time costs.
+    const times=[];
+    let boxes;
+    for(let i=0;i<3;i++) {
+      const start=performance.now();
+      prepare(input);
+      boxes=await evaluate(input);
+      times.push(performance.now()-start);
+    }
+    const ms=times.sort((a,b)=>a-b)[1];
+    if(!(ms>0) || !boxes.length) throw Error("No reliable benchmark");
+    return {ms,boxes};
+  } finally { bitmap.close(); }
+}
+
 self.onmessage=async ({data})=>{
   if(data.cancel) {
     if(data.cancel===frame) {
@@ -469,7 +507,15 @@ self.onmessage=async ({data})=>{
       self.postMessage({result:await assist(data.job)});
     } else if(data.model) {
       await initialize(data);
-      self.postMessage({ready:true,parallel:!!helper,gpu:ort!==cpu});
+      const ready={ready:true,parallel:!!helper,gpu:ort!==cpu};
+      if(data.sample) {
+        const {model,model3,check,cage}=data;
+        const buffers={model,model3,check,cage};
+        // Return the weights so the next processor can start without
+        // downloading them again or keeping two detector stacks in memory.
+        const timing=await benchmark(data.sample);
+        self.postMessage({...ready,timing,buffers},Object.values(buffers));
+      } else self.postMessage(ready);
     } else {
       const boxes=await evaluate(data);
       self.postMessage(cancelled ? {skipped:true} : {boxes});

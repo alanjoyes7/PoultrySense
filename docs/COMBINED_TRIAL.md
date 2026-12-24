@@ -7,11 +7,13 @@ Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your 
 - For a fixed nest, clear an old nest selection first. The owner can enable **Monitoring options → Save nest counts**. Saving needs four consistent readings over at least two seconds. Verify counts and laying attribution manually.
 - Keep a stable angle when observing movement. Switching away stops a live camera. A missed detection is unknown activity. Reconfirm identity after a crossing or disappearance.
 
-## Try GPU acceleration
+## Automatic acceleration
 
-The CPU is the default. On a browser that offers WebGPU, start the camera, open **Monitoring options** and switch on **GPU acceleration (experimental)**. Stop and restart the camera. For local video the switch is under **Activity & zones**. Reopen the file to apply it. The preference stays in this browser.
+Press **Start camera**. The first time a compatible browser starts the trial, it checks the CPU and GPU in turn using the bundled coop picture. This may take several seconds and download about 22 MB of additional runtime files. The picture and its detections never enter farm records. The app skips the GPU test when the browser reports data saver or cannot supply a hardware GPU.
 
-Look for **GPU** beside **Last check took**. Compare several checks on the same scene after startup. The first GPU load needs roughly 22 MB of additional runtime files and the first check may take longer. Turn the switch off and reopen the camera if your device gets hot or checks slow down. If GPU startup or execution fails, the app turns the preference off and retries the same detector on CPU. Check your saving options again after a recovery.
+Each processor gets one warm-up and three timed checks. The app chooses GPU when its median time is at least 10% shorter and the class, position and score of every detection agree within tolerance. It remembers the result locally for seven days where browser storage permits. A failed GPU check or runtime error returns to the same detector on CPU and delays the next test for one day. Confirm your saving options after a recovery.
+
+Open **Monitoring options** for a live camera or **Activity & zones** for a clip. The speed check shows the calibration result. **Last check took** measures a real frame and identifies the active processor. Crowded frames can take longer than the calibration image. Slow checks can interrupt activity tracking. Use half-second review for recorded clips.
 
 In desktop Chrome on one AMD Radeon laptop, 12 paired frames from three recordings took 24.17 s on CPU and 12.24 s on GPU, including first inference. The first frame took 0.47 s on CPU and 1.56 s on GPU. This measures detection time after model loading. Phone performance is unverified. Counts and aggregate matches agreed on all 239 validation images, with small numerical differences in box positions and confidence. This option changes execution speed only.
 

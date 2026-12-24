@@ -43,10 +43,19 @@ try:
           return window.stream;
         }""")
         page.goto(url+"/dashboard")
-        gpu = os.environ.get("TEST_WEBGPU") == "1"
-        if gpu:
-            page.evaluate("localStorage.setItem('poultrysense.camera.gpu','1')")
-            page.reload()
+        automatic = os.environ.get("TEST_WEBGPU") == "1"
+        if not automatic:
+            page.evaluate("Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true})")
+        # No configuration or warm-up media should reach the farm.
+        page.evaluate("""() => {
+          window.benchmarks=[];
+          window.Worker=class extends Worker {
+            postMessage(data,...rest){
+              if(data.sample) benchmarks.push(data.gpu ? 'gpu':'cpu');
+              return super.postMessage(data,...rest);
+            }
+          };
+        }""")
         runtime_requests = []
         page.on("request", lambda r: runtime_requests.append(r.url) if "/static/ort/" in r.url else None)
         assert page.request.get(url+"/api/mobile/model").status==401
@@ -62,8 +71,6 @@ try:
             page.locator("#clip-file").set_input_files(os.environ["PRACTICE_PHOTO"])
             page.wait_for_function("()=>document.querySelector('#camera-status').textContent.startsWith('Photo ·')",timeout=125000)
             print("Local photo",page.locator("#camera-status").inner_text())
-            if gpu:
-                assert "GPU" in page.locator("#camera-status").inner_text()
             assert page.locator("#camera button:visible").count()==1
             assert page.locator("#sync-counts").is_disabled()
             assert page.locator("#monitor-birds").is_disabled()
@@ -214,8 +221,18 @@ try:
             assert "Eggs " + os.environ["EXPECTED_EGGS"] + " · Trial" in page.locator("#camera-status").inner_text()
         page.locator("#watch summary").click()
         if "Trial" in status:
-            assert ("GPU" if gpu else "CPU") in page.locator("#check-time").inner_text()
-            assert any("jsep" in url for url in runtime_requests) == gpu
+            if automatic:
+                result=page.evaluate("JSON.parse(localStorage.getItem('poultrysense.camera.speed.v1'))")
+                assert result and not result["failed"],result
+                assert result["gpu"] == (result["gpuMs"] <= result["cpuMs"]*.9)
+                print("Device speed decision",result)
+                assert page.evaluate("benchmarks") == ["cpu","gpu"]
+                assert ("GPU" if result["gpu"] else "CPU") in page.locator("#check-time").inner_text()
+                assert page.locator("#use-gpu").count()==0
+            else:
+                assert "CPU" in page.locator("#check-time").inner_text()
+                assert page.evaluate("benchmarks") == []
+                assert not any("jsep" in url for url in runtime_requests)
         assert page.locator("#full-frame").is_hidden()
         page.locator("#preview").drag_to(page.locator("#preview"),
             source_position={"x":12,"y":12},target_position={"x":90,"y":90})
@@ -227,22 +244,25 @@ try:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]>=2
             if os.environ.get("EGG_FRAME"):
                 assert db.execute("SELECT balance FROM nest").fetchone()[0]>0
-        if "Trial" in status and page.locator("#use-gpu").is_visible():
-            # An unavailable GPU runtime must recover to Balanced on CPU
-            # and clear the device preference. No basic-model downgrade.
-            page.locator("#use-gpu").check()
-            assert page.evaluate("localStorage.getItem('poultrysense.camera.gpu')") == "1"
+        if "Trial" in status and automatic:
+            # Force a known prior GPU success, then simulate runtime loss.
             page.locator("#camera-toggle").click()
+            page.evaluate("""() => {
+              const boxes=[{egg:false,x:.1,y:.1,w:.2,h:.2,score:.8}];
+              if(cameraProcessor.compare({boxes,ms:200},{boxes,ms:250}).gpu) throw Error("slower GPU");
+              if(cameraProcessor.compare({boxes,ms:200},{boxes,ms:195}).gpu) throw Error("timing noise");
+              if(cameraProcessor.compare({boxes,ms:200},{boxes:[],ms:90}).gpu) throw Error("bad result");
+              if(!cameraProcessor.compare({boxes,ms:200},{boxes,ms:90}).gpu) throw Error("faster GPU");
+            }""")
             page.route("**/ort.webgpu.min.mjs",lambda r:r.abort())
             page.locator("#camera-toggle").click()
             live()
             assert "Trial" in page.locator("#camera-status").inner_text()
             page.locator("#watch summary").click()
             assert "CPU" in page.locator("#check-time").inner_text()
-            assert "GPU unavailable" in page.locator("#gpu-note").inner_text()
-            assert not page.locator("#use-gpu").is_checked()
+            assert "GPU check failed" in page.locator("#processor-note").inner_text()
             assert not page.locator("#sync-counts").is_checked()
-            assert page.evaluate("localStorage.getItem('poultrysense.camera.gpu')") is None
+            assert page.evaluate("JSON.parse(localStorage.getItem('poultrysense.camera.speed.v1')).failed")
             page.unroute("**/ort.webgpu.min.mjs")
         page.locator("#camera-toggle").click()
         # A low-memory/low-core phone must keep the same model in serial mode.

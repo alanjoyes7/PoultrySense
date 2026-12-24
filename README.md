@@ -20,7 +20,7 @@
 
 Choose **Start camera** or **Open photo or video**. The combined detector checks birds and eggs automatically. Camera previews and local files stay on your device. [Camera controls →](GUIDE.md#camera-controls)
 
-Slow checks in crowded scenes? Try [GPU acceleration](docs/COMBINED_TRIAL.md#try-gpu-acceleration) under **Monitoring options**, then restart the camera.
+The app [chooses CPU or GPU automatically](docs/COMBINED_TRIAL.md#automatic-acceleration). Open **Monitoring options** to see the selected processor and the duration of the last check.
 
 For a crowded recording, pause it and open **Activity & zones**. Enable **Review every 0.5 seconds**, then press **Play** or **Resume**. Each check finishes before the clip advances. Use **Save CSV** before replaying to keep the activity estimates. This review leaves farm records unchanged.
 
