@@ -275,7 +275,7 @@ Project root
 | [`GUIDE.md`](../GUIDE.md) | Complete user guide, setup instructions, commands and evaluation history. |
 | `AGENTS.md` · Local | Workspace collaboration rules. |
 | `docs/AGENT_HANDOFF.md` · Local | Private working history, deployment status, local experiments and next steps. |
-| `docs/FILE_GUIDE.md` · Local | This walkthrough of the project tree. |
+| [`docs/FILE_GUIDE.md`](../docs/FILE_GUIDE.md) | This walkthrough of the project tree. |
 | [`docs/COMBINED_TRIAL.md`](../docs/COMBINED_TRIAL.md) | How the automatic detector works, measured limitations and research credits. |
 | [`docs/HARDWARE.md`](../docs/HARDWARE.md) | Parts, wiring, calibration and physical checks. |
 | [`docs/RECOVERY.md`](../docs/RECOVERY.md) | Restore the project and private data on another computer. |
