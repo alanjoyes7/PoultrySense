@@ -166,7 +166,20 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 ### Camera controls
 
-The dashboard automatically combines three detectors and a scene and crop check. It uses a fast pass for moving footage and a more detailed scan for photos. Allow about 63 MB for the first model download. A **Basic fallback** notice means the registered model is running alone. [How the detector works and validation results](docs/COMBINED_TRIAL.md) · [Project file guide](docs/FILE_GUIDE.md)
+The temporary **Balanced** detector runs on this device for live cameras, videos and photos. Look for **Trial** beside the counts. It takes closer views when eggs are grouped or small birds overlap. Allow about 63 MB for the first model download. A **Basic fallback** notice means the registered model is running alone. [How the detector works and validation results](docs/COMBINED_TRIAL.md) · [Project file guide](docs/FILE_GUIDE.md)
+
+#### Two-minute phone check
+
+1. Open the [dashboard](https://poultrysense.onrender.com/dashboard) in Chrome or Safari. Refresh once and sign in. Tap **Start camera**, allow access and wait for **Live · Birds … · Eggs … · Trial**. Keep the camera tab visible. Switching away stops a live camera.
+2. Leave both saving options off. Try a plain table with no birds or eggs, then five eggs. Clear any existing nest selection. Hold the phone still for 5–10 seconds per view. A box appears after a successful check. Waiting longer cannot force a failed detection.
+3. Point the rear camera at a fixed view with a known number of birds. Compare separated birds with a naturally crowded group. Count missing boxes and extra boxes separately. A correct total can hide a missed bird and a duplicate.
+4. If something looks wrong, use **Open photo or video** to check a local image of the same view. Note your phone model, browser, actual count, displayed count, and whether the preview or just the boxes lagged. Record a private clip separately if you want to investigate a miss. The dashboard does not record the camera video.
+
+| Scene | Expected | What to check |
+| --- | --- | --- |
+| Empty view | 0 birds, 0 eggs | Shadows, people and empty tray wells stay unmarked. |
+| Five eggs | 0 birds, 5 eggs | One box per shell. Check the same scene in a still photo. |
+| Birds together | Your visible count | No extra egg boxes on quails. Verify identities again after overlap. |
 
 | Control | When to use it |
 | --- | --- |
@@ -200,7 +213,7 @@ Practice replaces camera input and YOLO detections with drawings and known boxes
 
 ### Next field check with one quail
 
-Keep model1 as the temporary camera default. Pause repeated training and check that the dashboard can follow a known bird across multiple observations. Use a separate local farm for simulated records. Do not create fake events in production.
+Use the automatic trial on the dashboard. Model1 remains the registered fallback. Check whether the dashboard can follow a known bird across multiple observations. Use a separate local farm for simulated records. Do not create fake events in production.
 
 1. **Identity and movement.** Start with a single identifiable quail and a fixed camera. Register a tag such as Q01. Link the visible track or use a verified visual marker. Open **Monitoring options** and enable **Save individual activity**. Compare a few minutes of the bird's actual motion with the timeline. Let it leave the frame naturally. A lost identity or a stopped camera should create a gap, never hours of inferred inactivity. Recheck the link on return.
 2. **Feeding.** If you have a kitchen scale and can observe one unambiguous visit, record before, after and external spill weights in **Weigh visit**. If measurement is unavailable leave intake unknown. The camera cannot weigh feed.
@@ -317,7 +330,7 @@ The downloader verifies the 12 selected ZIP members by CRC32. Source clips and J
 
 ### Expanded behaviour training
 
-The website still serves the original three-action preview, alongside the temporary YOLO11n model1 trial for birds and eggs. The two research candidates below are local files. Their v2 and v3 suffixes are independent of the numbered YOLO detectors. None of these action predictions measure feed mass or diagnose illness.
+The website uses the Balanced camera trial and estimates activity from movement and marked zones. The separate action classifier remains an offline experiment. The two research candidates below are local files. Their v2 and v3 suffixes are independent of the numbered YOLO detectors. None of these action predictions measure feed mass or diagnose illness.
 
 | Evaluation | Live preview | Behaviour v2 | Behaviour v3 |
 | --- | ---: | ---: | ---: |
