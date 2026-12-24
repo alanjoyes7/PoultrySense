@@ -163,10 +163,66 @@ try:
             if os.environ.get("EGG_FRAME"):
                 assert db.execute("SELECT balance FROM nest").fetchone()[0]>0
         page.locator("#camera-toggle").click()
+        # A low-memory/low-core phone must keep the same model in serial mode.
+        page.evaluate("""Object.defineProperty(navigator,'hardwareConcurrency',
+            {value:2,configurable:true})""")
         page.locator("#camera-toggle").click()
         live()
         assert not page.locator("#sync-counts").is_checked()
         page.locator("#camera-toggle").click()
+        # Hold a real video stream on an early outline, then cut to a blank
+        # scene. Simulate a late result even after the cancellation request.
+        page.evaluate("""() => {
+          window.oldWorker=Worker;
+          window.oldMedia=navigator.mediaDevices.getUserMedia;
+          window.testFeed=document.createElement('canvas');
+          testFeed.width=320; testFeed.height=240;
+          const ctx=testFeed.getContext('2d');
+          window.shade='black';
+          function draw() {ctx.fillStyle=shade; ctx.fillRect(0,0,320,240);}
+          draw();
+          window.drawTimer=setInterval(draw,60);
+          navigator.mediaDevices.getUserMedia=async()=>testFeed.captureStream(15);
+          window.Worker=class {
+            postMessage(packet) {
+              packet.bitmap?.close();
+              const send=data=>this.onmessage({data});
+              if(packet.model) {
+                window.parallel=packet.parallel;
+                return send({ready:true});
+              }
+              const egg={x:.1,y:.1,cx:.2,cy:.2,w:.2,h:.2,score:.99,egg:true};
+              if(packet.cancel) {
+                window.cut=packet.cancel;
+                setTimeout(()=>send({boxes:[egg]}),50);
+              } else if(packet.frame===1) {
+                send({preview:[egg],frame:packet.frame});
+              } else {
+                window.nextFrame=packet.frame;
+                window.finishFrame=()=>send({boxes:[]});
+              }
+            }
+            terminate() {}
+          };
+        }""")
+        page.locator("#camera-toggle").click()
+        page.get_by_text("Checking outlines…",exact=True).wait_for()
+        assert page.evaluate("window.parallel===false")
+        assert page.locator("#preview").is_visible()
+        assert page.locator("#watch").is_hidden()
+        page.evaluate("window.shade='white'")
+        page.wait_for_function("()=>window.cut===1 && window.nextFrame===2")
+        assert page.locator("#watch").is_hidden()
+        assert "Eggs 1" not in page.locator("#camera-status").inner_text()
+        page.evaluate("window.finishFrame()")
+        live()
+        assert "Eggs 0" in page.locator("#camera-status").inner_text()
+        page.locator("#camera-toggle").click()
+        page.evaluate("""() => {
+          clearInterval(drawTimer);
+          window.Worker=oldWorker;
+          navigator.mediaDevices.getUserMedia=oldMedia;
+        }""")
         page.route("**/api/mobile/combined/*",lambda r:r.fulfill(status=404))
         page.locator("#camera-toggle").click()
         live()

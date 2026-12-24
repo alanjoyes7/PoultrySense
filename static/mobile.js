@@ -41,14 +41,16 @@ function browserCamera(panel, canvas, status, button) {
       watch.download.disabled = true;
       watch.output.textContent = "";
       tracker = new BirdTracker();
+      invalidate(run);
       run.video.currentTime = 0;
     }
     if (run.video.paused) {
       await run.video.play();
       pause.textContent = "Pause";
+      if (!run.busy) schedule(run,0);
     } else {
       run.video.pause();
-      run.lastFrame = run.overlay;
+      freeze(run);
       pause.textContent = "Resume";
     }
   };
@@ -63,10 +65,7 @@ function browserCamera(panel, canvas, status, button) {
     zoneNote.textContent = "Drag a box around the " + watch.zone.value.toLowerCase() + " on the video.";
   };
   function redraw() {
-    if (current?.file && current.video.paused && current.width && current.lastFrame) {
-      context.putImageData(current.lastFrame,0,0);
-      watch.draw(context,current.width,current.height);
-    }
+    if (current?.file && current.video.paused && current.width) paint(current);
   }
   const monitoring = panel.querySelector("#monitor-birds");
   const linkPanel = panel.querySelector("#bird-links");
@@ -216,6 +215,7 @@ function browserCamera(panel, canvas, status, button) {
     watch.output.textContent = watch.records.size ? "Session ended · Save the CSV before starting again." : "";
     run.worker?.terminate();
     clearTimeout(run.timer);
+    clearInterval(run.motion);
     clearTimeout(run.watchdog);
     monitoring.checked = false;
     resetBirds();
@@ -289,6 +289,106 @@ function browserCamera(panel, canvas, status, button) {
       pending = false;
     }
   }
+  function schedule(run,delay) {
+    clearTimeout(run.timer);
+    run.timer=setTimeout(()=>capture(run),delay);
+  }
+  function freeze(run) {
+    // Recheck the exact paused frame once, then leave the processor idle.
+    if (run.frameTime===run.video.currentTime*1000) return;
+    invalidate(run);
+    run.refresh=true;
+    if (!run.busy) schedule(run,0);
+  }
+  function invalidate(run) {
+    if (run.busy && !run.stale && run.combined)
+      run.worker?.postMessage({cancel:run.frame});
+    run.stale=true;
+    run.layer=null;
+    candidate=null;
+    if(!run.file) resetBirds();
+    if (run.width) paint(run);
+  }
+  // Compare tiny grayscale frames. Only the presentation layer follows motion.
+  // Counts, identities, activity and nest events always use the original boxes.
+  const side=96;
+  const proxy=document.createElement("canvas");
+  proxy.width=proxy.height=side;
+  const thumb=proxy.getContext("2d",{willReadFrequently:true});
+  thumb.imageSmoothingQuality="high";
+  function snapshot(video) {
+    thumb.drawImage(video,0,0,side,side);
+    const rgba=thumb.getImageData(0,0,side,side).data;
+    const pixels=new Uint8Array(side*side);
+    for(let i=0;i<pixels.length;i++)
+      pixels[i]=(rgba[4*i]+2*rgba[4*i+1]+rgba[4*i+2])>>2;
+    return pixels;
+  }
+  function changed(a,b) {
+    // A small pan across high-contrast cage bars can change every pixel
+    // without changing the scene. Also require a large brightness shift.
+    const bins=new Int32Array(16);
+    let diff=0, shift=0;
+    for(let i=0;i<a.length;i++) {
+      diff+=Math.abs(a[i]-b[i]);
+      bins[a[i]>>4]++;
+      bins[b[i]>>4]--;
+    }
+    for(const count of bins) shift+=Math.abs(count);
+    return diff>36*a.length && shift>.90*a.length;
+  }
+  function follow(item,ref,now) {
+    const b=item.box;
+    const x=Math.round(b.cx*side), y=Math.round(b.cy*side);
+    const rx=Math.min(9,Math.max(2,Math.round(b.w*side*.36)),x,side-1-x);
+    const ry=Math.min(9,Math.max(2,Math.round(b.h*side*.36)),y,side-1-y);
+    if(rx<1 || ry<1) return;
+    const sx=Math.ceil(rx/3), sy=Math.ceil(ry/3);
+    // Match against the actual detection frame, never a chain of predictions.
+    // Penalize displacement, and hide the outline if its patch disappeared.
+    function error(dx,dy) {
+      if(x+dx<rx || x+dx+rx>=side || y+dy<ry || y+dy+ry>=side) return Infinity;
+      const shift=dy*side+dx;
+      let diff=0,n=0;
+      for(let j=y-ry;j<=y+ry;j+=sy) for(let k=x-rx;k<=x+rx;k+=sx) {
+        const i=j*side+k;
+        diff+=Math.abs(ref[i]-now[i+shift]);
+        n++;
+      }
+      return diff/n + .55*(Math.abs(dx)+Math.abs(dy));
+    }
+    let best=error(0,0), bx=0, by=0;
+    if(best>7) {
+      for(let dy=item.dy-4;dy<=item.dy+4;dy++) for(let dx=item.dx-4;dx<=item.dx+4;dx++) {
+        if(Math.abs(dx)>12 || Math.abs(dy)>12)continue;
+        const cost=error(dx,dy);
+        if(cost+1<best) {best=cost; bx=dx; by=dy;}
+      }
+    }
+    item.hidden=best>32;
+    item.dx=bx;
+    item.dy=by;
+  }
+  function motion(run) {
+    const video=run.video;
+    if(current!==run || document.hidden || video.paused || video.readyState<2 ||
+       video.currentTime===run.lastMotion || !run.reference) return;
+    run.lastMotion=video.currentTime;
+    const now=snapshot(video);
+    if(!run.stale && changed(run.reference,now)) {
+      invalidate(run);
+      status.textContent=(run.file ? "Video" : "Live")+" · Checking new view…";
+      return;
+    }
+    const layer=run.layer;
+    if(!layer?.items.length) return;
+    if(changed(layer.ref,now)) {
+      run.layer=null;
+    } else {
+      for (const item of layer.items.slice(0,40)) follow(item,layer.ref,now);
+    }
+    paint(run);
+  }
   async function capture(run) {
     if (current !== run) return;
     const { video } = run;
@@ -297,9 +397,10 @@ function browserCamera(panel, canvas, status, button) {
       run.timer = setTimeout(() => capture(run),500);
       return;
     }
-    if (!run.photo && run.width && ((run.file && video.paused) || run.frameTime === video.currentTime * 1000)) {
+    if (!run.photo && run.width && !run.refresh && run.file && video.paused) return;
+    if (!run.photo && !run.refresh && run.frameTime === video.currentTime * 1000) {
       clearTimeout(run.watchdog);
-      run.timer = setTimeout(() => capture(run),120);
+      schedule(run,32);
       return;
     }
     if (!run.photo && (video.readyState < 2 || !video.videoWidth)) {
@@ -308,6 +409,13 @@ function browserCamera(panel, canvas, status, button) {
     }
     run.frameTime = run.photo ? 0 : video.currentTime * 1000;
     run.started = performance.now();
+    run.busy=true;
+    run.frame++;
+    run.stale=run.refresh=false;
+    if(!run.photo) {
+      run.reference=snapshot(video);
+      run.motion??=setInterval(()=>motion(run),100);
+    }
     clearTimeout(run.watchdog);
     run.watchdog = setTimeout(run.unavailable,run.deep ? 120000 : 60000);
     if (run.file && !run.photo) {
@@ -321,6 +429,7 @@ function browserCamera(panel, canvas, status, button) {
     const left = Math.floor((416 - width) / 2),
       top = Math.floor((416 - height) / 2);
     if (run.width && (run.width !== width || run.height !== height)) {
+      run.layer=null;
       select([]);
       watch.zones = {};
       clearStations.hidden = true;
@@ -338,6 +447,7 @@ function browserCamera(panel, canvas, status, button) {
     const packet = {pixels,left,top,width,height};
     const transfer = [pixels.buffer];
     if (run.combined) {
+      if (!run.photo) packet.frame=run.frame;
       sceneContext.drawImage(video,0,0,224,224);
       packet.scene = sceneContext.getImageData(0,0,224,224).data;
       transfer.push(packet.scene.buffer);
@@ -369,40 +479,35 @@ function browserCamera(panel, canvas, status, button) {
         return;
       }
     }
+    if(run.stale) {
+      packet.bitmap?.close();
+      clearTimeout(run.watchdog);
+      run.busy=false;
+      return schedule(run,0);
+    }
     try { run.worker.postMessage(packet,transfer); }
     catch { packet.bitmap?.close(); run.unavailable(); }
   }
-  function display(run, boxes) {
+  function paint(run) {
     const { width, height } = run;
     // Video playback is independent of the worker. Only redraw the transparent overlay.
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
     } else context.clearRect(0,0,width,height);
-    const latency = performance.now()-run.started;
-    run.mean = run.mean == null ? latency : .85*run.mean + .15*latency;
     canvas.hidden = false;
     context.lineWidth = 2;
     context.font = "bold 15px sans-serif";
-    let birds = 0,
-      eggs = 0;
-    if (!run.photo) trackBirds(run, boxes.filter(b => !b.egg));
-    for (const box of boxes) {
-      if (box.egg && box.score < 0.60) continue;
-      if (
-        box.egg &&
-        region.length &&
-        (box.cx < region[0] ||
-          box.cy < region[1] ||
-          box.cx > region[2] ||
-          box.cy > region[3])
-      )
+    const layer=run.layer;
+    if(layer?.preview) context.setLineDash([5,4]);
+    for (const {box,track:t,dx,dy,hidden} of layer?.items || []) {
+      if(hidden) continue;
+      const x=(box.x+dx/side)*width, y=(box.y+dy/side)*height;
+      if(layer.preview) {
+        context.strokeStyle=box.egg ? "#ffdc68" : "#84fac0";
+        context.strokeRect(x,y,box.w*width,box.h*height);
         continue;
-      if (box.egg) eggs++;
-      else birds++;
-      const x = box.x * width,
-        y = box.y * height;
-      const t = box.egg || run.photo ? null : tracker.tracks[birds - 1];
+      }
       const label = (box.egg ? "Egg " : run.photo ? "Bird " : (t.tag || "#" + t.id) + " ") +
         Math.round(box.score * 100) + "%" + (t?.estimate ? " · " + t.estimate : "");
       if (t && t.trail.length > 1) {
@@ -420,6 +525,7 @@ function browserCamera(panel, canvas, status, button) {
       context.fillStyle = "#111827";
       context.fillText(label, tx + 4, ty + 16);
     }
+    if(layer?.preview) context.setLineDash([]);
     const bounds = gesture ? [...gesture.start, ...gesture.end] : region;
     if (bounds.length) {
       const [x, y, r, b] = bounds;
@@ -431,11 +537,23 @@ function browserCamera(panel, canvas, status, button) {
         (b - y) * height,
       );
     }
-    if (run.file && !run.photo) {
-      run.overlay = context.getImageData(0,0,width,height);
-      if (run.video.paused) run.lastFrame = run.overlay;
-    }
     if (!run.photo) watch.draw(context,width,height);
+  }
+  function display(run, boxes, preview=false) {
+    let birds=0, eggs=0;
+    const items=[];
+    if (!preview && !run.photo) trackBirds(run, boxes.filter(b=>!b.egg));
+    for(const box of boxes) {
+      if(box.egg && (box.score<.60 || (region.length && (
+          box.cx<region[0] || box.cy<region[1] || box.cx>region[2] || box.cy>region[3])))) continue;
+      const track=preview || box.egg || run.photo ? null : tracker.tracks[birds];
+      if(box.egg) eggs++;
+      else birds++;
+      items.push({box,track,dx:0,dy:0});
+    }
+    run.layer={items,ref:run.reference,preview};
+    paint(run);
+    if(preview) return;
     const source = run.photo ? "Photo" : run.file ? "Video" : "Live";
     status.textContent = source + " · Birds " + birds + " · Eggs " + eggs +
       (run.combined ? " · Trial" : " · Basic fallback");
@@ -479,7 +597,7 @@ function browserCamera(panel, canvas, status, button) {
     video.playsInline = true;
     video.setAttribute("aria-hidden","true");
     canvas.before(video);
-    const run = (current = { video, photo:isPhoto, controller: new AbortController() });
+    const run = (current = { video, photo:isPhoto, frame:0, controller: new AbortController() });
     summary.querySelector("summary").textContent = file ? "Activity & zones" : "Monitoring options";
     button.textContent = "Stop camera";
     status.textContent = "Allow camera access on this device…";
@@ -502,7 +620,10 @@ function browserCamera(panel, canvas, status, button) {
           if (current === run) stop("Cannot decode this clip. Try an H.264 MP4.");
         };
         video.onended = () => {
-          if (current === run) pause.textContent = "Replay";
+          if (current === run) {
+            pause.textContent = "Replay";
+            freeze(run);
+          }
         };
         video.src = run.file;
         await video.play();
@@ -534,10 +655,10 @@ function browserCamera(panel, canvas, status, button) {
       run.watchdog = setTimeout(fail,120000);
       // A signed-in trial download checks eligibility before loading the specialists.
       // Fetch the regular detector only on fallback and transfer each buffer once.
-      async function load(path) {
+      async function requestAsset(path) {
         const res = await fetch("/api/mobile/"+path,options);
         if (!res.ok) throw Error("Detector unavailable");
-        return res.arrayBuffer();
+        return res;
       }
       async function basic() {
         if(current !== run) return;
@@ -545,7 +666,7 @@ function browserCamera(panel, canvas, status, button) {
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(fail,120000);
         try {
-          const model=await load("model");
+          const model=await (await requestAsset("model")).arrayBuffer();
           launch(false,{model});
         } catch { fail(); }
       }
@@ -553,10 +674,12 @@ function browserCamera(panel, canvas, status, button) {
         return basic();
       let assets;
       try {
-        const model=await load("combined/balanced");
+        const primary=await requestAsset("combined/balanced");
         if(current !== run)return;
-        const [model3,check,cage]=await Promise.all(
-          ["model3","verify","cage"].map(key=>load("combined/"+key)));
+        // Start the remaining downloads as soon as eligibility is confirmed.
+        const [model,model3,check,cage]=await Promise.all([primary.arrayBuffer(),
+          ...["model3","verify","cage"].map(async key=>
+            (await requestAsset("combined/"+key)).arrayBuffer())]);
         assets={model,model3,check,cage};
       } catch { return basic(); }
       function launch(combined,buffers) {
@@ -573,7 +696,8 @@ function browserCamera(panel, canvas, status, button) {
           clearTimeout(run.watchdog);
           run.width = 0;
           run.frameTime = null;
-          run.mean = null;
+          run.layer=null;
+          run.busy=false;
           sync.checked = monitoring.checked = false;
           resetBirds();
           reset();
@@ -584,10 +708,24 @@ function browserCamera(panel, canvas, status, button) {
         worker.onmessage = ({data}) => {
           if (current !== run || run.worker !== worker) return;
           if (data.error) return unavailable();
+          if (data.preview) {
+            if (run.stale || data.frame!==run.frame ||
+                run.layer?.items.some(item=>!item.hidden)) return;
+            display(run,data.preview,true);
+            if (!run.showing) status.textContent="Checking outlines…";
+            return;
+          }
           clearTimeout(run.watchdog);
           if (data.ready) {
             if (run.photo) status.textContent = run.deep ? "Checking photo · Trial…" : "Checking photo…";
             return capture(run);
+          }
+          run.busy=false;
+          if (run.stale || data.skipped) return schedule(run,0);
+          if (!run.photo && !run.video.paused && run.video.readyState>=2 &&
+              changed(run.reference,snapshot(run.video))) {
+            invalidate(run);
+            return schedule(run,0);
           }
           if (!run.showing) {
             run.showing = true;
@@ -605,14 +743,14 @@ function browserCamera(panel, canvas, status, button) {
             worker.terminate();
             return;
           }
-          // Keep video playback independent. Sample the latest frame after each check.
-          const rest = Math.max(16,Math.min(250,run.mean*.15));
-          run.timer = setTimeout(() => capture(run),
-            Math.max(rest,100-(performance.now()-run.started)));
+          // No FIFO and no proportional cooldown on slow devices.
+          schedule(run,Math.max(16,100-(performance.now()-run.started)));
         };
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(unavailable,60000);
-        worker.postMessage(buffers,Object.values(buffers));
+        const parallel=combined && navigator.hardwareConcurrency>=4 &&
+          (navigator.deviceMemory==null || navigator.deviceMemory>=4);
+        worker.postMessage({...buffers,parallel},Object.values(buffers));
       }
       launch(true,assets);
     } catch (error) {

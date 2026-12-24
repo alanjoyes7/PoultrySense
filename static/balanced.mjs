@@ -1,4 +1,4 @@
-// Temporary Balanced trial. Inputs stay on this device. One inference at a time.
+// Temporary Balanced trial. Inputs stay on this device. One frame at a time.
 // The low proposal cutoff is internal. Final cutoffs remain 0.36 and 0.25/0.60.
 import * as ort from "./ort/ort.wasm.min.mjs";
 ort.env.wasm.numThreads = 1;
@@ -7,6 +7,72 @@ const size = 416,
   area = size * size;
 const rgb = new Float32Array(area * 3);
 let verifier, base, specialist, cage;
+
+// On capable devices a second WASM context runs independent views of the
+// SAME frame. Keep the order of votes unchanged even if the helper wins.
+// Small devices and browsers without nested workers use the serial path.
+let helper, specialistBytes;
+let frame, cancelled=false, lastYield=0;
+
+// WASM calls can resolve in the same task. Give a camera cut a chance to
+// interrupt a long scan between tiles, without issuing overlapping jobs.
+async function interrupted() {
+  if (!frame) return false;
+  if (performance.now()-lastYield>160) {
+    await new Promise(done=>setTimeout(done,0));
+    lastYield=performance.now();
+  }
+  return cancelled;
+}
+function offload(job) {
+  if(cancelled) return Promise.resolve([]);
+  return new Promise(resolve=>{
+    const worker=helper;
+    const timeout=setTimeout(fail,30000);
+    function fail() {
+      clearTimeout(timeout);
+      worker.terminate();
+      helper=null;
+      resolve(null);
+    }
+    worker.onmessage=({data})=>{
+      if(data.error) return fail();
+      clearTimeout(timeout);
+      resolve(data.result);
+    };
+    worker.onerror=event=>{event.preventDefault();fail();};
+    worker.onmessageerror=fail;
+    try { worker.postMessage({job,frame}); } catch { fail(); }
+  });
+}
+async function assist({op,model,model3,pixels,layout,bitmap,scale}) {
+  const result=[];
+  try {
+    if(op==="load") {
+      specialist=await openModel("model3",model3);
+      base=await openModel("model1",model);
+      return true;
+    }
+    if(op==="specialist") return detect(specialist,pixels,layout);
+    if(op==="pad") await padded(bitmap,.53,false,true,result);
+    else if(op==="tiles") await localViews(bitmap,[["model1",base]],scale,true,result);
+    else throw Error("Unknown view");
+    return result;
+  } finally { bitmap?.close(); }
+}
+async function initialize(data) {
+  if(data.parallel && typeof Worker!=="undefined") {
+    try { helper=new Worker(self.location.href,{type:"module"}); }
+    catch { helper=null; }
+  }
+  const ready=helper && offload({op:"load",model:data.model,model3:data.model3});
+  base=await openModel("model1",data.model);
+  verifier=await openModel("check",data.check);
+  cage=await openModel("cage",data.cage);
+  // Keep the original bytes locally so losing the helper never changes models.
+  if(await ready) specialistBytes=data.model3;
+  else specialist=await openModel("model3",data.model3);
+}
 
 function overlap(a, b) {
   const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
@@ -87,6 +153,7 @@ async function inspect(b,source) {
   return {egg,object,margin};
 }
 async function detect(net,pixels,layout,exposure=false) {
+  if(await interrupted()) return [];
   if (exposure) {
     for(let i=0,j=0;i<area;i++,j+=4) {
       rgb[i]=bright[pixels[j]];
@@ -138,6 +205,7 @@ async function localViews(source,nets,scale,flip,rows) {
   const sw=source.width,sh=source.height;
   let tile=0;
   for (const [x,y,w,h] of tiles(sw,sh,scale)) {
+    if(cancelled) return;
     tile++;
     const ratio=416/Math.max(w,h),width=Math.round(w*ratio),height=Math.round(h*ratio);
     const left=Math.floor((416-width)/2),top=Math.floor((416-height)/2);
@@ -159,6 +227,13 @@ async function localViews(source,nets,scale,flip,rows) {
       }
     }
   }
+}
+async function pairedViews(source,scale,rows) {
+  const flipped=helper && offload({op:"tiles",bitmap:source,scale});
+  await localViews(source,[["model1",base]],scale,false,rows);
+  const other=await flipped;
+  if(other) rows.push(...other);
+  else await localViews(source,[["model1",base]],scale,true,rows);
 }
 async function closeup(b,source) {
   const w=source.width,h=source.height,r=.56*Math.max(12,b.w*w,b.h*h);
@@ -208,23 +283,48 @@ async function nearEggs(source,clusters,aug) {
 }
 async function live(data,source,present,bird) {
   const rows=[];
-  for(const [tag,net] of [["model1",base],["model3",specialist],["cage",cage]]) {
-    // The cage model only votes on birds. Egg-only scenes never use it.
-    if(tag==="cage" && bird<0)continue;
-    for(const b of await detect(net,data.pixels,data))
-      if(!b.egg || tag!=="cage") rows.push({...b,tag});
+  const {left,top,width,height,pixels}=data;
+  const task=helper && offload({op:"specialist",pixels,layout:{left,top,width,height}});
+  const first=await detect(base,pixels,data);
+  const third=bird<0 ? [] : await detect(cage,pixels,data);
+  let second=await task;
+  if(!second) {
+    specialist??=await openModel("model3",specialistBytes);
+    second=await detect(specialist,pixels,data);
   }
+  for(const b of first) rows.push({...b,tag:"model1"});
+  for(const b of second) rows.push({...b,tag:"model3"});
+  for(const b of third) if(!b.egg) rows.push({...b,tag:"cage"});
+  if(await interrupted()) return [];
   const eggs=[],birds=[];
   const proposals=rows.filter(x=>x.egg);
   const clusters=groups(proposals);
   const potential=clusters.filter(({box})=>box.score>=.35);
   const many=potential.length>=2;
   const large=potential.some(({box:b})=>b.w*b.h>.04);
+  const flock=rows.filter(b=>!b.egg);
+  const initial=groups([...flock]);
+  const small=initial.filter(({box:b})=>b.score>.16 && b.w*b.h<.06);
+  const crowded=bird>=0 && present>=.32 && small.length>=3;
+  // An early outline is only a visual hint. It must never reach the tracker,
+  // counts or activity log. Final acceptance still runs all the same checks.
+  if(frame && !cancelled && (crowded || many || potential.some(({box})=>box.score>=.55))) {
+    const preview=clusters.filter(({votes})=>votes(.60)>=2).map(c=>c.box);
+    if(bird>=0 && present>=.4) {
+      for(const {box,votes} of initial) {
+        if(votes(.36)>=2 && !preview.some(e=>overlap(e,box)>.3))preview.push(box);
+      }
+    }
+    if(preview.length) self.postMessage({preview,frame});
+  }
   const aug=[];
   if (many || potential.some(({box})=>box.score>=.55)) {
     if (large) {
+      const job=helper && offload({op:"pad",bitmap:source});
       await padded(source,.70,true,false,aug);
-      await padded(source,.53,false,true,aug);
+      const other=await job;
+      if(other) aug.push(...other);
+      else await padded(source,.53,false,true,aug);
       await padded(source,.82,false,false,aug);
     } else {
       if(many)await nearEggs(source,potential,aug);
@@ -233,13 +333,13 @@ async function live(data,source,present,bird) {
       }
       const paired=clusters.filter(({box,votes})=>box.score>=.60 && votes(.2)>=2);
       if (paired.length < potential.length) {
-        await localViews(source,[["model1",base]],.63,false,aug);
-        await localViews(source,[["model1",base]],.63,true,aug);
+        await pairedViews(source,.63,aug);
       }
     }
     proposals.push(...aug.filter(x=>x.egg));
   }
   for (const {box:b,g,votes} of groups(proposals)) {
+    if(await interrupted()) return [];
     if(b.score<.25 || votes(.2)<2)continue;
     const v=await inspect(b,source);
     const both=g.some(x=>x.tag==="model1" && x.score>=.2) && g.some(x=>x.tag==="model3" && x.score>=.2);
@@ -260,24 +360,25 @@ async function live(data,source,present,bird) {
 
     if(accepted)eggs.push(b);
   }
-  const flock=rows.filter(b=>!b.egg);
-  const small=groups([...flock]).filter(({box:b})=>b.score>.16 && b.w*b.h<.06);
-  const crowded=bird>=0 && present>=.32 && small.length>=3;
   if(crowded){
     // Small birds need independent checks at a closer scale.
     const views=[];
-    for(const flip of [false,true]) {
-      await localViews(source,[["model1",base]],.64,flip,views);
-    }
+    await pairedViews(source,.64,views);
     await localViews(source,[["cage",cage]],.82,false,views);
     flock.push(...views.filter(x=>!x.egg));
   }
   const strong=[];
   if (bird>=0) for (const {box:b,g,votes} of groups(flock)) {
+    if(await interrupted()) return [];
     if(b.score<.36 || eggs.some(e=>overlap(b,e)>.3))continue;
-    const v=await inspect(b,source);
     const regular=g.filter(x=>["model1","model3","cage"].includes(x.tag));
     const count=(t)=>regular.filter(x=>x.score>=t).length;
+    // Reject mathematically impossible votes before running a crop classifier.
+    const possibleExtra=present>.45 && (count(.2)>=2 || (b.score>.58 && bird>.3 && count(.50)>0));
+    const possibleZoom=crowded && b.w*b.h<.08 && b.score>.55 && votes(.32)>=2 &&
+      (votes(.32)>=3 || count(.32)>0);
+    if(count(.2)<2 && !possibleExtra && !possibleZoom)continue;
+    const v=await inspect(b,source);
     const normal=v.egg<.35 && v.object>.15 && (present>=.4 || count(.36)>=3) && count(.2)>=2;
     if(normal) {
       // Stabilize box coordinates for original detections and reject
@@ -288,8 +389,7 @@ async function live(data,source,present,bird) {
     }
     if(v.egg>=.35 || v.object<=.05)continue;
     // Skip expensive close-ups when neither voting rule can accept the bird.
-    if(!(present>.45 && (count(.2)>=2 || (b.score>.58 && bird>.3 && count(.50)>0))) &&
-       !(crowded && v.object>.15 && b.w*b.h<.08 && b.score>.55 && votes(.32)>=2))continue;
+    if(!possibleExtra && !(possibleZoom && v.object>.15))continue;
     const c=await closeup(b,source);
     const extra=present>.45 && v.object>.05 && c.birdGap>3 &&
       (count(.2)>=2 || (b.score>.58 && bird>.3 && count(.50)>0));
@@ -313,15 +413,25 @@ async function evaluate(data) {
   return results.sort((a,b)=>b.score-a.score).slice(0,100);
 }
 self.onmessage=async ({data})=>{
+  if(data.cancel) {
+    if(data.cancel===frame) {
+      cancelled=true;
+      helper?.postMessage(data);
+    }
+    return;
+  }
+  frame=data.frame;
+  cancelled=false;
+  lastYield=performance.now();
   try {
-    if(data.model) {
-      base=await openModel("model1",data.model);
-      verifier=await openModel("check",data.check);
-      cage=await openModel("cage",data.cage);
-      specialist=await openModel("model3",data.model3);
-      self.postMessage({ready:true});
+    if(data.job) {
+      self.postMessage({result:await assist(data.job)});
+    } else if(data.model) {
+      await initialize(data);
+      self.postMessage({ready:true,parallel:!!helper});
     } else {
-      self.postMessage({boxes:await evaluate(data)});
+      const boxes=await evaluate(data);
+      self.postMessage(cancelled ? {skipped:true} : {boxes});
     }
   }catch{
     self.postMessage({error:true});
