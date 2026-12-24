@@ -15,6 +15,14 @@ Each processor gets one warm-up and three timed checks. The app chooses GPU when
 
 Open **Monitoring options** for a live camera or **Activity & zones** for a clip. The speed check shows the calibration result. **Last check took** measures a real frame and identifies the active processor. Crowded frames can take longer than the calibration image. Slow checks can interrupt activity tracking. Use half-second review for recorded clips.
 
+## Following movement
+
+The video keeps playing while detection runs. **Dashed outlines** show likely objects. **Solid boxes** and the bird and egg totals come from completed checks. Only completed checks can update IDs, activity or saved nest counts. A dashed box can disappear when the full check disagrees.
+
+During playback the browser compares small grayscale snapshots to align the overlay with movement. If a check takes over 360 ms and the scene moves with few visible boxes, capable devices can check a newer frame in parallel. This uses the downloaded detector and crop verifier, with at most one extra frame in progress. For distant flocks it can zoom into the center. The full check still covers the whole image. Photos, paused reviews and lower-memory devices skip this extra work. No footage is uploaded.
+
+## Acceleration measurements
+
 In desktop Chrome on one AMD Radeon laptop, 12 paired frames from three recordings took 24.17 s on CPU and 12.24 s on GPU, including first inference. The first frame took 0.47 s on CPU and 1.56 s on GPU. This measures detection time after model loading. Phone performance is unverified. Counts and aggregate matches agreed on all 239 validation images, with small numerical differences in box positions and confidence. This option changes execution speed only.
 
 To check WebGPU on another machine with the private dataset, run `.\.edge\Scripts\python -B tests/combined_validation.py --balanced --gpu live` from the project root. It requires a hardware GPU and writes to `runs/model3/mobile-balanced/webgpu/`, leaving the CPU report intact.

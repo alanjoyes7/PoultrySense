@@ -320,6 +320,68 @@ try:
         live()
         assert "Eggs 0" in page.locator("#camera-status").inner_text()
         page.locator("#camera-toggle").click()
+        # Force a slow scan on a moving view. A secondary preview must have
+        # at most one request pending, and must never update confirmed state.
+        page.evaluate("""() => {
+          Object.defineProperty(navigator,'hardwareConcurrency',{value:8,configurable:true});
+          Object.defineProperty(navigator,'deviceMemory',{value:8,configurable:true});
+          window.shade='black';
+          window.requests=0;
+          window.Worker=class {
+            postMessage(packet) {
+              packet.bitmap?.close();
+              const send=data=>this.onmessage({data});
+              if(packet.model) {
+                if(!packet.allowPreview) throw Error('preview unavailable');
+                return send({ready:true,buffers:{model:new ArrayBuffer(4),check:new ArrayBuffer(4)}});
+              }
+              if(packet.previewModel) {
+                this.quick=true;
+                return send({previewReady:true});
+              }
+              if(packet.quick) {
+                window.requests++;
+                window.outline=()=>send({outlines:[
+                  {x:.1,y:.1,cx:.2,cy:.2,w:.2,h:.2,score:.99,egg:true}]});
+              } else if(packet.frame===1) {
+                window.firstDone=()=>send({boxes:[]});
+              } else if(packet.frame===2) {
+                window.secondDone=()=>send({boxes:[]});
+              } else window.nextStarted=true;
+            }
+            terminate(){if(this.quick) window.quickStopped=true;}
+          };
+        }""")
+        page.locator("#camera-toggle").click()
+        page.wait_for_function("()=>!!window.firstDone")
+        page.evaluate("firstDone()")
+        live()
+        page.wait_for_function("()=>!!window.secondDone")
+        page.evaluate("window.shade='rgb(24,24,24)'")
+        page.wait_for_function("()=>window.requests===1")
+        page.wait_for_timeout(335)
+        assert page.evaluate("window.requests===1")
+        page.evaluate("outline()")
+        assert page.evaluate("""() => {
+          const ctx=document.querySelector('#preview').getContext('2d');
+          return ctx.getImageData(0,0,110,88).data.some(v=>v!==0);
+        }""")
+        assert "Eggs 0" in page.locator("#camera-status").inner_text()
+        page.wait_for_function("()=>window.requests===2")
+        page.evaluate("window.shade='rgb(45,45,45)';secondDone()")
+        page.wait_for_function("()=>window.nextStarted")
+        # Count actual paint calls to ensure a late preview was discarded.
+        assert page.evaluate("""() => {
+          let lateDraws=0;
+          const ctx=document.querySelector('#preview').getContext('2d');
+          ctx.strokeRect=()=>{ lateDraws++; };
+          outline();
+          delete ctx.strokeRect;
+          return lateDraws===0;
+        }""")
+        assert "Eggs 0" in page.locator("#camera-status").inner_text()
+        page.locator("#camera-toggle").click()
+        assert page.evaluate("window.quickStopped===true")
         page.evaluate("""() => {
           clearInterval(drawTimer);
           window.Worker=oldWorker;

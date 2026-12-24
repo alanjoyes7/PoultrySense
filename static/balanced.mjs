@@ -329,6 +329,13 @@ async function live(data,source,present,bird) {
   const task=helper && offload({op:"specialist",pixels,layout:{left,top,width,height}});
   const first=await detect(base,pixels,data);
   const third=bird<0 ? [] : await detect(cage,pixels,data);
+  // The larger specialist can still be computing. Only draw a provisional
+  // outline where the two smaller bird detectors already agree.
+  if(data.moving && frame && !cancelled && present>=.4 && third.length) {
+    const preview=first.filter(b=>!b.egg && b.score>=.5 &&
+      third.some(t=>!t.egg && t.score>=.5 && overlap(t,b)>.5));
+    if(preview.length) self.postMessage({preview,frame});
+  }
   let second=await task;
   if(!second) {
     specialist??=await openModel("model3",specialistBytes);
@@ -357,7 +364,8 @@ async function live(data,source,present,bird) {
         if(votes(.36)>=2 && !preview.some(e=>overlap(e,box)>.3))preview.push(box);
       }
     }
-    if(preview.length) self.postMessage({preview,frame});
+    if(preview.length || (crowded && data.moving))
+      self.postMessage({preview,frame,zoom:crowded && preview.length<2});
   }
   const aug=[];
   if (many || potential.some(({box})=>box.score>=.55)) {
@@ -467,6 +475,39 @@ async function evaluate(data) {
   return results.sort((a,b)=>b.score-a.score).slice(0,100);
 }
 
+// A separate low-rate preview worker may run while zoomed views are pending.
+// Its output is display-only. Use the same scene and crop checks, and bound
+// the amount of work so a crowded view cannot stall this path too.
+async function quickView(data) {
+  prepare(data);
+  const [present,bird]=await appearance(data.scene);
+  if(present<.35) return [];
+  let candidates;
+  if(data.zoom && bird>=0) {
+    // Distant birds may be smaller than a few pixels in the full view.
+    // Check a single central crop instead of starting a second tile scan.
+    const {width:w,height:h}=data.bitmap;
+    const side=Math.max(1,Math.round(.64*Math.min(w,h)));
+    const x=Math.floor((w-side)/2),y=Math.floor((h-side)/2);
+    drawing.drawImage(data.bitmap,x,y,side,side,0,0,size,size);
+    const pixels=drawing.getImageData(0,0,size,size).data;
+    candidates=(await detect(base,pixels,{width:size,height:size,left:0,top:0}))
+      .filter(b=>!b.egg && b.x>.01 && b.y>.01 && b.x+b.w<.99 && b.y+b.h<.99);
+    for(const b of candidates) {
+      b.x=(x+b.x*side)/w; b.y=(y+b.y*side)/h;
+      b.w*=side/w; b.h*=side/h;
+      b.cx=b.x+b.w/2; b.cy=b.y+b.h/2;
+    }
+  } else candidates=await detect(base,data.pixels,data);
+  const outlines=[];
+  for(const box of candidates.filter(b=>b.egg ? b.score>=.72 : bird>=0 && b.score>=.50).slice(0,6)) {
+    const v=await inspect(box,data.bitmap);
+    if(box.egg ? v.object>.20 && v.egg>(bird>0?.5:.3) : v.object>.15 && v.egg<.35)
+      outlines.push(box);
+  }
+  return outlines;
+}
+
 // This path uses the bundled coop photo only. Never post these boxes as
 // live results or send them to the tracker. Time the complete detection path.
 async function benchmark(sample) {
@@ -503,7 +544,13 @@ self.onmessage=async ({data})=>{
   cancelled=false;
   lastYield=performance.now();
   try {
-    if(data.job) {
+    if(data.previewModel) {
+      base=await openModel("model1",data.previewModel);
+      verifier=await openModel("check",data.check);
+      self.postMessage({previewReady:true});
+    } else if(data.quick) {
+      self.postMessage({outlines:await quickView(data)});
+    } else if(data.job) {
       self.postMessage({result:await assist(data.job)});
     } else if(data.model) {
       await initialize(data);
@@ -515,6 +562,9 @@ self.onmessage=async ({data})=>{
         // downloading them again or keeping two detector stacks in memory.
         const timing=await benchmark(data.sample);
         self.postMessage({...ready,timing,buffers},Object.values(buffers));
+      } else if(data.allowPreview) {
+        const {model,check}=data;
+        self.postMessage({...ready,buffers:{model,check}},[model,check]);
       } else self.postMessage(ready);
     } else {
       const boxes=await evaluate(data);
