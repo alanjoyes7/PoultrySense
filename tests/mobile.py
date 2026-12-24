@@ -77,6 +77,8 @@ try:
             assert page.locator("#monitor-birds").is_disabled()
             print(page.locator("#camera-status").inner_text())
             page.locator("#watch summary").click()
+            assert page.locator("#check-time").inner_text().startswith("Last check took ")
+            assert page.locator("#outline-help").is_visible()
             page.locator("#draw-target").select_option("Feeder")
             page.locator("#preview").drag_to(page.locator("#preview"),
                 source_position={"x":12,"y":12},target_position={"x":80,"y":80})
@@ -106,6 +108,11 @@ try:
             assert sample["frames"]>sample["checks"]>0 and sample["top"]<1 and sample["bottom"]<1
             page.locator("#pause-clip").click()
             assert page.locator("#pause-clip").inner_text() == "Resume"
+            page.wait_for_function("""() => document.querySelector('#camera-status')
+                .textContent.startsWith('Video ·')""")
+            paused_checks = page.evaluate("window.timing.checks")
+            page.wait_for_timeout(650)
+            assert page.evaluate("window.timing.checks") == paused_checks
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
             print(page.locator("#actions-now").inner_text()[:350])
             with page.expect_download() as dl:
@@ -227,6 +234,7 @@ try:
         page.locator("#camera-toggle").click()
         live()
         assert "Basic fallback" in page.locator("#camera-status").inner_text()
+        assert page.locator("#outline-help").get_attribute("hidden") is not None
         assert not errors,errors
         page.get_by_text("Settings",exact=True).click()
         page.wait_for_function("()=>window.stream.getTracks()[0].readyState==='ended'")

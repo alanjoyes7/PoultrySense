@@ -45,7 +45,7 @@ function offload(job) {
     try { worker.postMessage({job,frame}); } catch { fail(); }
   });
 }
-async function assist({op,model,model3,pixels,layout,bitmap,scale}) {
+async function assist({op,model,model3,pixels,layout,bitmap,scale,split}) {
   const result=[];
   try {
     if(op==="load") {
@@ -55,7 +55,10 @@ async function assist({op,model,model3,pixels,layout,bitmap,scale}) {
     }
     if(op==="specialist") return detect(specialist,pixels,layout);
     if(op==="pad") await padded(bitmap,.53,false,true,result);
-    else if(op==="tiles") await localViews(bitmap,[["model1",base]],scale,true,result);
+    else if(op==="tiles") {
+      if(split!=null) await localViews(bitmap,[["model1",base]],scale,false,result,split);
+      await localViews(bitmap,[["model1",base]],scale,true,result);
+    }
     else throw Error("Unknown view");
     return result;
   } finally { bitmap?.close(); }
@@ -201,12 +204,14 @@ function tiles(w,h,scale) {
   const side=Math.max(1,Math.floor(Math.min(w,h)*scale));
   return positions(h,side).flatMap(y=>positions(w,side).map(x=>[x,y,side,side]));
 }
-async function localViews(source,nets,scale,flip,rows) {
+async function localViews(source,nets,scale,flip,rows,start=0,end=Infinity) {
   const sw=source.width,sh=source.height;
   let tile=0;
   for (const [x,y,w,h] of tiles(sw,sh,scale)) {
     if(cancelled) return;
     tile++;
+    if(tile<=start) continue;
+    if(tile>end) break;
     const ratio=416/Math.max(w,h),width=Math.round(w*ratio),height=Math.round(h*ratio);
     const left=Math.floor((416-width)/2),top=Math.floor((416-height)/2);
     drawing.resetTransform();
@@ -228,12 +233,26 @@ async function localViews(source,nets,scale,flip,rows) {
     }
   }
 }
-async function pairedViews(source,scale,rows) {
-  const flipped=helper && offload({op:"tiles",bitmap:source,scale});
-  await localViews(source,[["model1",base]],scale,false,rows);
-  const other=await flipped;
+async function pairedViews(source,scale,rows,withCage=false) {
+  // The cage network exists only in this worker. Let the helper take part
+  // of the unflipped pass too so both finish together on crowded views.
+  let split;
+  if(helper && withCage) {
+    const count=s=>tiles(source.width,source.height,s).length;
+    split=Math.max(0,count(scale)-Math.round(count(.82)/2));
+  }
+  const job=helper && offload({op:"tiles",bitmap:source,scale,split});
+  const extra=[];
+  await localViews(source,[["model1",base]],scale,false,rows,0,split);
+  if(withCage) await localViews(source,[["cage",cage]],.82,false,extra);
+  const other=await job;
   if(other) rows.push(...other);
-  else await localViews(source,[["model1",base]],scale,true,rows);
+  else {
+    if(split!=null) await localViews(source,[["model1",base]],scale,false,rows,split);
+    await localViews(source,[["model1",base]],scale,true,rows);
+  }
+  // Preserve original tile IDs and merge order, including on helper failure.
+  rows.push(...extra);
 }
 async function closeup(b,source) {
   const w=source.width,h=source.height,r=.56*Math.max(12,b.w*w,b.h*h);
@@ -363,8 +382,7 @@ async function live(data,source,present,bird) {
   if(crowded){
     // Small birds need independent checks at a closer scale.
     const views=[];
-    await pairedViews(source,.64,views);
-    await localViews(source,[["cage",cage]],.82,false,views);
+    await pairedViews(source,.64,views,true);
     flock.push(...views.filter(x=>!x.egg));
   }
   const strong=[];

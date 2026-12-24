@@ -8,6 +8,8 @@ function browserCamera(panel, canvas, status, button) {
   const watch = new QuailWatch(panel);
   const summary = panel.querySelector("#watch");
   const tools = panel.querySelector("#live-tools");
+  const timing = panel.querySelector("#check-time");
+  const outlineHelp = panel.querySelector("#outline-help");
   const clip = panel.querySelector("#clip-file");
   const open = panel.querySelector("#open-clip");
   const pause = panel.querySelector("#pause-clip");
@@ -296,6 +298,7 @@ function browserCamera(panel, canvas, status, button) {
   function freeze(run) {
     // Recheck the exact paused frame once, then leave the processor idle.
     if (run.frameTime===run.video.currentTime*1000) return;
+    status.textContent="Checking paused frame…";
     invalidate(run);
     run.refresh=true;
     if (!run.busy) schedule(run,0);
@@ -342,7 +345,7 @@ function browserCamera(panel, canvas, status, button) {
     const x=Math.round(b.cx*side), y=Math.round(b.cy*side);
     const rx=Math.min(9,Math.max(2,Math.round(b.w*side*.36)),x,side-1-x);
     const ry=Math.min(9,Math.max(2,Math.round(b.h*side*.36)),y,side-1-y);
-    if(rx<1 || ry<1) return;
+    if(rx<1 || ry<1) return false;
     const sx=Math.ceil(rx/3), sy=Math.ceil(ry/3);
     // Match against the actual detection frame, never a chain of predictions.
     // Penalize displacement, and hide the outline if its patch disappeared.
@@ -365,13 +368,16 @@ function browserCamera(panel, canvas, status, button) {
         if(cost+1<best) {best=cost; bx=dx; by=dy;}
       }
     }
-    item.hidden=best>32;
+    const hidden=best>32;
+    const moved=hidden!==!!item.hidden || item.dx!==bx || item.dy!==by;
+    item.hidden=hidden;
     item.dx=bx;
     item.dy=by;
+    return moved;
   }
   function motion(run) {
     const video=run.video;
-    if(current!==run || document.hidden || video.paused || video.readyState<2 ||
+    if(current!==run || !run.worker || document.hidden || video.paused || video.readyState<2 ||
        video.currentTime===run.lastMotion || !run.reference) return;
     run.lastMotion=video.currentTime;
     const now=snapshot(video);
@@ -385,12 +391,15 @@ function browserCamera(panel, canvas, status, button) {
     if(changed(layer.ref,now)) {
       run.layer=null;
     } else {
-      for (const item of layer.items.slice(0,40)) follow(item,layer.ref,now);
+      let moved=false;
+      for(let i=0;i<Math.min(40,layer.items.length);i++)
+        if(follow(layer.items[i],layer.ref,now)) moved=true;
+      if(!moved) return;
     }
     paint(run);
   }
   async function capture(run) {
-    if (current !== run) return;
+    if (current !== run || run.busy || !run.worker) return;
     const { video } = run;
     if (document.hidden && !run.photo) {
       clearTimeout(run.watchdog);
@@ -696,6 +705,8 @@ function browserCamera(panel, canvas, status, button) {
           clearTimeout(run.watchdog);
           run.width = 0;
           run.frameTime = null;
+          run.reference=null;
+          canvas.hidden=true;
           run.layer=null;
           run.busy=false;
           sync.checked = monitoring.checked = false;
@@ -718,6 +729,9 @@ function browserCamera(panel, canvas, status, button) {
           clearTimeout(run.watchdog);
           if (data.ready) {
             if (run.photo) status.textContent = run.deep ? "Checking photo · Trial…" : "Checking photo…";
+            else status.textContent="Checking first frame…";
+            outlineHelp.hidden=!combined;
+            timing.textContent="";
             return capture(run);
           }
           run.busy=false;
@@ -744,7 +758,10 @@ function browserCamera(panel, canvas, status, button) {
             return;
           }
           // No FIFO and no proportional cooldown on slow devices.
-          schedule(run,Math.max(16,100-(performance.now()-run.started)));
+          const ms=performance.now()-run.started;
+          const message="Last check took "+(ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s");
+          if(timing.textContent!==message) timing.textContent=message;
+          if(!run.file || !run.video.paused) schedule(run,Math.max(16,100-ms));
         };
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(unavailable,60000);

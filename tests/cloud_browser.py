@@ -77,8 +77,11 @@ try:
         for width in [320, 390, 768, 851, 1024, 1366]:
             owner.set_viewport_size({"width":width, "height":940})
             assert owner.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            camera = owner.locator("#camera").bounding_box()
-            production = owner.locator("#production").bounding_box()
+            # Sample both cards in the same frame, including during entry.
+            camera, production = owner.evaluate("""() => ['camera','production'].map(id => {
+                const {y,height} = document.getElementById(id).getBoundingClientRect();
+                return {y,height};
+            })""")
             if width > 850:
                 assert abs(camera["y"] - production["y"]) < 1
             else:

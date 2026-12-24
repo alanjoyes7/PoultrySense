@@ -953,16 +953,9 @@ dialog::backdrop {
   }
   #login,
   dialog[open],
-  #nest-workspace:not([hidden]) > .panel,
-  #egg-history:not([hidden]),
+  #nest-workspace:not([hidden]),
   details[open] #egg-log {
     animation: enter 480ms var(--ease) backwards;
-  }
-  #production {
-    animation-delay: 60ms;
-  }
-  #egg-history {
-    animation-delay: 120ms;
   }
 }
 #mobile-options input[type="checkbox"] {
