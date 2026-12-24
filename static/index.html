@@ -100,6 +100,7 @@
             </div>
           </div>
           <div id="mobile-options" hidden>
+            <small id="scan-state" hidden></small>
             <div class="row clip-controls">
               <button type="button" class="link" id="open-clip">Open photo or video</button>
               <input type="file" accept="image/jpeg,image/png,image/webp,video/*" hidden id="clip-file">
@@ -114,6 +115,14 @@
                 <small id="check-time"></small>
                 <small id="outline-help">Dashed outlines are preliminary. Only confirmed detections count.</small>
                 <small id="processor-note" hidden></small>
+                <label id="view-angle" hidden>Detection orientation
+                  <select id="detection-turn">
+                    <option value="0">As shown</option>
+                    <option value="-1">Rotate input 90° left</option>
+                    <option value="1">Rotate input 90° right</option>
+                  </select>
+                </label>
+                <small id="turn-note" hidden>For sideways footage. Only the detector input rotates. Changing this pauses saving and resets tracking.</small>
                 <div id="review-options" hidden>
                   <label><input type="checkbox" id="step-review" aria-describedby="review-help"> Review every 0.5 seconds</label>
                   <small id="review-help">Pause to switch. Each frame waits for a full check. Activity time follows the clip, even when analysis takes longer.</small>

@@ -11,6 +11,24 @@ function browserCamera(panel, canvas, status, button) {
   const timing = panel.querySelector("#check-time");
   const outlineHelp = panel.querySelector("#outline-help");
   const processorNote = panel.querySelector("#processor-note");
+  const angle = panel.querySelector("#view-angle");
+  const turn = panel.querySelector("#detection-turn");
+  const turnNote = panel.querySelector("#turn-note");
+  const scanState = panel.querySelector("#scan-state");
+  turn.onchange=()=>{
+    const run=current;
+    if(!run?.combined || run.photo) return;
+    if(run.reviewing || run.seeking) {turn.value=String(run.turn);return;}
+    run.turn=Number(turn.value);
+    sync.checked=monitoring.checked=false;
+    invalidate(run);
+    if(run.file) resetBirds();
+    run.observed=run.previousView=null;
+    reset();
+    run.refresh=true;
+    status.textContent="Checking orientation…";
+    if(!run.busy) schedule(run,0);
+  };
   const reviewOptions = panel.querySelector("#review-options");
   const review = panel.querySelector("#step-review");
   const gap = panel.querySelector("#observation-gap");
@@ -44,6 +62,7 @@ function browserCamera(panel, canvas, status, button) {
   function pauseClip(run) {
     clearTimeout(run.advance);
     run.reviewing=false;
+    turn.disabled=false;
     if (!run.video.paused) {
       run.video.pause();
       freeze(run);
@@ -101,6 +120,7 @@ function browserCamera(panel, canvas, status, button) {
     review.disabled=true;
     pause.textContent="Pause";
     if(review.checked) {
+      turn.disabled=true;
       run.reviewing=true;
       advance(run);
       return;
@@ -282,6 +302,7 @@ function browserCamera(panel, canvas, status, button) {
     elapsed.textContent = "";
     flip.hidden = true;
     tools.hidden = true;
+    scanState.hidden=angle.hidden=turnNote.hidden=true;
     zoneNote.parentElement.hidden = true;
     summary.hidden = !watch.records.size;
     summary.open = false;
@@ -384,6 +405,7 @@ function browserCamera(panel, canvas, status, button) {
     if (run.busy && !run.stale && run.combined)
       run.worker?.postMessage({cancel:run.frame});
     run.stale=true;
+    run.estimate=0;
     run.layer=run.outlines=null;
     candidate=null;
     if(!run.file) {
@@ -419,6 +441,43 @@ function browserCamera(panel, canvas, status, button) {
     }
     for(const count of bins) shift+=Math.abs(count);
     return diff>36*a.length && shift>.90*a.length;
+  }
+  // A tray of similar eggs can keep the same color distribution after a
+  // large pan or zoom. Match the whole arrangement instead of letting each
+  // old box independently attach itself to a different egg.
+  function trayShift(ref,now) {
+    let best=Infinity, x=0,y=0;
+    function check(dx,dy) {
+      const shift=dy*side+dx;
+      let cost=0;
+      for(let row=16;row<80;row+=4) {
+        for(let i=row*side+16;i<row*side+80;i+=4) cost+=Math.abs(ref[i]-now[i+shift]);
+        if(cost>=best) return;
+      }
+      best=cost; x=dx; y=dy;
+    }
+    check(0,0);
+    if(best<5*256) return {x:0,y:0};
+    for(let dy=-16;dy<=16;dy+=2) for(let dx=-16;dx<=16;dx+=2) check(dx,dy);
+    const bx=x,by=y;
+    for(let dy=by-1;dy<=by+1;dy++) for(let dx=bx-1;dx<=bx+1;dx++)
+      if(Math.abs(dx)<=16 && Math.abs(dy)<=16) check(dx,dy);
+    return best<=44*256 ? {x,y} : null;
+  }
+  function scanFeedback(run) {
+    if(run.photo || !run.combined) return;
+    const engine=run.gpu ? "GPU" : "CPU";
+    const elapsed=performance.now()-run.started;
+    let msg=run.lastTime ? "Last check "+run.lastTime : "Checking";
+    if(run.stale) msg="View changed";
+    else if(run.layer?.overlap) msg="Check overlapping birds";
+    else if(run.busy && (elapsed>=1000 || run.estimate)) {
+      const preview=run.estimate && !run.layer?.items.length;
+      const label=preview ? run.estimate+" possible eggs" : run.dense ? "Checking tray" : "Checking";
+      msg=label+(elapsed>=1000 ? " · "+Math.floor(elapsed/1000)+"s" : "");
+    }
+    const text=engine+" · "+msg;
+    if(scanState.textContent!==text) scanState.textContent=text;
   }
   function follow(item,ref,now) {
     const b=item.box;
@@ -467,7 +526,7 @@ function browserCamera(panel, canvas, status, button) {
       !run.stale && run.busy && !run.reviewing && run.video.readyState>=2;
   }
   async function refreshPreview(run,ref,at) {
-    if(!canPreview(run) || at-run.started<360 || run.quick?.busy ||
+    if(!canPreview(run) || run.dense || at-run.started<360 || run.quick?.busy ||
         (!run.quick && !run.previewWeights)) return;
     // Avoid competing with the full check when the existing layers already
     // cover the flock. Only fill in sparse or lost outlines.
@@ -514,12 +573,23 @@ function browserCamera(panel, canvas, status, button) {
         return;
       }
       q.timeout=setTimeout(()=>{if(run.quick===q) releasePreview(run);},1500);
-      try { q.worker.postMessage({quick:true,zoom,bitmap,width,height,top,left},[bitmap]); }
+      try { q.worker.postMessage({quick:true,zoom,bitmap,width,height,top,left,turn:run.turn},[bitmap]); }
       catch { bitmap.close(); releasePreview(run); }
     } catch { releasePreview(run); }
   }
   function align(layer,now) {
     let moved=false;
+    if(layer.tray) {
+      const shift=trayShift(layer.ref,now);
+      for(const item of layer.items) {
+        const x=shift?.x??0, y=shift?.y??0;
+        const cx=item.box.cx+x/side,cy=item.box.cy+y/side;
+        const hidden=!shift || cx<0 || cx>1 || cy<0 || cy>1;
+        if(item.dx!==x || item.dy!==y || !!item.hidden!==hidden) moved=true;
+        Object.assign(item,{dx:x,dy:y,hidden});
+      }
+      return moved;
+    }
     for(let i=0;i<Math.min(40,layer.items.length);i++)
       if(follow(layer.items[i],layer.ref,now)) moved=true;
     return moved;
@@ -530,7 +600,8 @@ function browserCamera(panel, canvas, status, button) {
        video.currentTime===run.lastMotion || !run.reference) return;
     run.lastMotion=video.currentTime;
     const now=snapshot(video);
-    if(!run.stale && changed(run.reference,now)) {
+    scanFeedback(run);
+    if(!run.stale && (changed(run.reference,now) || (run.dense && !trayShift(run.reference,now)))) {
       invalidate(run);
       status.textContent=(run.file ? "Video" : "Live")+" · Checking new view…";
       return;
@@ -543,10 +614,19 @@ function browserCamera(panel, canvas, status, button) {
     for(const key of ["layer","outlines"]) {
       const layer=run[key];
       if(!layer?.items.length) continue;
-      if(changed(layer.ref,now) || (key==="outlines" && at-layer.at>1100)) {
+      if(changed(layer.ref,now) || (key==="outlines" && !layer.tray && at-layer.at>1100)) {
         run[key]=null;
         moved=true;
-      } else if(align(layer,now)) moved=true;
+      } else if(align(layer,now)) {
+        moved=true;
+        if(layer.tray && layer.items.every(i=>i.hidden)) {
+          run[key]=null;
+          if(key==="layer") {
+            candidate=null;
+            status.textContent="Checking new view…";
+          }
+        }
+      }
     }
     if(moved) paint(run);
   }
@@ -572,6 +652,8 @@ function browserCamera(panel, canvas, status, button) {
     run.started = performance.now();
     run.busy=true;
     run.frame++;
+    run.estimate=0;
+    run.dense=false;
     run.stale=run.refresh=run.zoom=false;
     if(!run.photo) {
       run.reference=snapshot(video);
@@ -602,12 +684,12 @@ function browserCamera(panel, canvas, status, button) {
         "View changed. Select the nest again.";
     }
     Object.assign(run, { width, height, left, top });
-    const packet = {left,top,width,height};
+    const packet = {left,top,width,height,turn:run.turn};
     const transfer = [];
     // Marker scans need the original canvas. Keep the original preprocessing
     // for photos and downscaled sources to avoid resampling them twice.
     run.markerFrame=!run.file && monitoring.checked && farm?.hens?.some(h=>h.marker!=null);
-    const prepareHere=!run.combined || run.photo || run.markerFrame || Math.max(w,h)>960;
+    const prepareHere=!run.combined || run.photo || run.markerFrame || (!run.turn && Math.max(w,h)>960);
     if (prepareHere) {
       ctx.fillStyle = "#727272";
       ctx.fillRect(0, 0, 416, 416);
@@ -669,6 +751,18 @@ function browserCamera(panel, canvas, status, button) {
     const dy=Math.abs(a.box.cy-b.box.cy+(a.dy-b.dy)/side);
     return dx<.35*(a.box.w+b.box.w) && dy<.35*(a.box.h+b.box.h);
   }
+  // A small detection can be a second bird or just part of a closer bird.
+  // Flag the ambiguity without discarding true positives in crowded cages.
+  function overlappingBirds(items) {
+    const birds=items.filter(i=>!i.box.egg).map(i=>i.box);
+    return birds.some(b=>birds.some(t=>{
+      const a=b.w*b.h;
+      if(a<=0 || t.w*t.h<4*a || t.w*t.h<.13 || t.score<=b.score) return false;
+      const w=Math.min(t.x+t.w,b.x+b.w)-Math.max(t.x,b.x);
+      const h=Math.min(t.y+t.h,b.y+b.h)-Math.max(t.y,b.y);
+      return w>0 && h>0 && w*h>=.85*a;
+    }));
+  }
   function paint(run) {
     const { width, height } = run;
     // Video playback is independent of the worker. Only redraw the transparent overlay.
@@ -680,18 +774,39 @@ function browserCamera(panel, canvas, status, button) {
     context.lineWidth = 2;
     context.font = "bold 15px sans-serif";
     const confirmed=run.layer?.items || [];
+    // Keep the eggs themselves visible. An open ring is tentative, while a
+    // filled dot belongs to a completed check.
+    function markEgg(item,solid) {
+      const {box,dx,dy}=item;
+      const r=Math.max(2,Math.min(4,Math.min(box.w*width,box.h*height)*.16));
+      context.save();
+      context.setLineDash([]);
+      context.beginPath();
+      context.arc((box.cx+dx/side)*width,(box.cy+dy/side)*height,r,0,2*Math.PI);
+      context.strokeStyle="#19232b";
+      context.lineWidth=solid?2.5:3;
+      context.stroke();
+      context.fillStyle=context.strokeStyle="#ffdc68";
+      context.lineWidth=1.5;
+      if(solid) context.fill();
+      else context.stroke();
+      context.restore();
+    }
     if(run.outlines) {
       context.setLineDash([5,4]);
       for(const item of run.outlines.items) {
         if(item.hidden || confirmed.some(b=>overlaps(item,b))) continue;
+        if(run.outlines.compact && item.box.egg) {markEgg(item,false); continue;}
         const {box,dx,dy}=item;
         context.strokeStyle=box.egg ? "#ffdc68" : "#84fac0";
         context.strokeRect((box.x+dx/side)*width,(box.y+dy/side)*height,box.w*width,box.h*height);
       }
       context.setLineDash([]);
     }
-    for (const {box,track:t,dx,dy,hidden} of confirmed) {
+    for (const item of confirmed) {
+      const {box,track:t,dx,dy,hidden}=item;
       if(hidden) continue;
+      if(run.layer.compact && box.egg) {markEgg(item,true); continue;}
       const x=(box.x+dx/side)*width, y=(box.y+dy/side)*height;
       const label = (box.egg ? "Egg " : run.photo ? "Bird " : (t.tag || "#" + t.id) + " ") +
         Math.round(box.score * 100) + "%" + (t?.estimate ? " · " + t.estimate : "");
@@ -725,6 +840,14 @@ function browserCamera(panel, canvas, status, button) {
   }
   function display(run, boxes, preview=false, ref=run.reference, at=run.started) {
     if(preview && run.outlines?.at>at) return;
+    if(run.turn) {
+      // Undo detector rotation before tracking, nest filtering or rendering.
+      boxes=boxes.map(b=>{
+        const cx=run.turn===1 ? b.cy : 1-b.cy;
+        const cy=run.turn===1 ? 1-b.cx : b.cx;
+        return {...b,cx,cy,x:cx-b.h/2,y:cy-b.w/2,w:b.h,h:b.w};
+      });
+    }
     let birds=0, eggs=0;
     const items=[];
     if (!preview && !run.photo) trackBirds(run, boxes.filter(b=>!b.egg));
@@ -736,14 +859,18 @@ function browserCamera(panel, canvas, status, button) {
       else birds++;
       items.push({box,track,dx:0,dy:0});
     }
-    const layer={items,ref,at};
+    const layer={items,ref,at,compact:eggs>=6,tray:eggs>=10 && !birds,
+      overlap:!preview && birds>1 && overlappingBirds(items)};
     // Catch up before the first paint. Each match still compares with the
     // detector's original pixels. Tracker inputs never use visual offsets.
     if(!run.photo && !run.video.paused && items.length) {
-      for(const sample of run.history) if(sample.at>at) align(layer,sample.now);
+      if(!layer.tray) for(const sample of run.history) if(sample.at>at) align(layer,sample.now);
       if(run.video.readyState>=2) align(layer,snapshot(run.video));
     }
-    if(preview) run.outlines=layer;
+    if(preview) {
+      run.outlines=layer;
+      if(run.dense) {run.estimate=eggs;scanFeedback(run);}
+    }
     else {
       run.layer=layer;
       if(run.outlines?.at<=at) run.outlines=null;
@@ -798,7 +925,9 @@ function browserCamera(panel, canvas, status, button) {
     video.playsInline = true;
     video.setAttribute("aria-hidden","true");
     canvas.before(video);
-    const run = (current = { video, photo:isPhoto, frame:0, controller: new AbortController() });
+    turn.disabled=false;
+    turn.value="0";
+    const run = (current = { video, photo:isPhoto, frame:0, turn:0, controller: new AbortController() });
     summary.querySelector("summary").textContent = file ? "Activity & zones" : "Monitoring options";
     button.textContent = "Stop camera";
     status.textContent = "Allow camera access on this device…";
@@ -916,6 +1045,9 @@ function browserCamera(panel, canvas, status, button) {
           run.width = 0;
           run.frameTime = null;
           run.reference=null;
+          run.turn=0;
+          turn.value="0";
+          scanState.hidden=angle.hidden=turnNote.hidden=true;
           run.previousView=null;
           run.observed=null;
           canvas.hidden=true;
@@ -941,6 +1073,7 @@ function browserCamera(panel, canvas, status, button) {
           if (data.preview) {
             if (run.stale || data.frame!==run.frame) return;
             run.zoom=!!data.zoom;
+            run.dense=!!data.dense;
             if(!data.preview.length) return;
             display(run,data.preview,true);
             if (!run.showing) status.textContent="Checking outlines…";
@@ -970,6 +1103,8 @@ function browserCamera(panel, canvas, status, button) {
             if (run.photo) status.textContent = run.deep ? "Checking photo · Trial…" : "Checking photo…";
             else status.textContent="Checking first frame…";
             outlineHelp.hidden=!combined;
+            angle.hidden=turnNote.hidden=scanState.hidden=!combined || run.photo;
+            scanState.textContent=combined ? (gpu?"GPU":"CPU")+" · Checking" : "";
             timing.textContent="";
             return capture(run);
           }
@@ -978,10 +1113,13 @@ function browserCamera(panel, canvas, status, button) {
             if (run.reviewing && !run.refresh) return advance(run);
             return schedule(run,0);
           }
-          if (!run.photo && !run.video.paused && run.video.readyState>=2 &&
-              changed(run.reference,snapshot(run.video))) {
-            invalidate(run);
-            return schedule(run,0);
+          if (!run.photo && !run.video.paused && run.video.readyState>=2) {
+            const latest=snapshot(run.video);
+            if(changed(run.reference,latest) || (run.dense && !trayShift(run.reference,latest))) {
+              invalidate(run);
+              status.textContent="Checking new view…";
+              return schedule(run,0);
+            }
           }
           if (!run.showing) {
             run.showing = true;
@@ -1001,7 +1139,9 @@ function browserCamera(panel, canvas, status, button) {
           }
           // No FIFO and no proportional cooldown on slow devices.
           const ms=performance.now()-run.started;
-          const message="Last check took "+(ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s")+
+          run.lastTime=ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s";
+          scanFeedback(run);
+          const message="Last check took "+run.lastTime+
             (gpu ? " · GPU" : " · CPU");
           if(timing.textContent!==message) timing.textContent=message;
           if(run.reviewing) nextCheck(run);

@@ -7,6 +7,16 @@ Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your 
 - For a fixed nest, clear an old nest selection first. The owner can enable **Monitoring options → Save nest counts**. Saving needs four consistent readings over at least two seconds. Verify counts and laying attribution manually.
 - Keep a stable angle when observing movement. Switching away stops a live camera. A missed detection is unknown activity. Reconfirm identity after a crossing or disappearance.
 
+## Testing from a phone
+
+For a recording, choose **Open photo or video** and select the original file when available. Filming a laptop display adds screen glare, blur and another layer of image compression. Keep birds upright in the picture.
+
+If the footage is sideways, open **Monitoring options → Detection orientation** for a camera or **Activity & zones → Detection orientation** for a video. Choose the turn that would put the birds' feet at the bottom. **Rotate input 90° left** suits a scene with the ground on the left edge. The detector rotates its input and maps the results back to the original view. Draw zones on the picture as you see it. Changing orientation resets tracking and pauses saving. Recheck identities before enabling saving again. Each new session starts **As shown**.
+
+The line under the video shows **CPU** or **GPU** and the duration of the last completed check. During long scans it shows elapsed time. **Check overlapping birds** means a smaller bird box lies mostly inside a larger one. Inspect both before trusting the count.
+
+For six or more eggs, small markers keep the tray visible. Open rings show candidates and filled dots show accepted detections. A provisional number can change during verification and never updates farm records. If you pan or zoom across a tray, hold the new view steady while the app checks again. A count belongs to one view, so avoid adding counts across overlapping views.
+
 ## Automatic acceleration
 
 Press **Start camera**. The first time a compatible browser starts the trial, it checks the CPU and GPU in turn using the bundled coop picture. This may take several seconds and download about 22 MB of additional runtime files. The picture and its detections never enter farm records. The app skips the GPU test when the browser reports data saver or cannot supply a hardware GPU.

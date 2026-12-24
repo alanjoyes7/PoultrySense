@@ -49,14 +49,16 @@ function offload(job) {
     try { worker.postMessage({job,frame}); } catch { fail(); }
   });
 }
-async function assist({op,model,model3,pixels,layout,bitmap,scale,split}) {
+async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,proposals,rules}) {
   const result=[];
   try {
     if(op==="load") {
       specialist=await openModel("model3",model3);
       base=await openModel("model1",model);
+      verifier=await openModel("check",check);
       return true;
     }
+    if(op==="eggs") return await verifyEggs(bitmap,groups(proposals).slice(split),rules);
     if(op==="specialist") return detect(specialist,pixels,layout);
     if(op==="pad") await padded(bitmap,.53,false,true,result);
     else if(op==="tiles") {
@@ -81,7 +83,7 @@ async function initialize(data) {
     try { helper=new Worker(self.location.href,{type:"module"}); }
     catch { helper=null; }
   }
-  const ready=helper && offload({op:"load",model:data.model,model3:data.model3});
+  const ready=helper && offload({op:"load",model:data.model,model3:data.model3,check:data.check});
   base=await openModel("model1",data.model);
   verifier=await openModel("check",data.check);
   cage=await openModel("cage",data.cage);
@@ -323,11 +325,41 @@ async function nearEggs(source,clusters,aug) {
     }
   }
 }
+async function verifyEggs(source,clusters,{many,large,present,bird}) {
+  const eggs=[];
+  for (const {box:b,g,votes} of clusters) {
+    if(await interrupted()) return [];
+    if(b.score<.25 || votes(.2)<2)continue;
+    const v=await inspect(b,source);
+    const both=g.some(x=>x.tag==="model1" && x.score>=.2) && g.some(x=>x.tag==="model3" && x.score>=.2);
+    const known=v.object>.20 && ((both && v.egg>(bird>0?.5:.3)) ||
+         (many && v.margin>(bird>0?.55:.3) && v.egg>.24 && votes(.35)>=2));
+    // Do not run the tight crop classifier for an already confirmed egg.
+    if(known){eggs.push(b);continue;}
+    if(v.object<=.10)continue;
+    const c=await closeup(b,source);
+    const confirmed=c.eggGap>(bird>0?3:1) && v.object>.10 && votes(.35)>=2 &&
+      (v.egg>.10 || c.eggGap>5) && (bird<=0 || votes(.35)>=3);
+    // Allow a tight group of large eggs in an egg-only scene if several views
+    // agree on the object and the separate crop classifier also prefers egg.
+    const grouped=large && many && bird<0 && present>.40 && c.eggGap>0 &&
+        b.w*b.h>.02 && b.score>=.80 && votes(.60)>=3 && v.object>.15;
+    const overlapGroup=bird<0 && many && votes(.45)>=3 && v.egg>.20 && v.object>.20 && c.eggGap>0;
+    const accepted=confirmed||grouped||overlapGroup;
+
+    if(accepted)eggs.push(b);
+  }
+  return eggs;
+}
 async function live(data,source,present,bird) {
   const rows=[];
   const {left,top,width,height,pixels}=data;
   const task=helper && offload({op:"specialist",pixels,layout:{left,top,width,height}});
   const first=await detect(base,pixels,data);
+  if(data.moving && frame && !cancelled && bird<0 && present>.4) {
+    const preview=first.filter(b=>b.egg && b.score>=.72);
+    if(preview.length>=10) self.postMessage({preview,frame,dense:true});
+  }
   const third=bird<0 ? [] : await detect(cage,pixels,data);
   // The larger specialist can still be computing. Only draw a provisional
   // outline where the two smaller bird detectors already agree.
@@ -365,7 +397,7 @@ async function live(data,source,present,bird) {
       }
     }
     if(preview.length || (crowded && data.moving))
-      self.postMessage({preview,frame,zoom:crowded && preview.length<2});
+      self.postMessage({preview,frame,zoom:crowded && preview.length<2,dense:potential.length>=10});
   }
   const aug=[];
   if (many || potential.some(({box})=>box.score>=.55)) {
@@ -388,27 +420,17 @@ async function live(data,source,present,bird) {
     }
     proposals.push(...aug.filter(x=>x.egg));
   }
-  for (const {box:b,g,votes} of groups(proposals)) {
-    if(await interrupted()) return [];
-    if(b.score<.25 || votes(.2)<2)continue;
-    const v=await inspect(b,source);
-    const both=g.some(x=>x.tag==="model1" && x.score>=.2) && g.some(x=>x.tag==="model3" && x.score>=.2);
-    const known=v.object>.20 && ((both && v.egg>(bird>0?.5:.3)) ||
-         (many && v.margin>(bird>0?.55:.3) && v.egg>.24 && votes(.35)>=2));
-    // Do not run the tight crop classifier for an already confirmed egg.
-    if(known){eggs.push(b);continue;}
-    if(v.object<=.10)continue;
-    const c=await closeup(b,source);
-    const confirmed=c.eggGap>(bird>0?3:1) && v.object>.10 && votes(.35)>=2 &&
-      (v.egg>.10 || c.eggGap>5) && (bird<=0 || votes(.35)>=3);
-    // Allow a tight group of large eggs in an egg-only scene if several views
-    // agree on the object and the separate crop classifier also prefers egg.
-    const grouped=large && many && bird<0 && present>.40 && c.eggGap>0 &&
-        b.w*b.h>.02 && b.score>=.80 && votes(.60)>=3 && v.object>.15;
-    const overlapGroup=bird<0 && many && votes(.45)>=3 && v.egg>.20 && v.object>.20 && c.eggGap>0;
-    const accepted=confirmed||grouped||overlapGroup;
-
-    if(accepted)eggs.push(b);
+  const eggGroups=groups(proposals);
+  const rules={many,large,present,bird};
+  // Distribute independent crop checks using the existing CPU helper. Keep
+  // deterministic merge order, including if the helper exits mid-frame.
+  const split=helper && eggGroups.length>=12 ? Math.ceil(eggGroups.length/2) : eggGroups.length;
+  const crops=split<eggGroups.length && offload({op:"eggs",bitmap:source,proposals,rules,split});
+  eggs.push(...await verifyEggs(source,eggGroups.slice(0,split),rules));
+  if(split<eggGroups.length) {
+    const rest=await crops;
+    if(cancelled) return [];
+    eggs.push(...(rest || await verifyEggs(source,eggGroups.slice(split),rules)));
   }
   if(crowded){
     // Small birds need independent checks at a closer scale.
@@ -464,6 +486,23 @@ function prepare(data) {
   crop.drawImage(bitmap,0,0,224,224);
   data.pixels=drawing.getImageData(0,0,size,size).data;
   data.scene=crop.getImageData(0,0,224,224).data;
+}
+// Rotate the detector input once, including the source for zooms and verifier
+// crops. The visible video and user-drawn zones stay in camera coordinates.
+let turned;
+function orient(data) {
+  const source=data.bitmap;
+  const w=source.height,h=source.width;
+  if(turned?.width!==w || turned.height!==h) turned=new OffscreenCanvas(w,h);
+  const ctx=turned.getContext("2d");
+  if(data.turn===1) ctx.setTransform(0,1,-1,0,w,0);
+  else ctx.setTransform(0,-1,1,0,0,h);
+  ctx.drawImage(source,0,0);
+  data.bitmap=turned.transferToImageBitmap();
+  source.close();
+  [data.width,data.height]=[data.height,data.width];
+  [data.left,data.top]=[data.top,data.left];
+  data.pixels=data.scene=null;
 }
 async function evaluate(data) {
   if(!data.pixels) prepare(data);
@@ -544,6 +583,7 @@ self.onmessage=async ({data})=>{
   cancelled=false;
   lastYield=performance.now();
   try {
+    if(data.turn && data.bitmap) orient(data);
     if(data.previewModel) {
       base=await openModel("model1",data.previewModel);
       verifier=await openModel("check",data.check);

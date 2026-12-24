@@ -382,6 +382,52 @@ try:
         assert "Eggs 0" in page.locator("#camera-status").inner_text()
         page.locator("#camera-toggle").click()
         assert page.evaluate("window.quickStopped===true")
+        # Camera zones remain fixed when only detector input is rotated.
+        # Dense egg markers must not obscure the picture with repeated text.
+        page.evaluate("""() => {
+          const ctx=document.querySelector('#preview').getContext('2d');
+          window.dots=[]; window.labels=[];
+          ctx.arc=(x,y)=>dots.push([x/ctx.canvas.width,y/ctx.canvas.height]);
+          ctx.fillText=label=>labels.push(label);
+          window.Worker=class {
+            postMessage(packet) {
+              packet.bitmap?.close();
+              const send=data=>this.onmessage({data});
+              if(packet.model) return send({ready:true});
+              if(packet.cancel) return send({skipped:true});
+              if(packet.frame===1) return send({boxes:[]});
+              if(!packet.turn || window.angleSeen===packet.turn) return;
+              window.angleSeen=packet.turn;
+              const eggs=Array.from({length:12},(_,i)=>{
+                const cx=.2+.16*(i%4), cy=.3+.16*Math.floor(i/4);
+                return {x:cx-.05,y:cy-.04,cx,cy,w:.1,h:.08,egg:true,score:.93};
+              });
+              window.dots=[];
+              send({preview:eggs,dense:true,frame:packet.frame});
+              window.completeTray=()=>send({boxes:eggs});
+            }
+            terminate(){}
+          };
+        }""")
+        page.locator("#camera-toggle").click()
+        live()
+        page.locator("#watch summary").click()
+        page.locator("#sync-counts").check()
+        for direction,x,y in [("-1",.7,.2),("1",.3,.8)]:
+            page.locator("#detection-turn").select_option(direction)
+            page.wait_for_function("()=>document.querySelector('#scan-state').textContent.includes('12 possible eggs')")
+            assert not page.locator("#sync-counts").is_checked()
+            assert "Eggs 12" not in page.locator("#camera-status").inner_text()
+            px,py=page.evaluate("dots[0]")
+            assert abs(x-px)<.01 and abs(y-py)<.01
+            page.evaluate("completeTray()")
+            assert "Eggs 12" in page.locator("#camera-status").inner_text()
+            assert page.evaluate("labels.length===0")
+        page.evaluate("""() => {
+          const ctx=document.querySelector('#preview').getContext('2d');
+          delete ctx.arc; delete ctx.fillText;
+        }""")
+        page.locator("#camera-toggle").click()
         page.evaluate("""() => {
           clearInterval(drawTimer);
           window.Worker=oldWorker;

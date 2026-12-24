@@ -1168,6 +1168,14 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
 #camera #watch summary { cursor:pointer; font-size:14px; font-weight:600; }
 #camera #watch[open] summary { margin-bottom:14px; }
 #camera #live-tools { border-bottom:var(--line); padding-bottom:10px; margin-bottom:14px; }
+#camera #scan-state:not([hidden]) {
+  display:block; margin:8px 0 0; line-height:1.5; min-height:1.5em;
+  font-size:12px; font-variant-numeric:tabular-nums; color:var(--bright);
+}
+#camera #view-angle:not([hidden]) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-top:10px;
+}
+#camera #view-angle select { max-width:100%; }
 #camera .station-tools { flex-wrap:wrap; gap:8px; }
 #camera .station-tools label { display:flex; gap:10px; align-items:center; }
 #camera .station-tools select { margin:0; }
