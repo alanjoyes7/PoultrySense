@@ -7,6 +7,16 @@ Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your 
 - For a fixed nest, clear an old nest selection first. The owner can enable **Monitoring options → Save nest counts**. Saving needs four consistent readings over at least two seconds. Verify counts and laying attribution manually.
 - Keep a stable angle when observing movement. Switching away stops a live camera. A missed detection is unknown activity. Reconfirm identity after a crossing or disappearance.
 
+## Try GPU acceleration
+
+The CPU is the default. On a browser that offers WebGPU, start the camera, open **Monitoring options** and switch on **GPU acceleration (experimental)**. Stop and restart the camera. For local video the switch is under **Activity & zones**. Reopen the file to apply it. The preference stays in this browser.
+
+Look for **GPU** beside **Last check took**. Compare several checks on the same scene after startup. The first GPU load needs roughly 22 MB of additional runtime files and the first check may take longer. Turn the switch off and reopen the camera if your device gets hot or checks slow down. If GPU startup or execution fails, the app turns the preference off and retries the same detector on CPU. Check your saving options again after a recovery.
+
+In desktop Chrome on one AMD Radeon laptop, 12 paired frames from three recordings took 24.17 s on CPU and 12.24 s on GPU, including first inference. The first frame took 0.47 s on CPU and 1.56 s on GPU. This measures detection time after model loading. Phone performance is unverified. Counts and aggregate matches agreed on all 239 validation images, with small numerical differences in box positions and confidence. This option changes execution speed only.
+
+To check WebGPU on another machine with the private dataset, run `.\.edge\Scripts\python -B tests/combined_validation.py --balanced --gpu live` from the project root. It requires a hardware GPU and writes to `runs/model3/mobile-balanced/webgpu/`, leaving the CPU report intact.
+
 ## What runs on the phone
 
 The browser checks four signed-in downloads against known hashes. The trial uses a fine-tuned base, Model3, a cage detector and an eight-output crop verifier. It checks small groups at several scales and verifies nearby eggs separately. The camera preview plays independently while a worker checks one frame at a time. Small or crowded birds take longer. Check the actual phone before relying on motion measurements.

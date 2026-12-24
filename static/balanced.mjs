@@ -1,8 +1,12 @@
 // Temporary Balanced trial. Inputs stay on this device. One frame at a time.
 // The low proposal cutoff is internal. Final cutoffs remain 0.36 and 0.25/0.60.
-import * as ort from "./ort/ort.wasm.min.mjs";
-ort.env.wasm.numThreads = 1;
-ort.env.wasm.wasmPaths = new URL("./ort/", self.location.href).href;
+import * as cpu from "./ort/ort.wasm.min.mjs";
+let ort=cpu;
+function configure() {
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = new URL("./ort/", self.location.href).href;
+}
+configure();
 const size = 416,
   area = size * size;
 const rgb = new Float32Array(area * 3);
@@ -64,7 +68,16 @@ async function assist({op,model,model3,pixels,layout,bitmap,scale,split}) {
   } finally { bitmap?.close(); }
 }
 async function initialize(data) {
-  if(data.parallel && typeof Worker!=="undefined") {
+  if(data.gpu) {
+    // Only opted-in sessions load the GPU runtime. A single worker owns
+    // the device. The page restarts with the same weights on CPU on error.
+    const adapter=await navigator.gpu?.requestAdapter();
+    if(!adapter || adapter.info?.isFallbackAdapter || adapter.isFallbackAdapter)
+      throw Error("Hardware GPU unavailable");
+    ort=await import("./ort/ort.webgpu.min.mjs");
+    configure();
+    ort.env.webgpu.adapter=adapter;
+  } else if(data.parallel && typeof Worker!=="undefined") {
     try { helper=new Worker(self.location.href,{type:"module"}); }
     catch { helper=null; }
   }
@@ -75,6 +88,12 @@ async function initialize(data) {
   // Keep the original bytes locally so losing the helper never changes models.
   if(await ready) specialistBytes=data.model3;
   else specialist=await openModel("model3",data.model3);
+  if(data.gpu) {
+    const device=ort.env.webgpu.device;
+    if(!device) throw Error("GPU session unavailable");
+    device.lost.then(()=>self.postMessage({error:true}));
+    device.addEventListener("uncapturederror",()=>self.postMessage({error:true}));
+  }
 }
 
 function overlap(a, b) {
@@ -131,7 +150,9 @@ async function openModel(key,bytes) {
   const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
   if (Array.from(sha,v=>v.toString(16).padStart(2,"0")).join("")!==hashes[key])
     throw Error("Detector mismatch");
-  return ort.InferenceSession.create(new Uint8Array(bytes),{executionProviders:["wasm"]});
+  return ort.InferenceSession.create(new Uint8Array(bytes),{
+    executionProviders:[ort===cpu ? "wasm" : "webgpu"]
+  });
 }
 const patch=new OffscreenCanvas(224,224);
 const crop=patch.getContext("2d",{willReadFrequently:true});
@@ -165,7 +186,9 @@ async function detect(net,pixels,layout,exposure=false) {
     }
   } else planar(pixels,rgb,area,255);
   const outputs=await net.run({[net.inputNames[0]]:new ort.Tensor("float32",rgb,[1,3,416,416])});
-  return decode(outputs[net.outputNames[0]],layout,.11);
+  const output=outputs[net.outputNames[0]];
+  if(ort!==cpu && !output.data.every(Number.isFinite)) throw Error("GPU output invalid");
+  return decode(output,layout,.11);
 }
 function mean(group,power) {
   const result={score:group[0].score,egg:group[0].egg};
@@ -446,7 +469,7 @@ self.onmessage=async ({data})=>{
       self.postMessage({result:await assist(data.job)});
     } else if(data.model) {
       await initialize(data);
-      self.postMessage({ready:true,parallel:!!helper});
+      self.postMessage({ready:true,parallel:!!helper,gpu:ort!==cpu});
     } else {
       const boxes=await evaluate(data);
       self.postMessage(cancelled ? {skipped:true} : {boxes});

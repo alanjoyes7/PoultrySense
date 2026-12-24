@@ -112,6 +112,10 @@
               <div id="live-tools" hidden>
                 <small id="check-time"></small>
                 <small id="outline-help">Dashed outlines are preliminary. Only confirmed detections count.</small>
+                <div id="gpu-options" hidden>
+                  <label><input type="checkbox" id="use-gpu" aria-describedby="gpu-note"> GPU acceleration (experimental)</label>
+                  <small id="gpu-note" role="status"></small>
+                </div>
                 <div id="review-options" hidden>
                   <label><input type="checkbox" id="step-review" aria-describedby="review-help"> Review every 0.5 seconds</label>
                   <small id="review-help">Pause to switch. Each frame waits for a full check. Activity time follows the clip, even when analysis takes longer.</small>

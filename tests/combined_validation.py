@@ -18,14 +18,19 @@ from vision.detector_gate import ROOT, Frames
 
 cli = argparse.ArgumentParser(description=__doc__)
 cli.add_argument("--balanced", action="store_true", help="Use the phone trial and its bundled base")
+cli.add_argument("--gpu", action="store_true", help="Require real WebGPU for Balanced validation")
 cli.add_argument("modes", nargs="*", help="live and/or photo (default is both)")
 options = cli.parse_args()
+if options.gpu and not options.balanced:
+    cli.error("Use --gpu with --balanced")
 modes = options.modes or (["live"] if options.balanced else ["live", "photo"])
 if options.balanced and modes != ["live"]:
     cli.error("Balanced uses one detection path for camera, video and photos. Use live.")
 if not set(modes) <= {"live", "photo"}:
     cli.error("Choose live or photo")
 d = ROOT / ("runs/model3/mobile-balanced" if options.balanced else "runs/model3/mobile")
+if options.gpu:
+    d = d / "webgpu"
 d.mkdir(parents=True, exist_ok=True)
 f = Frames("val")
 worker = ROOT / "static/combined.mjs"
@@ -37,6 +42,9 @@ if options.balanced:
     sources["/static/detector.mjs"] = worker
     sources["/weights"] = ROOT / "models/trial/balanced.onnx"
     sources["/check"] = ROOT / "models/trial/verify.onnx"
+if options.gpu:
+    for asset in ("ort.webgpu.min.mjs", "ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"):
+        sources["/static/ort/" + asset] = ROOT / "static/ort" / asset
 
 
 def serve(route):
@@ -71,7 +79,8 @@ start = START.replace(
     "await send({model}, [model]);",
     """
  const [model3,check,cage]=await Promise.all(['/model3','/check','/cage'].map(async u=>(await fetch(u)).arrayBuffer()));
- await send({model,model3,check,cage}, [model,model3,check,cage]);
+ const ready=await send({model,model3,check,cage,gpu:window.requireGpu}, [model,model3,check,cage]);
+ if(window.requireGpu && !ready.gpu) throw Error("No GPU detector");
 """,
 ).replace("30000", "90000")
 predict = (
@@ -91,6 +100,7 @@ with sync_playwright() as pw:
     page = b.new_page(service_workers="block")
     page.route("**/*", serve)
     page.goto(ORIGIN + "/")
+    page.evaluate("gpu => window.requireGpu=gpu", options.gpu)
     page.evaluate(start)
     print("loaded", flush=True)
     for mode in modes:
@@ -131,6 +141,7 @@ with sync_playwright() as pw:
             mode=mode,
             benchmark=benchmark_hash(f),
             worker=digest(worker.read_bytes()),
+            execution_provider="webgpu" if options.gpu else "wasm",
         )
         (d / (mode + ".json")).write_text(json.dumps(r, indent=2))
         (d / (mode + "-boxes.json")).write_text(json.dumps(out))

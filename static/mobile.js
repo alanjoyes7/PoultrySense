@@ -10,6 +10,24 @@ function browserCamera(panel, canvas, status, button) {
   const tools = panel.querySelector("#live-tools");
   const timing = panel.querySelector("#check-time");
   const outlineHelp = panel.querySelector("#outline-help");
+  const gpuOptions = panel.querySelector("#gpu-options");
+  const useGpu = panel.querySelector("#use-gpu");
+  const gpuNote = panel.querySelector("#gpu-note");
+  const gpuKey = "poultrysense.camera.gpu";
+  try { useGpu.checked = !!navigator.gpu && localStorage.getItem(gpuKey)==="1"; }
+  catch { useGpu.checked=false; }
+  function rememberGpu() {
+    try {
+      if(useGpu.checked) localStorage.setItem(gpuKey,"1");
+      else localStorage.removeItem(gpuKey);
+      return true;
+    } catch { return false; }
+  }
+  useGpu.onchange=()=>{
+    const saved=rememberGpu();
+    gpuNote.textContent=(useGpu.checked ? "GPU" : "CPU")+
+      " selected. Reopen the camera or file to apply."+(saved ? "" : " This tab only.");
+  };
   const reviewOptions = panel.querySelector("#review-options");
   const review = panel.querySelector("#step-review");
   const gap = panel.querySelector("#observation-gap");
@@ -643,7 +661,7 @@ function browserCamera(panel, canvas, status, button) {
     if(preview) return;
     const source = run.photo ? "Photo" : run.file ? "Video" : "Live";
     status.textContent = source + " · Birds " + birds + " · Eggs " + eggs +
-      (run.combined ? " · Trial" : " · Basic fallback");
+      (run.combined ? " · Trial" : " · Basic fallback")+(run.photo && run.gpu ? " · GPU" : "");
     if (!run.file && monitoring.checked && !gesture) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
       if (tag) {
@@ -672,6 +690,8 @@ function browserCamera(panel, canvas, status, button) {
     review.checked=review.disabled=false;
     reviewOptions.hidden=!file || isPhoto;
     gap.hidden=true;
+    gpuOptions.hidden=true;
+    gpuNote.textContent="";
     summary.hidden = true;
     summary.open = false;
     open.hidden = true;
@@ -769,20 +789,23 @@ function browserCamera(panel, canvas, status, button) {
       }
       if (typeof OffscreenCanvas==="undefined" || !window.crypto?.subtle)
         return basic();
-      let assets;
-      try {
-        const primary=await requestAsset("combined/balanced");
-        if(current !== run)return;
-        // Start the remaining downloads as soon as eligibility is confirmed.
-        const [model,model3,check,cage]=await Promise.all([primary.arrayBuffer(),
-          ...["model3","verify","cage"].map(async key=>
-            (await requestAsset("combined/"+key)).arrayBuffer())]);
-        assets={model,model3,check,cage};
-      } catch { return basic(); }
-      function launch(combined,buffers) {
+      async function loadCombined(gpu) {
+        try {
+          const primary=await requestAsset("combined/balanced");
+          if(current !== run)return;
+          // Revalidate the private assets for each start, including CPU retries.
+          const [model,model3,check,cage]=await Promise.all([primary.arrayBuffer(),
+            ...["model3","verify","cage"].map(async key=>
+              (await requestAsset("combined/"+key)).arrayBuffer())]);
+          launch(true,{model,model3,check,cage},gpu);
+        } catch { return basic(); }
+      }
+      function launch(combined,buffers,gpu=false) {
         if (current !== run) return;
         run.combined = combined;
+        run.gpu = gpu;
         run.deep = combined && isPhoto;
+        if(gpu) status.textContent="Starting GPU detector…";
         const script = combined ? "balanced" : "detector";
         const worker = run.worker = new Worker("/static/"+script+".mjs",{type:"module"});
         const unavailable = run.unavailable = () => {
@@ -791,9 +814,12 @@ function browserCamera(panel, canvas, status, button) {
           worker.terminate();
           clearTimeout(run.timer);
           clearTimeout(run.watchdog);
+          clearTimeout(run.advance);
           run.width = 0;
           run.frameTime = null;
           run.reference=null;
+          run.previousView=null;
+          run.observed=null;
           canvas.hidden=true;
           run.layer=null;
           run.busy=false;
@@ -801,6 +827,15 @@ function browserCamera(panel, canvas, status, button) {
           resetBirds();
           reset();
           run.worker = null;
+          if(gpu) {
+            useGpu.checked=false;
+            rememberGpu();
+            run.gpuFailed=true;
+            status.textContent="GPU unavailable · Retrying on CPU…";
+            run.watchdog=setTimeout(fail,120000);
+            void loadCombined(false);
+            return;
+          }
           void basic();
         };
         worker.onerror = unavailable;
@@ -816,6 +851,12 @@ function browserCamera(panel, canvas, status, button) {
           }
           clearTimeout(run.watchdog);
           if (data.ready) {
+            if(gpu && !data.gpu) return unavailable();
+            gpuOptions.hidden=!combined || !navigator.gpu;
+            gpuNote.textContent=run.gpuFailed ?
+              "GPU unavailable. Switched to CPU and turned acceleration off." :
+              gpu ? "GPU active. Turn it off if the device gets hot or slows down." :
+              "Applies next time you open the camera or a file. The first GPU start downloads about 22 MB.";
             if (run.photo) status.textContent = run.deep ? "Checking photo · Trial…" : "Checking photo…";
             else status.textContent="Checking first frame…";
             outlineHelp.hidden=!combined;
@@ -850,18 +891,19 @@ function browserCamera(panel, canvas, status, button) {
           }
           // No FIFO and no proportional cooldown on slow devices.
           const ms=performance.now()-run.started;
-          const message="Last check took "+(ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s");
+          const message="Last check took "+(ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s")+
+            (gpu ? " · GPU" : " · CPU");
           if(timing.textContent!==message) timing.textContent=message;
           if(run.reviewing) nextCheck(run);
           else if(!run.file || !run.video.paused) schedule(run,Math.max(16,100-ms));
         };
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(unavailable,60000);
-        const parallel=combined && navigator.hardwareConcurrency>=4 &&
+        const parallel=combined && !gpu && navigator.hardwareConcurrency>=4 &&
           (navigator.deviceMemory==null || navigator.deviceMemory>=4);
-        worker.postMessage({...buffers,parallel},Object.values(buffers));
+        worker.postMessage({...buffers,parallel,gpu},Object.values(buffers));
       }
-      launch(true,assets);
+      await loadCombined(useGpu.checked && !!navigator.gpu);
     } catch (error) {
       if (current === run)
         stop(
