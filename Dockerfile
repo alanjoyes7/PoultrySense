@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --crea
 COPY app.py model_store.py mongo_store.py cloud_media.py media_types.py PoultrySense_Colab.ipynb ./
 COPY static/ static/
 COPY models/packaged.onnx models/
+COPY models/trial/*.onnx models/trial/
 USER poultry
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/live',timeout=3)"

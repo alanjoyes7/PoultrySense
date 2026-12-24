@@ -166,7 +166,7 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 ### Camera controls
 
-The browser loads one detector. The current hosted model is **Model1**. It detected the most birds among the three numbered standalone models on the same validation images and fits the existing mobile download budget. The camera checks birds and eggs together. No model choice or flock size setting is required.
+The dashboard automatically combines three detectors and a scene and crop check. It uses a fast pass for moving footage and a more detailed scan for photos. Allow about 63 MB for the first model download. A **Basic fallback** notice means the registered model is running alone. [How the detector works and validation results](docs/COMBINED_TRIAL.md) · [Project file guide](docs/FILE_GUIDE.md)
 
 | Control | When to use it |
 | --- | --- |
@@ -178,8 +178,6 @@ The browser loads one detector. The current hosted model is **Model1**. It detec
 | **Save individual activity** | Log movement for registered birds after linking tracks or identifying their markers. [Identification steps](#track-individual-birds) |
 | **Save CSV** | Download the current session's estimated seconds by track, segment and optional tag. Use **Last session** to export after stopping. Export before replaying or opening another source. |
 | **My flock** | Register birds or open a bird's name to review movement, feeding and laying, manage a marker or remove the record. Removal requires confirmation. |
-
-On 24 December 2026 the single-pass browser detector matched 160 of 367 bird boxes (82.9% precision, 43.6% recall) and 111 of 154 egg boxes (94.9% precision, 72.1% recall). Six false boxes appeared on 143 negative frames and six birds were mistaken for eggs. These 239 validation images include crowded scenes. The release goals remain unmet. Review actual observations before relying on alerts.
 
 [QuailWatch](static/quail.js) estimates walking from a shift of about a third of a box length over 0.8–1.8 seconds. Five seconds with little movement away from stations suggests resting. Small movements after at least two seconds near a marked station suggest eating or drinking. Approaching a tray, standing still or detector jitter can be misleading. “Apart” requires another visible track and more than three box lengths of separation for ten seconds. For two birds, both may be apart. This does not show which one withdrew. Separation seconds can overlap another action. Unknown intervals and gaps cannot be interpreted as disease. Compare manual observations with several minutes of steady footage before relying on any indication.
 

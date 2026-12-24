@@ -14,9 +14,11 @@
 
 <sub>Demo with a simulated camera and sample records. The camera sees zero eggs right now. Three eggs remain on the books until someone confirms collection.</sub>
 
+[Project file guide](docs/FILE_GUIDE.md) · [Camera performance](docs/COMBINED_TRIAL.md)
+
 ## Check your flock
 
-Choose **Start camera** or **Open photo or video**. Model1 detects birds and eggs together. Camera previews and local files stay on your device. [Camera controls →](GUIDE.md#camera-controls)
+Choose **Start camera** or **Open photo or video**. The combined detector checks birds and eggs automatically. Camera previews and local files stay on your device. [Camera controls →](GUIDE.md#camera-controls)
 
 For a fixed nest, open **Monitoring options**, mark the whole nest and enable **Save nest counts** on one device. Use **Collect eggs** after emptying the nest. [See how counting works →](GUIDE.md#where-one-egg-goes)
 
@@ -33,4 +35,4 @@ For a fixed nest, open **Monitoring options**, mark the whole nest and enable **
 
 **Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
 
-**Camera validation** · Model1 found 160 of 367 birds and 111 of 154 eggs in 239 validation images. Six false boxes appeared on 143 negative images. Confirm important observations by eye. [What the scores mean →](GUIDE.md#camera-controls)
+**Camera validation** · Live detection matched 175 of 367 bird labels and 114 of 154 eggs. The slower photo scan matched 236 birds and 132 eggs. Both missed birds in crowded scenes. [Full comparison](docs/COMBINED_TRIAL.md)

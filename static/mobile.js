@@ -2,6 +2,10 @@ function browserCamera(panel, canvas, status, button) {
   const flip = panel.querySelector("#flip"),
     sync = panel.querySelector("#sync-counts");
   const note = panel.querySelector("#sync-note");
+  const trialBase = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db";
+  const small = document.createElement("canvas");
+  small.width = small.height = 224;
+  const sceneContext = small.getContext("2d",{willReadFrequently:true});
   const watch = new QuailWatch(panel);
   const summary = panel.querySelector("#watch");
   const tools = panel.querySelector("#live-tools");
@@ -212,6 +216,8 @@ function browserCamera(panel, canvas, status, button) {
     summary.open = false;
     watch.output.textContent = watch.records.size ? "Session ended · Save the CSV before starting again." : "";
     run.worker?.terminate();
+    run.base = null;
+    run.base = null;
     clearTimeout(run.timer);
     clearTimeout(run.watchdog);
     monitoring.checked = false;
@@ -281,7 +287,7 @@ function browserCamera(panel, canvas, status, button) {
       pending = false;
     }
   }
-  function capture(run) {
+  async function capture(run) {
     if (current !== run) return;
     const { video } = run;
     if (!run.photo && run.width && ((run.file && video.paused) || run.frameTime === video.currentTime * 1000)) {
@@ -296,7 +302,7 @@ function browserCamera(panel, canvas, status, button) {
     run.frameTime = run.photo ? 0 : video.currentTime * 1000;
     run.started = performance.now();
     clearTimeout(run.watchdog);
-    run.watchdog = setTimeout(run.unavailable,30000);
+    run.watchdog = setTimeout(run.unavailable,run.deep ? 120000 : 30000);
     if (run.file && !run.photo) {
       elapsed.textContent = video.currentTime.toFixed(1) + " / " + video.duration.toFixed(1) + "s";
     }
@@ -322,8 +328,42 @@ function browserCamera(panel, canvas, status, button) {
     ctx.fillRect(0, 0, 416, 416);
     ctx.drawImage(video, left, top, width, height);
     const pixels = ctx.getImageData(0, 0, 416, 416).data;
-    try { run.worker.postMessage({pixels,left,top,width,height},[pixels.buffer]); }
-    catch { run.unavailable(); }
+    const packet = {pixels,left,top,width,height};
+    const transfer = [pixels.buffer];
+    if (run.combined) {
+      sceneContext.drawImage(video,0,0,224,224);
+      packet.scene = sceneContext.getImageData(0,0,224,224).data;
+      transfer.push(packet.scene.buffer);
+    }
+    if (run.combined) {
+      const worker = run.worker;
+      try {
+        const resize = Math.min(1, (run.deep ? 1600 : 960)/Math.max(w,h));
+        const resizeWidth=Math.max(1,Math.round(w*resize)), resizeHeight=Math.max(1,Math.round(h*resize));
+        // Some mobile browsers support bitmap transfers but cannot resize a video directly.
+        let bitmap;
+        if (!run.bitmapCanvas && typeof createImageBitmap==="function") {
+          try { bitmap = await createImageBitmap(video,{resizeWidth,resizeHeight,resizeQuality:"low"}); }
+          catch { /* Retry through a reusable canvas below. */ }
+        }
+        if (!bitmap) {
+          if (current!==run || run.worker!==worker) return;
+          if (run.bitmapCanvas?.width!==resizeWidth || run.bitmapCanvas.height!==resizeHeight)
+            run.bitmapCanvas = new OffscreenCanvas(resizeWidth,resizeHeight);
+          run.bitmapCanvas.getContext("2d").drawImage(video,0,0,resizeWidth,resizeHeight);
+          bitmap=run.bitmapCanvas.transferToImageBitmap();
+        }
+        if (current!==run || run.worker!==worker) { bitmap.close(); return; }
+        packet.full = run.deep;
+        packet.bitmap = bitmap;
+        transfer.push(bitmap);
+      } catch {
+        if (current===run && run.worker===worker) run.unavailable();
+        return;
+      }
+    }
+    try { run.worker.postMessage(packet,transfer); }
+    catch { packet.bitmap?.close(); run.unavailable(); }
   }
   function display(run, boxes) {
     const { width, height } = run;
@@ -390,7 +430,8 @@ function browserCamera(panel, canvas, status, button) {
     }
     if (!run.photo) watch.draw(context,width,height);
     const source = run.photo ? "Photo" : run.file ? "Video" : "Live";
-    status.textContent = source + " · Birds " + birds + " · Eggs " + eggs;
+    status.textContent = source + " · Birds " + birds + " · Eggs " + eggs +
+      (run.combined ? "" : " · Basic fallback");
     if (!run.file && monitoring.checked && !gesture) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
       if (tag) {
@@ -486,40 +527,81 @@ function browserCamera(panel, canvas, status, button) {
       run.watchdog = setTimeout(fail,120000);
       const res = await fetch("/api/mobile/model",options);
       if (!res.ok) return fail();
-      const model = await res.arrayBuffer();
-      if (current !== run) return;
-      const worker = run.worker = new Worker("/static/detector.mjs",{type:"module"});
-      worker.onerror = run.unavailable = fail;
-      worker.onmessage = ({data}) => {
+      run.base = await res.arrayBuffer();
+      const supported = res.headers.get("X-Model-SHA256")===trialBase &&
+        typeof OffscreenCanvas!=="undefined" && window.crypto?.subtle;
+      let extras;
+      if (supported) {
+        status.textContent="Loading detector · Keep this tab open…";
+        try {
+          const data = await Promise.all(["model3","check","cage"].map(async key=>{
+            const asset=await fetch("/api/mobile/combined/"+key,options);
+            if (!asset.ok) throw Error("Trial unavailable");
+            return [key,await asset.arrayBuffer()];
+          }));
+          extras=Object.fromEntries(data);
+        } catch { /* Fall back to the regular detector if the trial is unavailable. */ }
+      }
+      function launch(combined) {
         if (current !== run) return;
-        if (data.error) return fail();
-        clearTimeout(run.watchdog);
-        if (data.ready) {
-          if (run.photo) status.textContent = "Checking photo…";
-          return capture(run);
-        }
-        if (!run.showing) {
-          run.showing = true;
-          summary.hidden = tools.hidden = run.photo;
-          panel.querySelector("#bird-options").hidden = !!farm?.guest || !!run.file;
-          flip.hidden = !!run.file;
-          if (run.file && !run.photo) {
-            pause.hidden = false;
-            pause.textContent = "Play";
-          }
-          reset();
-        }
-        display(run,data.boxes);
-        if (run.photo) {
+        run.combined = combined;
+        run.deep = combined && isPhoto;
+        const script = combined ? "combined" : "detector";
+        const worker = run.worker = new Worker("/static/"+script+".mjs",{type:"module"});
+        const unavailable = run.unavailable = () => {
+          if (current !== run || run.worker !== worker) return;
+          if (!combined) return fail();
           worker.terminate();
-          return;
-        }
-        // Keep video playback independent. Sample the latest frame after each check.
-        const rest = Math.max(16,Math.min(250,run.mean*.15));
-        run.timer = setTimeout(() => capture(run),
-          Math.max(rest,100-(performance.now()-run.started)));
-      };
-      worker.postMessage({model},[model]);
+          clearTimeout(run.timer);
+          clearTimeout(run.watchdog);
+          run.width = 0;
+          run.frameTime = null;
+          run.mean = null;
+          sync.checked = monitoring.checked = false;
+          resetBirds();
+          reset();
+          status.textContent = "Loading basic fallback…";
+          launch(false);
+        };
+        worker.onerror = unavailable;
+        worker.onmessage = ({data}) => {
+          if (current !== run || run.worker !== worker) return;
+          if (data.error) return unavailable();
+          clearTimeout(run.watchdog);
+          if (data.ready) {
+            if (run.photo) status.textContent = run.deep ? "Scanning photo in detail…" : "Checking photo…";
+            return capture(run);
+          }
+          if (!run.showing) {
+            run.showing = true;
+            summary.hidden = tools.hidden = run.photo;
+            panel.querySelector("#bird-options").hidden = !!farm?.guest || !!run.file;
+            flip.hidden = !!run.file;
+            if (run.file && !run.photo) {
+              pause.hidden = false;
+              pause.textContent = "Play";
+            }
+            reset();
+          }
+          display(run,data.boxes);
+          if (run.photo) {
+            worker.terminate();
+            run.base = null;
+            return;
+          }
+          // Keep video playback independent. Sample the latest frame after each check.
+          const rest = Math.max(16,Math.min(250,run.mean*.15));
+          run.timer = setTimeout(() => capture(run),
+            Math.max(rest,100-(performance.now()-run.started)));
+        };
+        clearTimeout(run.watchdog);
+        run.watchdog = setTimeout(unavailable,60000);
+        if (combined) {
+          worker.postMessage({model:run.base,...extras},Object.values(extras));
+          extras = null;
+        } else worker.postMessage({model:run.base},[run.base]);
+      }
+      launch(!!extras);
     } catch (error) {
       if (current === run)
         stop(

@@ -115,12 +115,15 @@ async def headers(request, call_next):
     else:
         response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/api/mobile/combined/") and response.status_code in (200, 304):
+        response.headers["Cache-Control"] = "private, no-cache, must-revalidate"
+        response.headers["Vary"] = "Authorization"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
     if request.url.path in ("/dashboard", "/static/index.html"):
         response.headers["Content-Security-Policy"] += "; media-src 'self' blob:; img-src 'self' blob:"
-    if request.url.path == "/static/detector.mjs":
+    if request.url.path in ("/static/detector.mjs", "/static/combined.mjs"):
         response.headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
     if request.url.path.startswith("/static/ort/"):
         response.headers["Cache-Control"] = "public, max-age=86400"
@@ -459,6 +462,29 @@ def manual_intake(meal: Weighing):
 @app.post("/api/device/intake", dependencies=[Depends(device)])
 def scale_intake(meal: Weighing):
     return record_intake(meal, "scale")
+
+
+# Separate, read-only research files. The numbered detector and rollback
+# pointer are unchanged. Every download and cache revalidation requires access.
+COMBINED = {
+    "model3": "2554c1c8428c0263d09a7197bd6c8abd6c42112951afeb64a707bdd99df76802",
+    "cage": "165729d636ad3b2c7746dcecded62fa6798715b6041c691566dd4a27dc2e85e5",
+    "check": "d4a8766cc9bac9c44c59f889c703c9992d86447610e214f4a602c7dea8e245d0",
+}
+
+
+@app.get("/api/mobile/combined/{asset}", dependencies=[Depends(camera_access)])
+def combined_asset(asset: str, request: Request):
+    sha = COMBINED.get(asset)
+    if not sha or os.getenv("DISABLE_COMBINED") == "1":
+        raise HTTPException(404, "Combined trial unavailable")
+    path = model_store.MODELS / "trial" / (asset + ".onnx")
+    if not path.is_file():
+        raise HTTPException(404, "Missing trial file")
+    headers = {"ETag": f'"{sha}"', "X-Model-SHA256": sha}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, headers=headers, media_type="application/octet-stream")
 
 
 @app.get("/api/mobile/model", dependencies=[Depends(camera_access)])

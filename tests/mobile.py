@@ -133,7 +133,11 @@ try:
             page.locator("#camera").screenshot(path=os.environ["WATCH_CAPTURE"])
         status = page.locator("#camera-status").inner_text()
         assert "Birds " in status and "Eggs " in status
-        assert assets and all(url.endswith("/api/mobile/model") for url in assets),assets
+        expected = {"model"}
+        if app.model_store.local_info()["sha256"] == "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db":
+            expected.update({"combined/check", "combined/cage", "combined/model3"})
+            assert "fallback" not in status
+        assert {url.split("/api/mobile/")[1] for url in assets} == expected
         with app.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]==0
         if os.environ.get("EGG_FRAME"):
@@ -157,6 +161,11 @@ try:
         page.locator("#camera-toggle").click()
         live()
         assert not page.locator("#sync-counts").is_checked()
+        page.locator("#camera-toggle").click()
+        page.route("**/api/mobile/combined/*",lambda r:r.fulfill(status=404))
+        page.locator("#camera-toggle").click()
+        live()
+        assert "Basic fallback" in page.locator("#camera-status").inner_text()
         assert not errors,errors
         page.get_by_text("Settings",exact=True).click()
         page.wait_for_function("()=>window.stream.getTracks()[0].readyState==='ended'")

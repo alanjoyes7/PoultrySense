@@ -13,5 +13,6 @@ models/**
 static/behaviour.js
 static/behaviour.mjs
 static/consensus.mjs
-static/combined.mjs
+!models/trial/
+!models/trial/*.onnx
 !model_store.py
