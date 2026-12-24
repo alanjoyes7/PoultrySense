@@ -32,7 +32,11 @@
     drag={start:point(e),end:point(e)};
     mobile.drag(drag);
   };
-  canvas.onpointermove=e=>{if(drag && e.isPrimary)drag.end=point(e);};
+  canvas.onpointermove=e=>{
+    if(!drag || !e.isPrimary)return;
+    drag.end=point(e);
+    if(isMobile())mobile.drag(drag);
+  };
   canvas.onpointercancel=()=>{drag=null;mobile.drag(null);};
   canvas.onpointerup=e=>{
     if(!drag || !e.isPrimary)return;
@@ -108,7 +112,8 @@
   };
   window.addEventListener("pagehide", () => stop());
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) stop("Camera paused. Click Start camera to resume.");
+    // The browser camera controller stops live streams and pauses local files.
+    if (document.hidden && !isMobile()) stop("Camera paused. Click Start camera to resume.");
   });
   new MutationObserver(() => { if (panel.hidden) stop(); })
     .observe(panel, {attributes: true, attributeFilter: ["hidden"]});

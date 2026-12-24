@@ -112,6 +112,11 @@
               <div id="live-tools" hidden>
                 <small id="check-time"></small>
                 <small id="outline-help">Dashed outlines are preliminary. Only confirmed detections count.</small>
+                <div id="review-options" hidden>
+                  <label><input type="checkbox" id="step-review" aria-describedby="review-help"> Review every 0.5 seconds</label>
+                  <small id="review-help">Pause to switch. Each frame waits for a full check. Activity time follows the clip, even when analysis takes longer.</small>
+                </div>
+                <small id="observation-gap" hidden></small>
                 <div id="bird-options" hidden>
                   <label><input id="sync-counts" type="checkbox"> Save nest counts</label>
                   <small>Use one fixed camera. Changes in the number of eggs update the farm ledger.</small>

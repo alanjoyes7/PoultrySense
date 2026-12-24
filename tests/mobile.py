@@ -113,11 +113,57 @@ try:
             paused_checks = page.evaluate("window.timing.checks")
             page.wait_for_timeout(650)
             assert page.evaluate("window.timing.checks") == paused_checks
+            page.locator("#step-review").check()
+            page.evaluate("""() => {
+              const video=document.querySelector(".feed video");
+              window.observations=[video.currentTime];
+              window.observeStatus=new MutationObserver(()=>{
+                if(document.querySelector("#camera-status").textContent.startsWith("Video ·"))
+                  observations.push(video.currentTime);
+              });
+              observeStatus.observe(document.querySelector("#camera-status"),{childList:true});
+            }""")
+            page.locator("#pause-clip").click()
+            assert page.locator("#step-review").is_disabled()
+            page.wait_for_function("()=>observations.length>=4",timeout=40000)
+            page.locator("#pause-clip").click()
+            times=page.evaluate("observations.slice()")
+            print("Clip seconds checked",times)
+            assert all(abs(b-a-.5)<.01 for a,b in zip(times,times[1:]))
+            assert page.locator("#step-review").is_enabled()
+            page.evaluate("observeStatus.disconnect()")
+            page.locator("#step-review").uncheck()
+            page.locator("#pause-clip").click()
+            page.wait_for_function("()=>!document.querySelector('.feed video').paused")
+            page.evaluate("""() => {
+              Object.defineProperty(document,'hidden',{configurable:true,value:true});
+              document.dispatchEvent(new Event('visibilitychange'));
+              delete document.hidden;
+              document.dispatchEvent(new Event('visibilitychange'));
+            }""")
+            assert page.locator("#pause-clip").inner_text() == "Resume"
+            assert page.evaluate("document.querySelector('.feed video').paused")
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
             print(page.locator("#actions-now").inner_text()[:350])
             with page.expect_download() as dl:
                 page.locator("#actions-save").click()
             assert "Isolation" in Path(dl.value.path()).read_text()
+            # Check the last half-second, finish and replay from the beginning.
+            page.evaluate("""async () => {
+              const video=document.querySelector('.feed video');
+              await new Promise(done=>{
+                video.addEventListener('seeked',done,{once:true});
+                video.currentTime=video.duration-.65;
+              });
+            }""")
+            page.locator("#pause-clip").click()
+            page.wait_for_function("()=>document.querySelector('#pause-clip').textContent==='Replay'")
+            page.wait_for_function("()=>document.querySelector('#camera-status').textContent.startsWith('Video ·')")
+            page.locator("#step-review").check()
+            page.locator("#pause-clip").click()
+            page.wait_for_function("""()=>document.querySelector('.feed video').currentTime<1 &&
+              document.querySelector('#clip-time').textContent.startsWith('0.0 /')""")
+            page.locator("#pause-clip").click()
             page.locator("#camera-toggle").click()
             assert page.locator("#camera-toggle").inner_text() == "Start camera"
         page.locator("#camera-toggle").click()
@@ -129,6 +175,7 @@ try:
         live()
         assert page.locator(".feed video").is_visible()
         assert page.locator("#monitor-birds").is_hidden()
+        assert page.locator("#review-options").is_hidden()
         assert page.locator("#open-clip").is_hidden()
         assert page.locator("#camera button:visible").count()==2
         assert page.evaluate("""() => {

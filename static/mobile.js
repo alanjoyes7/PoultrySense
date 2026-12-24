@@ -10,6 +10,9 @@ function browserCamera(panel, canvas, status, button) {
   const tools = panel.querySelector("#live-tools");
   const timing = panel.querySelector("#check-time");
   const outlineHelp = panel.querySelector("#outline-help");
+  const reviewOptions = panel.querySelector("#review-options");
+  const review = panel.querySelector("#step-review");
+  const gap = panel.querySelector("#observation-gap");
   const clip = panel.querySelector("#clip-file");
   const open = panel.querySelector("#open-clip");
   const pause = panel.querySelector("#pause-clip");
@@ -35,25 +38,77 @@ function browserCamera(panel, canvas, status, button) {
     }
     toggle(file, photo);
   };
+  // Review stays paused at the media element level. Seek only after the
+  // preceding frame finishes, so a slow detector cannot skip observations.
+  function pauseClip(run) {
+    clearTimeout(run.advance);
+    run.reviewing=false;
+    if (!run.video.paused) {
+      run.video.pause();
+      freeze(run);
+    }
+    review.disabled=false;
+    pause.textContent=run.complete ? "Replay" : "Resume";
+  }
+  function advance(run) {
+    if(current!==run || !run.reviewing || run.busy || run.seeking || run.refresh) return;
+    const video=run.video;
+    const target=run.nextTime ?? (run.frameTime+500)/1000;
+    if(target>=video.duration) {
+      run.complete=true;
+      pauseClip(run);
+      note.textContent="Review complete · Save the activity CSV before replaying.";
+      return;
+    }
+    run.nextTime=null;
+    run.seeking=true;
+    run.refresh=true;
+    run.layer=null;
+    paint(run);
+    run.seekLimit=setTimeout(()=>{
+      if(current!==run || !run.seeking) return;
+      run.seeking=run.refresh=false;
+      pauseClip(run);
+      review.checked=false;
+      status.textContent="Could not seek in this file. Resume normal playback.";
+    },10000);
+    video.currentTime=target;
+  }
+  function nextCheck(run) {
+    clearTimeout(run.advance);
+    // Let the user see the completed boxes, even on a very fast device.
+    run.advance=setTimeout(()=>advance(run),Math.max(350,500-(performance.now()-run.started)));
+  }
   pause.onclick = async () => {
     const run = current;
     if (!run?.file || run.photo || !run.width) return;
-    if (run.video.ended) {
+    if(run.reviewing || !run.video.paused) return pauseClip(run);
+    if(run.seeking || (run.complete && run.busy)) return;
+    if (run.video.ended || run.complete) {
       watch.records.clear();
       watch.download.disabled = true;
       watch.output.textContent = "";
       tracker = new BirdTracker();
       invalidate(run);
-      run.video.currentTime = 0;
+      run.complete=false;
+      run.observed=null;
+      run.refresh=false;
+      reset();
+      if(review.checked) run.nextTime=0;
+      else run.video.currentTime=0;
     }
-    if (run.video.paused) {
+    review.disabled=true;
+    pause.textContent="Pause";
+    if(review.checked) {
+      run.reviewing=true;
+      advance(run);
+      return;
+    }
+    try {
       await run.video.play();
-      pause.textContent = "Pause";
-      if (!run.busy) schedule(run,0);
-    } else {
-      run.video.pause();
-      freeze(run);
-      pause.textContent = "Resume";
+      if(current===run && !run.busy) schedule(run,0);
+    } catch {
+      if(current===run) pauseClip(run);
     }
   };
   clearStations.onclick = () => {
@@ -67,7 +122,7 @@ function browserCamera(panel, canvas, status, button) {
     zoneNote.textContent = "Drag a box around the " + watch.zone.value.toLowerCase() + " on the video.";
   };
   function redraw() {
-    if (current?.file && current.video.paused && current.width) paint(current);
+    if (current?.width && !current.photo && !canvas.hidden) paint(current);
   }
   const monitoring = panel.querySelector("#monitor-birds");
   const linkPanel = panel.querySelector("#bird-links");
@@ -119,6 +174,21 @@ function browserCamera(panel, canvas, status, button) {
     const save = !run.file && monitoring.checked && !farm?.guest;
     const hens = save ? farm.hens : [];
     const now = run.file ? run.frameTime : run.started;
+    // A cut between checks (including paused, seeked frames) can otherwise
+    // transfer a track to an unrelated bird at the same position.
+    if(run.previousView && changed(run.previousView,run.reference)) {
+      resetBirds();
+      candidate=null;
+    }
+    run.previousView=run.reference;
+    const interrupted=run.observed!=null && now-run.observed>=1500;
+    run.observed=now;
+    if(interrupted) {
+      gap.hidden=false;
+      gap.textContent=run.file ?
+        "A gap interrupted tracking. Pause and turn on half-second review for closer checks." :
+        "Some checks took too long for continuous tracking. Gaps are excluded from activity.";
+    }
     let markers = null;
     if (save && hens.some(h => h.marker != null) && now - scanned >= 450) {
       scanned = now;
@@ -216,6 +286,8 @@ function browserCamera(panel, canvas, status, button) {
     summary.open = false;
     watch.output.textContent = watch.records.size ? "Session ended · Save the CSV before starting again." : "";
     run.worker?.terminate();
+    clearTimeout(run.advance);
+    clearTimeout(run.seekLimit);
     clearTimeout(run.timer);
     clearInterval(run.motion);
     clearTimeout(run.watchdog);
@@ -234,7 +306,9 @@ function browserCamera(panel, canvas, status, button) {
   // Release the camera on navigation. A hidden tab must never accrue inactivity.
   window.addEventListener("pagehide", () => stop());
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && current?.video.srcObject) stop("Camera stopped · Start again when ready");
+    if (document.hidden && current && !current.file) stop("Camera stopped · Start again when ready");
+    else if (document.hidden && current?.file && !current.photo &&
+        (current.reviewing || !current.video.paused)) pauseClip(current);
   });
   function select(bounds) {
     if (
@@ -248,6 +322,7 @@ function browserCamera(panel, canvas, status, button) {
     nestVisit = new NestVisit();
     suggestion.hidden = true;
     reset();
+    redraw();
   }
   flip.onclick = () => {
     const active = !!current;
@@ -309,7 +384,10 @@ function browserCamera(panel, canvas, status, button) {
     run.stale=true;
     run.layer=null;
     candidate=null;
-    if(!run.file) resetBirds();
+    if(!run.file) {
+      run.previousView=null;
+      resetBirds();
+    }
     if (run.width) paint(run);
   }
   // Compare tiny grayscale frames. Only the presentation layer follows motion.
@@ -399,7 +477,7 @@ function browserCamera(panel, canvas, status, button) {
     paint(run);
   }
   async function capture(run) {
-    if (current !== run || run.busy || !run.worker) return;
+    if (current !== run || run.busy || run.seeking || !run.worker) return;
     const { video } = run;
     if (document.hidden && !run.photo) {
       clearTimeout(run.watchdog);
@@ -591,6 +669,9 @@ function browserCamera(panel, canvas, status, button) {
       return;
     }
     watch.reset();
+    review.checked=review.disabled=false;
+    reviewOptions.hidden=!file || isPhoto;
+    gap.hidden=true;
     summary.hidden = true;
     summary.open = false;
     open.hidden = true;
@@ -628,9 +709,16 @@ function browserCamera(panel, canvas, status, button) {
         video.onerror = () => {
           if (current === run) stop("Cannot decode this clip. Try an H.264 MP4.");
         };
+        video.onseeked=()=>{
+          if(current!==run || !run.seeking) return;
+          clearTimeout(run.seekLimit);
+          run.seeking=false;
+          if(!run.busy) schedule(run,0);
+        };
         video.onended = () => {
           if (current === run) {
-            pause.textContent = "Replay";
+            run.complete=true;
+            pauseClip(run);
             freeze(run);
           }
         };
@@ -735,7 +823,10 @@ function browserCamera(panel, canvas, status, button) {
             return capture(run);
           }
           run.busy=false;
-          if (run.stale || data.skipped) return schedule(run,0);
+          if (run.stale || data.skipped) {
+            if (run.reviewing && !run.refresh) return advance(run);
+            return schedule(run,0);
+          }
           if (!run.photo && !run.video.paused && run.video.readyState>=2 &&
               changed(run.reference,snapshot(run.video))) {
             invalidate(run);
@@ -761,7 +852,8 @@ function browserCamera(panel, canvas, status, button) {
           const ms=performance.now()-run.started;
           const message="Last check took "+(ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s");
           if(timing.textContent!==message) timing.textContent=message;
-          if(!run.file || !run.video.paused) schedule(run,Math.max(16,100-ms));
+          if(run.reviewing) nextCheck(run);
+          else if(!run.file || !run.video.paused) schedule(run,Math.max(16,100-ms));
         };
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(unavailable,60000);
@@ -796,6 +888,7 @@ function browserCamera(panel, canvas, status, button) {
     },
     drag(value) {
       gesture = value;
+      redraw();
     },
   };
 }

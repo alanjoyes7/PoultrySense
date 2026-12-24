@@ -20,6 +20,8 @@
 
 Choose **Start camera** or **Open photo or video**. The combined detector checks birds and eggs automatically. Camera previews and local files stay on your device. [Camera controls →](GUIDE.md#camera-controls)
 
+For a crowded recording, pause it and open **Activity & zones**. Enable **Review every 0.5 seconds**, then press **Play** or **Resume**. Each check finishes before the clip advances. Use **Save CSV** before replaying to keep the activity estimates. This review leaves farm records unchanged.
+
 For a fixed nest, open **Monitoring options**, mark the whole nest and enable **Save nest counts** on one device. Use **Collect eggs** after emptying the nest. [See how counting works →](GUIDE.md#where-one-egg-goes)
 
 ## Two workflows
