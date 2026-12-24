@@ -93,6 +93,7 @@ def practice(app, check):
                 }}""")
                 page.goto(url + "/dashboard")
                 page.locator("#camera-toggle").click()
+                page.locator("#watch summary").click()
                 page.locator("#monitor-birds").check()
                 results = page.locator("#track-results")
                 results.get_by_text("Q01", exact=False).wait_for()

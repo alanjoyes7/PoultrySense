@@ -8,8 +8,10 @@
 !media_types.py
 !PoultrySense_Colab.ipynb
 !models/
+models/**
 !models/packaged.onnx
-!models/behaviour.onnx
-!models/trial/
-!models/trial/*.onnx
+static/behaviour.js
+static/behaviour.mjs
+static/consensus.mjs
+static/combined.mjs
 !model_store.py

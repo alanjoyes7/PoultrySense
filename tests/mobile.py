@@ -47,12 +47,16 @@ try:
         assert page.request.post(url+"/api/mobile/counts",data={"birds":1,"eggs":2}).status==401
         page.locator("[name=key]").fill(os.environ["ADMIN_TOKEN"])
         page.get_by_text("Sign in").click()
-        has_base = app.model_store.local_info()["sha256"] == app.TRIAL_BASE
+        page.locator("#open-clip").wait_for()
+        assert page.locator("#detector-mode, #pair-tally, #egg-check, #behaviour-preview").count()==0
+        assert page.locator("#camera button:visible").count()==2
+        assets = []
+        page.on("request", lambda r: assets.append(r.url) if "/api/mobile/" in r.url else None)
         if os.environ.get("PRACTICE_PHOTO"):
-            page.locator("#photo-file").set_input_files(os.environ["PRACTICE_PHOTO"])
+            page.locator("#clip-file").set_input_files(os.environ["PRACTICE_PHOTO"])
             page.wait_for_function("()=>document.querySelector('#camera-status').textContent.startsWith('Photo ·')",timeout=125000)
-            print("Local photo",page.locator("#camera-status").inner_text(),page.locator("#detection-info").inner_text())
-            assert ("Combined · Detailed" if has_base else "Standard") in page.locator("#detection-info").inner_text()
+            print("Local photo",page.locator("#camera-status").inner_text())
+            assert page.locator("#camera button:visible").count()==1
             assert page.locator("#sync-counts").is_disabled()
             assert page.locator("#monitor-birds").is_disabled()
             assert page.locator("#watch").is_hidden()
@@ -65,14 +69,6 @@ try:
             }""")
             page.locator("#camera-toggle").click()
             assert page.locator(".local-photo").count()==0
-        page.evaluate("""() => {
-          const ctx = CanvasRenderingContext2D.prototype;
-          const original = ctx.fillText;
-          ctx.fillText = function(label, ...args) {
-            if (/standing|pecking|walking|uncertain/.test(label)) window.hasAction = true;
-            return original.call(this, label, ...args);
-          };
-        }""")
         if os.environ.get("PRACTICE_VIDEO"):
             page.locator("#clip-file").set_input_files(os.environ["PRACTICE_VIDEO"])
             page.locator("#watch").wait_for()
@@ -80,6 +76,7 @@ try:
             assert page.locator("#sync-counts").is_disabled()
             assert page.locator("#monitor-birds").is_disabled()
             print(page.locator("#camera-status").inner_text())
+            page.locator("#watch summary").click()
             page.locator("#draw-target").select_option("Feeder")
             page.locator("#preview").drag_to(page.locator("#preview"),
                 source_position={"x":12,"y":12},target_position={"x":80,"y":80})
@@ -105,11 +102,8 @@ try:
               const shift=items=>Math.max(...items)-Math.min(...items);
               return {frames,checks,top:shift(top),bottom:shift(bottom)};
             }""")
-            print("Playback measurements",sample, page.locator("#detection-info").inner_text())
+            print("Playback measurements",sample)
             assert sample["frames"]>sample["checks"]>0 and sample["top"]<1 and sample["bottom"]<1
-            if has_base:
-                assert page.locator("#camera-status").inner_text().endswith("· Combined")
-                assert "Combined · Live trial" in page.locator("#detection-info").inner_text()
             page.locator("#pause-clip").click()
             assert page.locator("#pause-clip").inner_text() == "Resume"
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -119,22 +113,17 @@ try:
             assert "Isolation" in Path(dl.value.path()).read_text()
             page.locator("#camera-toggle").click()
             assert page.locator("#camera-toggle").inner_text() == "Start camera"
-        # Exercise the mobile fallback for browsers that cannot create a bitmap from video.
-        page.evaluate("window.createImageBitmap = undefined")
         page.locator("#camera-toggle").click()
         def live():
             page.wait_for_function("""()=>/Live|unavailable|Cannot/.test(document.querySelector('#camera-status').textContent)""")
             status=page.locator("#camera-status").inner_text()
-            print(status,page.locator("#detection-info").inner_text())
+            print(status)
             assert status.startswith("Live")
         live()
-        if has_base:
-            assert "Combined · Live trial" in page.locator("#detection-info").inner_text()
         assert page.locator(".feed video").is_visible()
-        page.locator(".pair-check summary").click()
-        assert "Two boxes in" in page.locator("#pair-tally").inner_text()
-        page.locator("#pair-reset").click()
-        page.locator(".pair-check summary").click()
+        assert page.locator("#monitor-birds").is_hidden()
+        assert page.locator("#open-clip").is_hidden()
+        assert page.locator("#camera button:visible").count()==2
         assert page.evaluate("""() => {
             const a = document.querySelector(".feed video").getBoundingClientRect();
             const b = document.querySelector("#preview").getBoundingClientRect();
@@ -143,17 +132,8 @@ try:
         if os.environ.get("WATCH_CAPTURE"):
             page.locator("#camera").screenshot(path=os.environ["WATCH_CAPTURE"])
         status = page.locator("#camera-status").inner_text()
-        assert "Birds " in status and "Eggs " in status and (" · model" in status or status.endswith(("packaged", "reference", "· Combined")))
-        if status.endswith("packaged"):
-            assert "Birds 2" in status
-        assert page.request.get(url+"/api/mobile/behaviour").status == 401
-        page.locator("#behaviour-preview").check()
-        page.wait_for_function("""() => farm && document.querySelector('#behaviour-status').textContent.includes('Research preview')""")
-        page.wait_for_function("""() => window.hasAction === true""")
-        page.locator("#behaviour-preview").uncheck()
-        assert page.locator("#behaviour-status").inner_text() == ""
-        print("Behaviour classifier returned an on-device label")
-        page.wait_for_timeout(300)
+        assert "Birds " in status and "Eggs " in status
+        assert assets and all(url.endswith("/api/mobile/model") for url in assets),assets
         with app.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]==0
         if os.environ.get("EGG_FRAME"):
@@ -161,10 +141,12 @@ try:
             page.evaluate("window.fixture='/fixture.jpg'")
         page.locator("#flip").click()
         live()
-        page.locator("#egg-check").check()
-        page.get_by_text("Possible eggs", exact=False).wait_for()
-        assert page.locator("#sync-counts").is_disabled()
-        page.locator("#egg-check").uncheck()
+        page.locator("#watch summary").click()
+        assert page.locator("#full-frame").is_hidden()
+        page.locator("#preview").drag_to(page.locator("#preview"),
+            source_position={"x":12,"y":12},target_position={"x":90,"y":90})
+        page.locator("#full-frame").click()
+        assert page.locator("#full-frame").is_hidden()
         page.locator("#sync-counts").check()
         page.get_by_text("Saved to farm",exact=False).wait_for()
         with app.connect() as db:
@@ -172,17 +154,9 @@ try:
             if os.environ.get("EGG_FRAME"):
                 assert db.execute("SELECT balance FROM nest").fetchone()[0]>0
         page.locator("#camera-toggle").click()
-        page.locator("#detector-mode").select_option("standard")
         page.locator("#camera-toggle").click()
         live()
-        assert "Standard" in page.locator("#detection-info").inner_text()
-        if has_base:
-            page.locator("#camera-toggle").click()
-            page.route("**/api/mobile/combined/*", lambda r: r.fulfill(status=404))
-            page.locator("#detector-mode").select_option("combined")
-            page.locator("#camera-toggle").click()
-            live()
-            assert "Standard · Trial unavailable" in page.locator("#detection-info").inner_text()
+        assert not page.locator("#sync-counts").is_checked()
         assert not errors,errors
         page.get_by_text("Settings",exact=True).click()
         page.wait_for_function("()=>window.stream.getTracks()[0].readyState==='ended'")

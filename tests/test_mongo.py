@@ -182,20 +182,9 @@ def test_cloud_intake(cloud):
     assert state["events"][0]["before_g"] == 99
 
 
-def test_pinned_scene_check_is_separate_from_detector(cloud,monkeypatch):
-    import model_store
+def test_retired_scene_cannot_change_the_active_detector(cloud):
     endpoint = "/api/mobile/scene14"
     active = cloud.get("/api/mobile/model/info", headers=admin).json()
-    assert cloud.get(endpoint).status_code == 401
+    assert cloud.put(endpoint, headers=admin, content=b"bin").status_code == 404
     assert cloud.get(endpoint, headers=admin).status_code == 404
-    assert cloud.put(endpoint, headers=device,content=b"bin").status_code == 401
-    assert cloud.put(endpoint, headers=admin,content=b"bin").status_code == 409
-    handler = next(r.endpoint for r in cloud.app.routes if getattr(r,"path",None)==endpoint)
-    module = handler.__globals__
-    monkeypatch.setitem(module,"TRIAL_BASE",active["sha256"])
-    monkeypatch.setitem(module,"TRIAL_SIZE",3)
-    monkeypatch.setitem(module,"TRIAL_SHA",model_store.digest(b"bin"))
-    assert cloud.put(endpoint, headers=admin,content=b"bad").status_code == 422
-    assert cloud.put(endpoint, headers=admin,content=b"bin").is_success
-    assert cloud.get(endpoint,headers=admin).content == b"bin"
-    assert cloud.get("/api/mobile/model/info",headers=admin).json() == active
+    assert cloud.get("/api/mobile/model/info", headers=admin).json() == active

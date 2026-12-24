@@ -81,12 +81,13 @@ with tempfile.TemporaryDirectory() as data:
                     json=dict(id="one", temp=35, humidity=60, feed=7),
                 )
                 assert r.is_success
-                page.locator("[data-refresh]").click()
+                page.reload()
                 page.get_by_text("Temperature at", exact=False).wait_for()
                 page.locator("[data-add]").click()
                 page.locator("[name=name]").fill("Daisy")
                 page.locator("[name=tag]").fill("H01")
                 page.locator("#modal .primary").click()
+                page.locator("[data-hen=H01]").click()
                 page.locator("[data-remove=H01]").click()
                 page.get_by_text("Register a bird with a unique tag ID", exact=False).wait_for()
                 page.get_by_text("Settings", exact=True).click()

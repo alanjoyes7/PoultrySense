@@ -13,7 +13,6 @@
     <script defer src="/static/aruco/aruco.js"></script>
     <script defer src="/static/aruco/aruco_4x4_1000.js"></script>
     <script defer src="/static/tracking.js"></script>
-    <script defer src="/static/behaviour.js"></script>
     <script defer src="/static/quail.js"></script>
     <script defer src="/static/mobile.js"></script>
     <script defer src="/static/camera.js"></script>
@@ -101,75 +100,54 @@
           </div>
           <div id="mobile-options" hidden>
             <div class="row clip-controls">
-              <select id="detector-mode" aria-label="Detection mode">
-                <option value="combined">Combined · Live trial</option>
-                <option value="detail">Combined · Detailed</option>
-                <option value="trial">Model1 · 4 views</option>
-                <option value="standard">Standard · Faster</option>
-              </select>
-              <button type="button" class="link" id="open-photo">Test a photo</button>
-              <input type="file" accept="image/jpeg,image/png,image/webp" hidden id="photo-file">
-              <button type="button" class="link" id="open-clip">Test a video</button>
-              <input type="file" accept="video/*" hidden id="clip-file">
-              <button type="button" class="link" hidden id="pause-clip">Pause</button>
+              <button type="button" class="link" id="open-clip">Open photo or video</button>
+              <input type="file" accept="image/jpeg,image/png,image/webp,video/*" hidden id="clip-file">
+              <button type="button" class="link" hidden id="pause-clip">Play</button>
               <small id="clip-time"></small>
+              <button id="flip" class="link" hidden>Switch camera</button>
             </div>
-            <small id="detection-info">Combined runs on this device · 63 MB of models. Photos use a detailed scan.</small>
-            <section class="quail-watch" id="watch" hidden>
-              <div class="row"><b>Behaviour estimates</b>
-                <button class="link" id="actions-save" disabled>Save CSV</button></div>
-              <small>Fixed view only. Choose a station and drag around it on the video. Eating and drinking are possible visits. Resting means still. Apart means prolonged separation.</small>
-              <div class="row">
-                <select id="draw-target" aria-label="Draw a zone">
-                  <option value="nest">Nest</option><option>Feeder</option><option>Water</option>
-                </select>
-                <button class="link" id="clear-stations">Clear stations</button>
-              </div>
-              <details class="pair-check">
-                <summary>Two-quail check</summary>
-                <small>How often the detector returns two boxes. This cannot confirm identity or accuracy.</small>
-                <div id="pair-tally"></div>
-                <button class="link" id="pair-reset">Restart check</button>
-              </details>
-              <div id="actions-now"></div>
-              <small>Estimates only · Save before replaying or switching sources</small>
-            </section>
-            <div class="row camera-options">
-              <button id="flip" class="link">Switch to front camera</button>
-              <label><input id="egg-check" type="checkbox" /> Egg check</label>
-              <label
-                ><input id="sync-counts" type="checkbox" /> Save counts to
-                farm</label
-              >
-            </div>
-            <small id="sync-note"
-              >Preview only. Enable saving for a fixed nest view on one
-              device.</small
-            >
-            <div id="bird-options" hidden>
-              <label><input type="checkbox" id="behaviour-preview" /> Research classifier · Optional</label>
-              <small id="behaviour-status" role="status"></small>
-              <label><input type="checkbox" id="monitor-birds" /> Save individual activity</label>
-              <div id="bird-links" hidden>
-                <small>Use one fixed camera. Registered markers link automatically. For unmarked birds, match the number on the video to a bird below.</small>
-                <div class="track-controls">
-                  <select id="track-number" aria-label="Visible track"></select>
-                  <select id="track-bird" aria-label="Registered bird"></select>
-                  <button type="button" id="link-bird" class="link">Link</button>
+            <small id="sync-note" hidden></small>
+            <details class="quail-watch" id="watch" hidden>
+              <summary>Monitoring options</summary>
+              <div id="live-tools" hidden>
+                <div id="bird-options" hidden>
+                  <label><input id="sync-counts" type="checkbox"> Save nest counts</label>
+                  <small>Use one fixed camera. Changes in the number of eggs update the farm ledger.</small>
+                  <label><input type="checkbox" id="monitor-birds"> Save individual activity</label>
+                  <div id="bird-links" hidden>
+                    <small>Use one fixed camera. Registered markers link automatically. For unmarked birds, match the number on the video to a bird below.</small>
+                    <div class="track-controls">
+                      <select id="track-number" aria-label="Visible track"></select>
+                      <select id="track-bird" aria-label="Registered bird"></select>
+                      <button type="button" id="link-bird" class="link">Link</button>
+                    </div>
+                    <small id="track-note" role="status"></small>
+                    <div id="track-results"></div>
+                    <div id="laying-suggestion" hidden></div>
+                  </div>
                 </div>
-                <small id="track-note" role="status"></small>
-                <div id="track-results"></div>
-                <div id="laying-suggestion" hidden></div>
+                <div class="row station-tools">
+                  <label>Mark area
+                    <select id="draw-target">
+                      <option value="nest">Nest</option><option>Feeder</option><option>Water</option>
+                    </select>
+                  </label>
+                  <button class="link" id="clear-stations" hidden>Clear stations</button>
+                </div>
+                <small>Drag on the image to mark an area. A visit to food or water does not measure intake.</small>
               </div>
-            </div>
+              <div class="row"><b>Activity estimates</b>
+                <button class="link" id="actions-save" disabled>Save CSV</button>
+              </div>
+              <div id="actions-now"></div>
+              <small>Save before starting another session. Resting means still. Apart means prolonged separation.</small>
+            </details>
           </div>
-
-          <div class="row zone">
-            <small id="zone-note"
-              >Drag on the video to limit egg counting to the nest.</small
-            ><button id="full-frame" class="link">Use full frame</button>
+          <div class="row zone" hidden>
+            <small id="zone-note">Drag around the nest to limit egg counting.</small>
+            <button id="full-frame" class="link" hidden>Clear nest</button>
           </div>
-          <small class="privacy">Video stays on this device.</small>
+          <small class="privacy">Photos and video stay on this device.</small>
         </section>
         <div class="egg-column">
           <section class="panel" id="production">
@@ -185,7 +163,7 @@
             <p id="egg-note" role="status">Loading counts…</p>
             <div class="row">
               <button id="collect" class="primary" disabled>Collect eggs</button>
-              <button id="undo-egg" class="link" disabled>
+              <button id="undo-egg" class="link" hidden disabled>
                 Undo last increase
               </button>
             </div>

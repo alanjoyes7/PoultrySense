@@ -7,6 +7,7 @@
   let running = false, generation = 0;
   let drag = null;
   const note = document.getElementById("zone-note");
+  const clearNest = document.getElementById("full-frame");
   const point = e => {
     const rect = canvas.getBoundingClientRect();
     return [(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height].map(v=>Math.min(1,Math.max(0,v)));
@@ -17,13 +18,16 @@
     try {
       if (isMobile() && bounds.length && mobile.station(bounds)) return;
       if (isMobile()) mobile.select(bounds);
-      else await api("camera/region",bounds);
+      else {
+        await api("camera/region",bounds);
+        clearNest.hidden = !bounds.length;
+      }
       note.textContent = bounds.length ? "Only egg centers inside the blue box count." : "Full frame · Drag on the video to select a nest.";
     } catch(e) {note.textContent=e.message;}
   }
-  document.getElementById("full-frame").onclick=()=>select([]);
+  clearNest.onclick=()=>select([]);
   canvas.onpointerdown=e=>{
-    if(!e.isPrimary || e.button!==0)return;
+    if(!e.isPrimary || e.button!==0 || (isMobile() && !panel.querySelector("#watch").open))return;
     canvas.setPointerCapture(e.pointerId);
     drag={start:point(e),end:point(e)};
     mobile.drag(drag);
@@ -39,10 +43,11 @@
   };
 
   function stop(message = "Camera off") {
+    drag=null;
     if (isMobile()) return mobile.stop(message);
     if (!running) return;
     running = false;
-    drag=null;
+    note.parentElement.hidden = true;
     generation++;
     canvas.hidden = true;
     canvas.width = 0;
@@ -96,8 +101,9 @@
     if (isMobile()) return mobile.toggle();
     if (running) return stop();
     running = true;
+    note.parentElement.hidden = false;
     button.textContent = "Stop camera";
-    status.textContent = "Loading the camera and models…";
+    status.textContent = "Loading the camera and detector…";
     watch(++generation);
   };
   window.addEventListener("pagehide", () => stop());

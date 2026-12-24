@@ -134,7 +134,7 @@ function weighingForm(h) {
     '<output class="notice" id="net-intake">Enter both weights to estimate intake.</output>' +
     '<label class="single-visit"><input type="checkbox" required name="confirmed_single_stable">One bird, steady readings and no refill.</label>' +
     '<div class="bird-actions"><button class="primary" value="intake">Save visit</button>' +
-    '<button type="button" class="link" data-profile="' + h.tag + '">Back</button></div>';
+    '<button type="button" class="link" data-hen="' + h.tag + '">Back</button></div>';
 }
 
 modal.addEventListener("input", () => {
@@ -203,10 +203,9 @@ function flock() {
             "Feeder reads",
             "Eggs",
             "Status",
-            "Actions",
           ],
           farm.hens.map((h) => [
-            '<button class="link" data-profile="' + h.tag + '">' + esc(h.name) + '</button>',
+            '<button class="link" data-hen="' + h.tag + '">' + esc(h.name) + '</button>',
             h.tag + (h.marker != null ? " · M" + h.marker : ""),
             h.recent_activity == null ? "—" : h.recent_activity + "%" +
               (h.still_seconds >= 60 ? " · Still " + Math.floor(h.still_seconds / 60) + "m" : ""),
@@ -214,7 +213,6 @@ function flock() {
             h.visits,
             h.laying_checked_24h ? h.eggs : "—",
             '<span class="chip ' + h.status + '">' + h.status + "</span>",
-            '<button class="link" data-hen="' + h.tag + '">View →</button> <button class="remove" data-remove="' + h.tag + '">Remove</button>',
           ]),
         )
       : '<p class="empty">Register a bird with a unique tag ID to start monitoring.</p>') +
@@ -228,7 +226,7 @@ function render() {
   $("#camera").dataset.browser = String(!farm.local_camera);
   $("#camera-model").textContent = farm.camera_model
     ? "Webcam only · " + farm.camera_model
-    : "On-device detection · Camera, photo or video";
+    : "Detect birds and eggs on this device";
   const { hens, alerts, latest: l, limits, stale, events } = farm;
   $("#mode").dataset.stale = String(stale);
   $("#mode").textContent = stale
@@ -249,7 +247,7 @@ function render() {
     (l.t
         ? "Last shed reading · " + stamp(l.t)
         : "Awaiting sensor data") +
-    '</p></div><button class="primary" data-refresh>↻ Refresh</button></div>';
+    "</p></div></div>";
   let html = "";
   if (page === "Overview") {
     html +=
@@ -338,8 +336,8 @@ function render() {
         )
         .join("") +
       '<button class="primary">Save limits</button> <span id="saved"></span></form></section>' +
-      '<section class="panel section"><h2>Camera passes</h2><p>Give a friend seven days to test the camera and videos. Farm records stay private.</p><form id="new-guest"><label>Friend or device name<input name="name" maxlength="80" required></label><button class="link">Add guest</button></form><div id="inbox">Loading…</div></section>' +
-      (farm.sharing_available ? '<section class="panel section" id="sharing"><h2>Video contributions</h2><div id="share-controls">Checking link…</div></section>' : '') +
+      '<section class="panel section"><h2>Camera passes</h2><p>Give a friend seven days to try the camera, photos and videos. Farm records stay private.</p><form id="new-guest"><label>Friend or device name<input name="name" maxlength="80" required></label><button class="link">Add guest</button></form><div id="inbox">Loading…</div></section>' +
+      (farm.sharing_available ? '<section class="panel section" id="sharing"><h2>Photo and video contributions</h2><div id="share-controls">Checking link…</div></section>' : '') +
       '<section class="panel section"><h2>Reset farm</h2><p>Erase hens, events, readings, egg history and the nest balance. Restore default alert limits. Your login, models, videos and training dataset stay intact.</p><button class="remove" data-reset>Reset farm records</button></section>' +
       "<button data-logout>Sign out</button>";
   content.innerHTML = html;
@@ -429,19 +427,17 @@ async function refresh() {
       await api("mobile/session");
       farm = {guest:true,cloud:true};
       $("#login").hidden = $("nav").hidden = $("#production").hidden = $("#egg-history").hidden = true;
-      $("#sync-counts").parentElement.hidden = true;
-      if (!$("#egg-check").checked) $("#sync-note").textContent = "Camera pass · Private preview only";
       $("#error").textContent = "";
       $("#mode").textContent = "Camera guest";
       $("#camera").dataset.browser = "true";
-      $("#camera-model").textContent = "On-device detection · Camera, photo or video";
+      $("#camera-model").textContent = "Detect birds and eggs on this device";
       $("#guest-exit").hidden = $("#mobile-options").hidden = $("#nest-workspace").hidden = $("#camera").hidden = false;
       content.innerHTML = "";
       return;
     }
     farm = await api("state");
     $("#guest-exit").hidden = true;
-    $("#production").hidden = $("#sync-counts").parentElement.hidden = false;
+    $("#production").hidden = false;
     $("#login").hidden = true;
     $("#page-heading").hidden = false;
     $("nav").hidden = false;
@@ -504,8 +500,8 @@ document.addEventListener("click", async (e) => {
     location.reload();
   }
   if ("close" in d) $("dialog").close();
-  if ("add" in d || d.hen || d.profile || d.weigh) {
-    const tag = d.hen || d.profile || d.weigh;
+  if ("add" in d || d.hen || d.weigh) {
+    const tag = d.hen || d.weigh;
     const h = farm.hens.find((h) => h.tag === tag);
     if (tag && !h) return;
     modal.innerHTML =
@@ -570,7 +566,7 @@ document.addEventListener("submit", async (e) => {
         $("dialog").close();
         await refresh();
         if ($("#login").hidden) {
-          const link = content.querySelector('[data-profile="' + v.tag + '"]');
+          const link = content.querySelector('[data-hen="' + v.tag + '"]');
           link?.click();
         }
         return;

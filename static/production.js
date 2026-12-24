@@ -54,6 +54,7 @@
       ? (data.balance ? `Waiting for a stable view of ${data.balance} or fewer eggs before counting again.` : "Waiting for an empty view. Keep the camera on and remove all eggs for a few seconds.")
       : data.balance ? "Remove all eggs, then confirm collection. Today's production stays the same." : "Ready to count. Hold an egg in view for a few seconds.";
     collect.disabled=undo.disabled=!data.balance || !!data.paused;
+    undo.hidden=undo.disabled || !data.undo;
     collect.textContent=data.balance?`Collect ${data.balance} egg${data.balance===1?"":"s"}`:"Collect eggs";
     draw();
   }

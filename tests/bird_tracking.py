@@ -126,6 +126,7 @@ try:
         page.locator("button[value=no_egg]").click()
         page.locator("dialog").wait_for(state="hidden")
         page.locator("#camera-toggle").click()
+        page.locator("#watch summary").click()
         page.locator("#monitor-birds").check()
         page.locator("#track-results").get_by_text("H01", exact=False).wait_for()
         page.locator("#track-number").select_option(label="Track 2")

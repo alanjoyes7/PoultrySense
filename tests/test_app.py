@@ -22,24 +22,11 @@ def test_roles(client):
     assert client.get("/health").json() == {"ok": True}
 
 
-def test_combined_trial_access(client, monkeypatch):
-    import hashlib
-
-    monkeypatch.delenv("DISABLE_COMBINED", raising=False)
-    prefix = "/api/mobile/combined/"
-    assert client.get(prefix + "unknown", headers=admin).status_code == 404
-    for name, sha in app.COMBINED.items():
-        url = prefix + name
-        assert client.get(url).status_code == 401
-        res = client.get(url, headers=admin)
-        assert res.status_code == 200
-        assert hashlib.sha256(res.content).hexdigest() == sha
-        assert "private" in res.headers["cache-control"]
-        cached = {"If-None-Match": res.headers["etag"]}
-        assert client.get(url, headers=cached).status_code == 401
-        assert client.get(url, headers=admin | cached).status_code == 304
-    monkeypatch.setenv("DISABLE_COMBINED", "1")
-    assert client.get(prefix + "check", headers=admin).status_code == 404
+def test_only_active_camera_detector(client):
+    assert client.get("/api/mobile/model").status_code == 401
+    assert client.get("/api/mobile/model", headers=admin).status_code == 200
+    for asset in ("behaviour", "scene14", "combined/check", "combined/cage", "combined/model3"):
+        assert client.get("/api/mobile/" + asset, headers=admin).status_code == 404
 
 
 def test_individual_monitoring(client):

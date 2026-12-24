@@ -72,16 +72,15 @@ The local pilot used batch 8, 416-pixel inputs and a maximum of 22 epochs. Epoch
 | Mode | What appears | What gets recorded |
 | --- | --- | --- |
 | Browser preview, default | Birds ≥ 36%, eggs ≥ 60% | Nothing from the camera |
-| Egg check | Possible eggs ≥ 25%, birds hidden | Nothing. Enabling it switches saving off. |
-| Owner with Save counts to farm enabled | Normal detections and save status | Stable observations and eligible increases |
+| Owner with Save nest counts enabled | Normal detections and save status | Stable observations and eligible increases |
 | Owner with Save individual activity enabled | Numbered tracks, linked identities and movement summaries | Individual activity for linked birds only |
-| Camera pass | Preview or Egg check | No permission to write farm data |
+| Camera pass | Private preview | No permission to write farm data |
 | Python server started with `--camera` | Local video with temporary bird IDs | Its own reporting logic saves stable counts automatically |
 | Standalone `vision/monitor.py` | Python preview | Only sends observations with `--publish` |
 
 ### A counting experiment
 
-Start with a balance of zero, no previous production today and an unpaused nest. Use the **owner** account, turn off Egg check and turn on **Save counts to farm**. Each row assumes a stable reading or a confirmed action.
+Start with a balance of zero, no previous production today and an unpaused nest. Use the **owner** account, open **Monitoring options** and turn on **Save nest counts**. Each row assumes a stable reading or a confirmed action.
 
 | What happens | Visible eggs | In nest | Estimated today | Collected today |
 | --- | ---: | ---: | ---: | ---: |
@@ -118,7 +117,7 @@ The central rule in [mongo_store.py](mongo_store.py) and [app.py](app.py) is **i
 | Live blue rectangle | You, optionally | Selects the region of interest (ROI). Draw it once around the **whole nest**, including space for future eggs. |
 | Training annotation | Model proposes, you correct | Gives the training algorithm a reference class and location for each visible object. |
 
-The browser detects across the full frame, then checks whether each egg's **centre** is inside the selected region. Birds are counted across the whole view. A tight box around one egg could exclude the next one. Use **Use full frame** if the whole scene matters. Drawing a live region does not add a training label. Switching Egg check or flipping cameras clears the selected region.
+The browser detects across the full frame, then checks whether each egg's **centre** is inside the selected region. Birds are counted across the whole view. A tight box around one egg could exclude the next one. Use **Clear nest** if the whole scene matters. Drawing a live region does not add a training label. Switching cameras clears the selected region.
 
 ## Five videos worked example
 
@@ -165,16 +164,22 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 ## Camera and sign-in
 
-### Test a video or watch two quails
+### Camera controls
 
-**Choose the mode before opening the camera or a clip.** The browser defaults to **Experimental · 4 views** for the temporary model1 trial. Video plays independently of the detection boxes. Check the line below the player to see the actual mode and time per check. On a slow phone, stop the camera or close the clip, then select **Standard · Faster** and start again. Incompatible devices or a missing scene model can trigger Standard automatically.
+The browser loads one detector. The current hosted model is **Model1**. It detected the most birds among the three numbered standalone models on the same validation images and fits the existing mobile download budget. The camera checks birds and eggs together. No model choice or flock size setting is required.
 
-1. Open **Overview → Test a video** in the browser dashboard and choose a local clip, for example `videos/shed4.mp4`. The player starts paused. This runs the active detector locally. No footage is uploaded and count and movement writes are disabled. Use H.264 MP4 if your browser cannot decode the original.
-2. For a live session, choose **Start camera** on a phone or laptop instead. Keep both quails and the feeding and water stations in a fixed view. Leave Egg check off. Use the numbered tracks for a quick observation. To save real movement summaries, register Q01 and Q02 and follow [Track individual birds](#track-individual-birds). A camera pass allows preview without access to farm records.
-3. Select **Feeder** and drag a tight box around the feeding area on the video. Choose **Water** and repeat for the drinker. Keep the two zones separate. Leave absent stations unmarked. **Nest** is only for counting eggs. On a recording, press **Play**. A moving camera makes zone estimates unreliable.
-4. **Save CSV** before switching sources, replaying or refreshing. It contains estimated seconds by segment, track and optional tag. Recheck identity after overlaps. A track number can change when the detector misses a bird. The same bird can have several rows. Individual behaviour estimates stay in the browser and never update health, intake or egg records.
+| Control | When to use it |
+| --- | --- |
+| **Start camera / Stop camera** | Start or release the camera on your current device. **Switch camera** changes between front and rear and starts a fresh preview. |
+| **Open photo or video** | Check a local JPG, PNG or WebP up to 24 MiB, or a playable video. Try H.264 MP4 for compatibility. Neither option uploads the file or updates the farm. Videos start paused. |
+| **Monitoring options** | Open after starting the camera to mark areas, inspect behaviour estimates and optionally save records as the owner. Videos offer **Activity & zones** without saving to the farm. |
+| **Mark area** | Choose Nest, Feeder or Water, then drag on the image. Nest limits egg counting. The other two areas help estimate visits. Keep the camera fixed. **Clear nest** and **Clear stations** appear after drawing. |
+| **Save nest counts** | Record stable counts from one fixed nest camera. Leave off when testing. |
+| **Save individual activity** | Log movement for registered birds after linking tracks or identifying their markers. [Identification steps](#track-individual-birds) |
+| **Save CSV** | Download the current session's estimated seconds by track, segment and optional tag. Use **Last session** to export after stopping. Export before replaying or opening another source. |
+| **My flock** | Register birds or open a bird's name to review movement, feeding and laying, manage a marker or remove the record. Removal requires confirmation. |
 
-**Check two birds.** With both birds fully visible, open **Behaviour estimates → Two-quail check → Restart check**. Keep the camera still for a minute. Check the counts for fewer than two boxes, exactly two and more than two. Watch where the boxes land. Two boxes can still be wrong if one bird is counted twice. Repeat with the same recording in Standard for a fair comparison. The tally is local and resets with the session.
+On 24 December 2026 the single-pass browser detector matched 160 of 367 bird boxes (82.9% precision, 43.6% recall) and 111 of 154 egg boxes (94.9% precision, 72.1% recall). Six false boxes appeared on 143 negative frames and six birds were mistaken for eggs. These 239 validation images include crowded scenes. The release goals remain unmet. Review actual observations before relying on alerts.
 
 [QuailWatch](static/quail.js) estimates walking from a shift of about a third of a box length over 0.8–1.8 seconds. Five seconds with little movement away from stations suggests resting. Small movements after at least two seconds near a marked station suggest eating or drinking. Approaching a tray, standing still or detector jitter can be misleading. “Apart” requires another visible track and more than three box lengths of separation for ten seconds. For two birds, both may be apart. This does not show which one withdrew. Separation seconds can overlap another action. Unknown intervals and gaps cannot be interpreted as disease. Compare manual observations with several minutes of steady footage before relying on any indication.
 
@@ -199,7 +204,7 @@ Practice replaces camera input and YOLO detections with drawings and known boxes
 
 Keep model1 as the temporary camera default. Pause repeated training and check that the dashboard can follow a known bird across multiple observations. Use a separate local farm for simulated records. Do not create fake events in production.
 
-1. **Identity and movement.** Start with a single identifiable quail and a fixed camera. Register a tag such as Q01. Link the visible track or use a verified visual marker. Enable **Save individual activity**. Compare a few minutes of the bird's actual motion with the timeline. Let it leave the frame naturally. A lost identity or a stopped camera should create a gap, never hours of inferred inactivity. Recheck the link on return.
+1. **Identity and movement.** Start with a single identifiable quail and a fixed camera. Register a tag such as Q01. Link the visible track or use a verified visual marker. Open **Monitoring options** and enable **Save individual activity**. Compare a few minutes of the bird's actual motion with the timeline. Let it leave the frame naturally. A lost identity or a stopped camera should create a gap, never hours of inferred inactivity. Recheck the link on return.
 2. **Feeding.** If you have a kitchen scale and can observe one unambiguous visit, record before, after and external spill weights in **Weigh visit**. If measurement is unavailable leave intake unknown. The camera cannot weigh feed.
 3. **Laying.** Record confirmed eggs for that bird only with reliable attribution. Confirm zero only after an actual check. A nest count by itself cannot identify the layer.
 4. **Review a week of observations.** On day eight, compare the previous seven complete days. Record identity losses, false alerts, missed visits and missing data. Treat an alert as a request to inspect the bird. No disease diagnosis has been validated.
@@ -211,9 +216,9 @@ Use the normal **browser camera** on the hosted site or the local `start.py` das
 
 1. In **My flock → Register bird**, give the bird a name and a unique tag such as `H01`. For a weighing station use the [RFID reader code](#measure-individual-food-intake). The tag is a database ID. It can be used without an RFID reader.
 2. **With a marker** choose a unique number from 0 to 49. Open the bird’s name and choose **Download marker**. The SVG uses OpenCV ArUco 4×4, with a white border. For an existing bird, enter a number and press **Save marker** first. To test, show the code inside one detected bird box on a printed photograph. Keep it clear, flat and large enough to read. Ask a qualified poultry professional about suitable identification for live birds before field use.
-3. **Without a marker** leave the field empty. In **Overview → Start camera** turn off Egg check and turn on **Save individual activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again.
+3. **Without a marker** leave the field empty. In **Overview → Start camera** open **Monitoring options** and turn on **Save individual activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again.
 4. With saving enabled, automatic identification requires two matching marker scans in a single bird box. A duplicate marker, overlapping birds or a missing track can interrupt monitoring. The same visible marker can restore identity after re-entry. No appearance model has been trained to recognize an unmarked bird across sessions.
-5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends a movement summary to the owner’s farm. Frames and trajectories stay in the browser. **Save counts to farm** controls the separate nest ledger. **Egg check** disables both kinds of saving. Guests cannot save.
+5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends a movement summary to the owner’s farm. Frames and trajectories stay in the browser. **Save nest counts** controls the separate nest ledger. Opening a local file disables both kinds of saving. Guests cannot save.
 6. Tap the bird’s name for recent movement, comparable activity windows and eight dates of laying records in Indian Standard Time. **Record confirmed egg** adds one individual record. **Confirm no egg today** is for a checked day with no egg. A dash means unknown. If two birds share a nest, leave the layer unknown unless you can independently confirm it.
 
 Drawing a nest enables a review prompt after a single identified bird occupies the region for at least three seconds and the visible count rises by one for at least four frames over two seconds. The prompt expires as a candidate if the visit ended more than 15 seconds before the increase. A newly visible egg might have been hidden. The app never credits an egg to a bird automatically.
@@ -287,7 +292,7 @@ Owner entries use `POST /api/intake` and hardware uses `POST /api/device/intake`
 
 ### Behaviour preview
 
-In the hosted owner dashboard choose **Overview → Start camera**, turn off **Egg check** and enable **Research classifier**. The optional model downloads about 3.8 MB. YOLO locates birds and eggs. The browser samples clear bird tracks in turn and runs a MobileNetV3 Small classifier on the bird crop and recent box movement. It shows standing, pecking, walking or uncertain below a 0.70 score. The score is uncalibrated. The overlay expires after 1.5 seconds. These guesses stay in the browser and do not change food, egg or health records.
+The optional research classifier has been retired from the app. The current browser estimates behaviour from motion and marked areas. The experiments below are retained as research history.
 
 We used [NESTLER – Poultry Behaviour Analytics Detection Dataset, v1](https://doi.org/10.5281/zenodo.20924893), collected and curated by RINISOFT and distributed by NESTLER Horizon Project under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The six recordings come from Bulgaria and Rwanda. Changes include sampling alternate frames, aligning tracks with action labels, cropping to 128 × 128, computing half-second motion features and training a classifier with TorchVision pretrained weights. The second experiment also used horizontal flips on training crops. Available actions in the processed labels cover three classes. Lying, feed mass, illness, laying and quail behaviour have no usable targets here. Treat these automated labels as provisional.
 
@@ -358,14 +363,14 @@ Check the licence and annotation format before use. Keep source and attribution 
 1. Open the [dashboard](https://poultrysense.onrender.com/dashboard) directly in Chrome or Safari over HTTPS. The public homepage shows an illustrative image.
 2. Enter the farm owner's access key or a private camera pass. On your phone you can leave the laptop switched off.
 3. In **Overview**, tap **Start camera** and allow camera permission. Wait for the model and runtime to load (about 22 MB initially). Switch to the rear camera if needed.
-4. Turn on **Egg check** for a handheld trial. It shows possible eggs down to a 25% model score, hides bird detections and disables saving. A score is a model output, not a measured probability of correctness.
+4. Leave saving off. Birds and eggs appear together. A score is a model output, not a measured probability of correctness.
 5. Put one egg on a dark, matte surface in diffuse light. Keep its whole outline visible, roughly one sixth of the picture height, away from glare and fingers. Move slowly, let focus settle and try a second distance. Compare an empty frame too.
 6. Keep the screen awake and the dashboard visible. Leaving Overview, hiding the tab or pressing **Stop camera** stops capture. Video is processed on the device. The owner chooses separately whether to send counts and individual movement summaries. Uploading a recording is a separate action.
 
 ### Record production
 
-- Turn off **Egg check**, fix the camera above **one** nest and start with an empty view. Drag a rectangle around the nest or choose **Use full frame**. The egg centre must lie inside the box.
-- Enable **Save counts to farm** on one device only. Multiple people can preview, but simultaneous writers share a single ledger. The browser requires at least four consistent observations spanning two seconds. The normal thresholds are 60% for eggs and 36% for birds.
+- Open **Monitoring options**, fix the camera above **one** nest and start with an empty view. Drag a rectangle around the nest or choose **Clear nest** after drawing. The egg centre must lie inside the box.
+- Enable **Save nest counts** on one device only. Multiple people can preview, but simultaneous writers share a single ledger. The browser requires at least four consistent observations spanning two seconds. The normal thresholds are 60% for eggs and 36% for birds.
 - If the visible count goes from 0 to 2, the ledger adds 2. If one egg is covered and then reappears, the balance remains 2. A new high of 3 adds 1. An underestimated or inflated count can still make the ledger wrong.
 - Remove all the eggs and tap **Collect eggs**. The collection reduces the nest balance and keeps today's production. Leave the empty nest visible until counting resumes. **Undo last increase** corrects a false increase.
 - **Egg history** shows estimated production, collections and recent actions. Days use IST (UTC+05:30). Hosted summaries may take about 15 seconds to refresh.
@@ -440,8 +445,8 @@ Each source recording stays in one split. The old mixed `egg1` frames now all be
 ### Add recordings
 
 1. Record short steady clips at the distance and angle you will use. Include empty nests, single white and brown eggs, more than one egg, shadows, partly covered eggs, hens and confusing objects. Include hands without eggs if the camera will see them. Avoid identifiable people and private audio.
-2. Copy original videos into `videos\` and wait for copying to finish. Supported extensions are MP4, MOV, MKV, AVI, M4V and WebM, subject to local decoding support.
-3. For explicit assignment use `videos\train\` or `videos\val\`. For loose files, every fifth new unique recording goes to validation. `videos\test\` reserves **new** clips for independent manual testing and skips automatic import. The existing labelled test set is under `dataset/sources/shed\images\test\`. Moving an already imported video does not undo its prior use.
+2. Copy original photos or videos into `videos\` and wait for copying to finish. Videos support MP4, MOV, MKV, AVI, M4V and WebM, subject to local decoding support. Each JPG, PNG or WebP photo supplies one frame. Loose photos go into training. Put only independent sessions in validation.
+3. For explicit assignment use `videos\train\` or `videos\val\`. For loose videos, every fifth new unique recording goes to validation. `videos\test\` reserves **new** clips for independent manual testing and skips automatic import. The existing labelled test set is under `dataset/sources/shed\images\test\`. Moving an already imported video does not undo its prior use.
 4. Run the following commands in order. The first prints the plan. The second samples one frame every three seconds by default, proposes boxes and opens the label editor.
 
 ```powershell
@@ -707,7 +712,7 @@ Local and hosted detectors share the same numbers. Numbering restarted on 23 Dec
 | `models/model1.pt` and `models/model1.onnx` | The original model14 weights. Python, the dashboard and the hosted camera use model1. |
 | `models/reference.pt` and `models/reference.onnx` | Original model4, retained for comparison, training and rollback. |
 | `models/packaged.onnx` | The bundled fallback and trusted export graph, formerly model2. |
-| `models/scene14.onnx` and `models/behaviour.onnx` | Extra scene checks and the separate behaviour preview. |
+| `models/scene14.onnx` and `models/behaviour.onnx` | Archived research assets. The dashboard no longer loads these. |
 | `models/yolo11n.pt` and `models/poultry.pt` | General training seed and annotation fallback. |
 
 The next distinct import becomes **model2**. If approved, it will also be called **model2** on the live camera. A number is assigned even when the model fails validation. Only a passing, published model changes the hosted camera. Older reports use the original numbers. Keep `runs/history/legacy/`, the current `runs/model1/` and future import records with your backup. The T4 ZIP keeps `model14.pt` and `model4.pt` internally to preserve the checked training inputs. Leave those names alone.
@@ -963,7 +968,7 @@ These are frame-level measurements against approximate labels. They do not measu
 
 The website, dashboard and API share one Docker image. The current hosted app uses MongoDB Atlas for farm data and GridFS for uploads. The local default uses SQLite. A free service can take time to wake after inactivity.
 
-- **Receive clips** · Settings → Video contributions → Start sharing. Send the contributor link and upload code privately. Cloud uploads accept MP4 or MOV up to 24 MiB each. Refresh the inbox, download trusted clips, inspect and copy them to `videos\`. Keep a verified backup before deleting remote copies.
+- **Receive clips** · Settings → Photo and video contributions → Start sharing. Send the contributor link and upload code privately. Cloud uploads accept JPG, PNG, WebP, MP4 or MOV up to 24 MiB each. Refresh the inbox, download trusted clips, inspect and copy them to `videos\`. Keep a verified backup before deleting remote copies.
 - **Invite a trainer** · Upload the labelled ZIP under Settings, enable training downloads and send the separate training code. The hosted archive limit is 48 MiB and the app's combined media limit is 200 MiB. Stop sharing or disable downloads when done.
 - **Local sharing** · The optional local tunnel uses `cloudflared` on PATH or in `.local\cloudflared.exe`. The laptop must stay online. Only approve clips you trust.
 - **Deploy your own instance** · Connect the private repository to a Render Docker web service. Set distinct random alphanumeric `ADMIN_TOKEN` and `DEVICE_TOKEN` values of at least 32 characters. Set `MONGODB_URI` privately. Grant the app database user `readWrite` on `poultrysense` only, allow the service's outbound networks in Atlas and keep credentials out of Git. Use `/live` for liveness and `/health` for database connectivity.
@@ -1025,9 +1030,9 @@ Browser tests require Chrome. The mobile test uses a simulated camera. `tests/we
 | Symptom | What to check |
 | --- | --- |
 | Camera unavailable | Allow permission in the browser and OS, close other camera apps and use HTTPS or localhost. |
-| Egg missed | Try Egg check, reset the nest region, remove glare, vary distance and collect similar labelled footage. |
+| Egg missed | Check the lighting, reset the nest region, remove glare, vary distance and collect similar labelled footage. |
 | Birds reported in an empty room | Treat bird numbers as experimental. Collect genuinely empty examples and review false detections. |
-| Video visible but no history | Check owner access, saving switch, active nest, network, stable counts and collection pause. Egg check always stays private. |
+| Video visible but no history | Check owner access, saving switch, active nest, network, stable counts and collection pause. Local file checks always stay private. |
 | Sensors offline | The server has no recent sensor packet. Camera inference can still work. |
 | ZIP unchanged | Review skipped frames or explicitly run the labelled-only export. Training never runs automatically after uploading. |
 | Upload or training fails | Check invitation code, storage, file format, GPU allocation and label validation. Restore the complete dataset backup if the import index is missing. |

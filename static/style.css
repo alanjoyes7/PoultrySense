@@ -1006,8 +1006,6 @@ dialog::backdrop {
 #modal .single-visit { display: flex; gap: 10px; align-items: center; }
 #modal .single-visit input { flex: none; width: 18px; height: 18px; margin: 0; }
 #net-intake { display: block; font-variant-numeric: tabular-nums; }
-#behaviour-status { display: block; margin: 0 0 6px; }
-#behaviour-status:empty { display: none; }
 
 .quail-watch {
   background: var(--foam);
@@ -1045,7 +1043,7 @@ html { scrollbar-gutter: stable; }
 }
 #camera .viewport { grid-template-columns: minmax(0,1fr); }
 #camera > .row:first-child { display: grid; grid-template-columns: minmax(0,1fr) auto; }
-#camera-status, #detection-info, #clip-time, #track-results, #actions-now {
+#camera-status, #clip-time, #track-results, #actions-now {
   font-variant-numeric: tabular-nums;
 }
 #camera-status { min-height: 1.45em; line-height: 1.4; }
@@ -1054,9 +1052,8 @@ html { scrollbar-gutter: stable; }
 #camera .feed .local-photo { object-fit:contain; }
 #camera .feed:has(.local-photo) #preview { pointer-events:none; }
 #camera .clip-controls button { flex: 0 0 auto; margin: 0; }
-#detector-mode { padding: 8px; font-size: 13px; width: auto; color: var(--ink); }
 #camera #clip-time { margin: 0; min-width: 104px; }
-#camera #detection-info, #camera #sync-note { min-height: 3em; line-height: 1.45; margin: 3px 0 6px; }
+#camera #sync-note { min-height: 3em; line-height: 1.45; margin: 3px 0 6px; }
 #camera #actions-now, #camera #track-results {
   height: 150px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
 }
@@ -1069,9 +1066,6 @@ html { scrollbar-gutter: stable; }
 #camera .feed:has(video) { border-radius: inherit; overflow:hidden; }
 
 
-.pair-check { margin: 10px 0; font-size: 13px; }
-.pair-check summary { font-weight: 600; cursor: pointer; }
-#pair-tally { height: 3.4em; font-variant-numeric: tabular-nums; overflow: auto; }
 #camera .feed video { object-fit: contain; }
 #camera .track-controls, #camera .action-line { min-width: 0; }
 
@@ -1117,12 +1111,8 @@ html { scrollbar-gutter: stable; }
 #camera .privacy { margin-top:auto; }
 #camera .clip-controls { gap:10px; justify-content:flex-start; }
 #camera .clip-controls button { padding:8px 13px; }
-#camera #detector-mode { min-height:39px; padding-inline:11px; font:500 13px Inter,sans-serif; }
 #camera #clip-time:empty { display:none; }
-#camera #detection-info, #camera #sync-note { min-height:2.95em; font-size:13px; }
-#camera .camera-options { gap:10px 20px; align-items:center; border-top:var(--line); padding:12px 0 6px; }
-#camera .camera-options button { margin:0 auto 0 0; }
-#camera .camera-options label { gap:9px; }
+#camera #sync-note { min-height:2.95em; font-size:13px; }
 #camera .zone { flex-wrap:wrap; }
 #camera .zone small { margin-top:0; }
 #camera .quail-watch { background:#ffffff70; border-color:#ffffffb3; }
@@ -1147,7 +1137,6 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
 .chart [stroke="#207873"] { stroke:var(--bright); }
 .chart [fill="#207873"] { fill:var(--bright); }
 @media(max-width:1000px) {
-  #camera .camera-options button { flex:1 0 100%; text-align:left; }
   .egg-totals div { padding:11px 8px; }
 }
 @media(max-width:850px) {
@@ -1158,13 +1147,8 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
   #camera { scroll-margin-top:12px; }
   .bar .bar-tools { margin-left:auto; }
   .bar .brand { gap:5px; }
-  #camera .camera-options { display:grid; grid-template-columns:auto 1fr; }
-  #camera .camera-options button { grid-column:1/-1; }
-  #camera .camera-options label { font-size:12px; }
-  #camera .camera-options { gap:7px 16px; }
-  #camera #detection-info, #camera #sync-note { font-size:12px; }
+  #camera #sync-note { font-size:12px; }
   #camera .clip-controls button { padding-inline:9px; font-size:12px; }
-  #camera #detector-mode { padding-inline:6px; font-size:12px; }
   #production { gap:12px; }
   .egg-totals div { font-size:12px; }
 
@@ -1177,8 +1161,6 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
   header .bar-tools { gap:5px; }
   #mode { font-size:10px; }
   .bar .brand { font-size:16px; }
-  #camera .camera-options { gap:9px 12px; }
-  #camera .camera-options label { gap:6px; }
   #camera .clip-controls { gap:6px; }
   #collect, #undo-egg { font-size:12px; }
 }
@@ -1190,3 +1172,15 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
   #page-heading h1 { font-size:22px; }
   #guest-exit { font-size:12px; }
 }
+#camera #watch summary { cursor:pointer; font-size:14px; font-weight:600; }
+#camera #watch[open] summary { margin-bottom:14px; }
+#camera #live-tools { border-bottom:var(--line); padding-bottom:10px; margin-bottom:14px; }
+#camera .station-tools { flex-wrap:wrap; gap:8px; }
+#camera .station-tools label { display:flex; gap:10px; align-items:center; }
+#camera .station-tools select { margin:0; }
+#camera #sync-note { min-height:1.5em; }
+#camera #watch:not([open]) { padding:12px 14px; }
+#camera[data-browser="true"]:not(:has(#watch[open])) #preview { touch-action:pan-y; cursor:default; }
+#camera .clip-controls:not(:has(button:not([hidden]))) { display:none; }
+#camera:has(video, .local-photo) .privacy { display:none; }
+#camera #actions-now:has(>small:only-child) { height:auto; }
