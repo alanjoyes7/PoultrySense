@@ -16,7 +16,7 @@
 
 ## Watch two quails
 
-Open **Start camera** or **Test a video**. Mark the feeder and water zones, then review estimated actions by track. [How to test and save a CSV →](GUIDE.md#test-a-video-or-watch-two-quails)
+Choose **Combined · Live trial** and tap **Start camera**. Open **Two-quail check** to see how often two boxes appear. You can also **Test a photo** or **Test a video** privately. [Camera modes and photo training →](docs/COMBINED_TRIAL.md) · [Review actions and save a CSV →](GUIDE.md#test-a-video-or-watch-two-quails)
 
 ## Try it with one egg
 
@@ -39,4 +39,4 @@ For production, turn off Egg check, draw one box around the **whole nest** and e
 
 **Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
 
-**Camera validation** · The four-view trial (model1, formerly model14) matched 162 of 246 bird boxes and 116 of 146 egg boxes across 232 validation images. It produced 19 extra bird boxes and no false alarms on 143 negative images. Check the boxes by eye. For quicker updates, choose **Standard** before starting. [Full results and limitations →](GUIDE.md#current-model-and-limitations)
+**Temporary camera trial** · Combined Live found 19 of 22 bird boxes in 11 two-bird validation frames, with one extra box. Crowded scenes remain challenging. Stop and choose **Standard · Faster** for quicker updates. [Validation and limitations →](docs/COMBINED_TRIAL.md#what-the-numbers-mean)

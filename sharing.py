@@ -13,6 +13,8 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from media_types import media_suffix
+
 MAX_FILE = 80 * 1024**2
 MAX_INBOX = 2 * 1024**3
 INBOX = Path("data/inbox")
@@ -79,7 +81,7 @@ def contribution_app(upload_key, training_key, inbox, archive):
         require_key(authorization, upload_key)
         raw = request.headers.get("content-length", "")
         if not raw.isdecimal() or len(raw) > 10 or not 16 <= int(raw) <= MAX_FILE:
-            raise HTTPException(413, "Use a video up to 80 MiB.")
+            raise HTTPException(413, "Use a photo or video up to 80 MiB.")
         size = int(raw)
         if lock.locked():
             raise HTTPException(429, "A friend is uploading. Try again in a moment.")
@@ -103,9 +105,9 @@ def contribution_app(upload_key, training_key, inbox, archive):
                             if len(prefix) < 16:
                                 prefix += chunk[: 16 - len(prefix)]
                             out.write(chunk)
-                if received != size or prefix[4:8] != b"ftyp":
-                    raise HTTPException(415, "Choose a valid MP4 or MOV recording.")
-                ext = ".mov" if prefix[8:12] == b"qt  " else ".mp4"
+                ext = media_suffix(prefix)
+                if received != size or not ext:
+                    raise HTTPException(415, "Choose JPG, PNG, WebP, MP4 or MOV.")
                 tmp.replace(tmp.with_suffix(ext))
             except TimeoutError:
                 raise HTTPException(
@@ -215,7 +217,7 @@ class Sharing:
 
 
 def valid_clip(name):
-    return re.fullmatch(r"[a-f0-9]{32}\.(mp4|mov)", name)
+    return re.fullmatch(r"[a-f0-9]{32}\.(mp4|mov|jpg|png|webp)", name)
 
 
 def install_sharing(app, admin):

@@ -1038,9 +1038,9 @@ dialog::backdrop {
 html { scrollbar-gutter: stable; }
 #camera { min-width: 0; overflow-anchor: none; }
 .feed { display: grid; position: relative; width: fit-content; max-width: 100%; min-width: 0; }
-.feed video { display: block; max-width: 100%; width: auto; max-height: 56svh; }
-.viewport:has(video) .standby { display: none; }
-#camera[data-browser="true"] .feed:has(video) #preview {
+.feed video, .feed .local-photo { display: block; max-width: 100%; width: auto; max-height: 56svh; }
+.viewport:has(video, .local-photo) .standby { display: none; }
+#camera[data-browser="true"] .feed:has(video, .local-photo) #preview {
   position: absolute; inset: 0; width: 100%; height: 100%; max-height: none;
 }
 #camera .viewport { grid-template-columns: minmax(0,1fr); }
@@ -1049,7 +1049,10 @@ html { scrollbar-gutter: stable; }
   font-variant-numeric: tabular-nums;
 }
 #camera-status { min-height: 1.45em; line-height: 1.4; }
-#camera .clip-controls { display:flex; gap: 8px 14px; align-items: center; }
+#camera .clip-controls { display:flex; flex-wrap:wrap; gap: 8px 14px; align-items: center; }
+#camera .feed:has(.local-photo) { border-radius:inherit; overflow:hidden; }
+#camera .feed .local-photo { object-fit:contain; }
+#camera .feed:has(.local-photo) #preview { pointer-events:none; }
 #camera .clip-controls button { flex: 0 0 auto; margin: 0; }
 #detector-mode { padding: 8px; font-size: 13px; width: auto; color: var(--ink); }
 #camera #clip-time { margin: 0; min-width: 104px; }
@@ -1105,12 +1108,12 @@ html { scrollbar-gutter: stable; }
 #production button:disabled { opacity:.69; }
 #camera { display:flex; flex-direction:column; }
 #camera .viewport { flex:none; }
-#camera .viewport:has(#preview[hidden]):not(:has(video)) {
+#camera .viewport:has(#preview[hidden]):not(:has(video, .local-photo)) {
   flex:1 0 auto;
   align-items:stretch;
 }
-.viewport:has(#preview[hidden]):not(:has(video)) .feed { display:none; }
-.viewport:has(#preview[hidden]):not(:has(video)) .standby { min-height:170px; }
+.viewport:has(#preview[hidden]):not(:has(video, .local-photo)) .feed { display:none; }
+.viewport:has(#preview[hidden]):not(:has(video, .local-photo)) .standby { min-height:170px; }
 #camera .privacy { margin-top:auto; }
 #camera .clip-controls { gap:10px; justify-content:flex-start; }
 #camera .clip-controls button { padding:8px 13px; }

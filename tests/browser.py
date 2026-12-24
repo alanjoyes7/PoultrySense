@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as td:
                         "buffer": b"0000ftypisom000000000",
                     }
                 )
-                page.get_by_text("Send videos").click()
+                page.get_by_text("Send files").click()
                 page.get_by_text("1 received for review.", exact=False).wait_for()
                 page.locator("#trainer").fill("train")
                 with page.expect_download() as download:

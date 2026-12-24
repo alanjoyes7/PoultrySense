@@ -102,15 +102,19 @@
           <div id="mobile-options" hidden>
             <div class="row clip-controls">
               <select id="detector-mode" aria-label="Detection mode">
-                <option value="trial">Experimental · 4 views</option>
+                <option value="combined">Combined · Live trial</option>
+                <option value="detail">Combined · Detailed</option>
+                <option value="trial">Model1 · 4 views</option>
                 <option value="standard">Standard · Faster</option>
               </select>
+              <button type="button" class="link" id="open-photo">Test a photo</button>
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden id="photo-file">
               <button type="button" class="link" id="open-clip">Test a video</button>
               <input type="file" accept="video/*" hidden id="clip-file">
               <button type="button" class="link" hidden id="pause-clip">Pause</button>
               <small id="clip-time"></small>
             </div>
-            <small id="detection-info">Choose a mode before starting. Experimental checks each frame from four views.</small>
+            <small id="detection-info">Combined runs on this device · 63 MB of models. Photos use a detailed scan.</small>
             <section class="quail-watch" id="watch" hidden>
               <div class="row"><b>Behaviour estimates</b>
                 <button class="link" id="actions-save" disabled>Save CSV</button></div>

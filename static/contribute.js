@@ -23,8 +23,22 @@ byId("send").onsubmit = async event => {
   try {
     for (const file of files) {
       result.textContent = "Sending " + (sent+1) + " of " + files.length + "…";
-      if (file.size > maxSize * 1024 ** 2) throw Error("Shorten " + file.name + " to " + maxSize + " MiB or less.");
-      await request("/upload", byId("code").value, file);
+      if (file.size > maxSize * 1024 ** 2) throw Error("Reduce " + file.name + " to " + maxSize + " MiB or less.");
+      let media = file;
+      if (file.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(file.name)) {
+        // Send pixels without the camera's EXIF location and device metadata.
+        const image = await createImageBitmap(file);
+        try {
+          const surface = document.createElement("canvas");
+          const scale = Math.min(1,2560/Math.max(image.width,image.height));
+          surface.width = Math.max(1,Math.round(image.width*scale));
+          surface.height = Math.max(1,Math.round(image.height*scale));
+          surface.getContext("2d").drawImage(image,0,0,surface.width,surface.height);
+          media = await new Promise(resolve=>surface.toBlob(resolve,"image/jpeg",.95));
+          if (!media) throw Error("Could not read this photo. Try a JPG.");
+        } finally { image.close(); }
+      }
+      await request("/upload", byId("code").value, media);
       sent++;
     }
     result.textContent = sent + " received for review. Thank you!";

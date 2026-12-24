@@ -1,6 +1,7 @@
 """Cloud sharing with private MongoDB GridFS files. No tunnel or public file listing."""
 
 import asyncio
+import os
 import secrets
 import tempfile
 import threading
@@ -11,6 +12,8 @@ from bson import ObjectId
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
+
+from media_types import UPLOAD_TYPES, media_suffix
 
 MIB = 1024**2
 MAX_VIDEO = 24 * MIB
@@ -109,9 +112,10 @@ def install(app, admin, farm):
                     raise HTTPException(415, "Choose the reviewed training ZIP.")
                 name = "dataset.zip"
             else:
-                if head[4:8] != b"ftyp":
-                    raise HTTPException(415, "Choose MP4 or MOV.")
-                name = "clip.mov" if head[8:12] == b"qt  " else "clip.mp4"
+                extension = media_suffix(head)
+                if not extension:
+                    raise HTTPException(415, "Choose JPG, PNG, WebP, MP4 or MOV.")
+                name = "clip" + extension
             new_id = bucket.put(file, filename=name, chunk_size=512 * 1024)
             if archive:
                 for previous in db["media.files"].find(
@@ -184,9 +188,10 @@ def install(app, admin, farm):
         raise HTTPException(404)
 
     def clip(name):
-        if name.endswith((".mp4", ".mov")) and ObjectId.is_valid(name[:-4]):
+        identifier, extension = os.path.splitext(name)
+        if extension in UPLOAD_TYPES and ObjectId.is_valid(identifier):
             row = db["media.files"].find_one(
-                {"_id": ObjectId(name[:-4]), "filename": "clip" + name[-4:]}
+                {"_id": ObjectId(identifier), "filename": "clip" + extension}
             )
             if row:
                 return row["_id"]

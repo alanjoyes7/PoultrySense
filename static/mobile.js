@@ -8,11 +8,31 @@ function browserCamera(panel, canvas, status, button) {
   const speed = panel.querySelector("#detection-info");
   const trialBase = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db";
   const trialHash = "a6911760b5330d1128aefb165ef7b00190344d9409dc4d47df32d128db55b3e4";
+  const hints = {
+    combined:"Combined runs on this device · 63 MB of models. Photos use a detailed scan.",
+    detail:"Detailed checks overlapping crops. Keep the camera still. Each scan can take several seconds.",
+    trial:"Model1 checks four views. Use this to compare with the combined trial.",
+    standard:"One model, one view. Best for slower devices.",
+  };
+  mode.onchange = () => { speed.textContent = hints[mode.value]; };
   const small = document.createElement("canvas");
   small.width = small.height = 224;
   const sceneContext = small.getContext("2d",{willReadFrequently:true});
   const summary = panel.querySelector("#watch");
   const clip = panel.querySelector("#clip-file");
+  const photo = panel.querySelector("#photo-file");
+  panel.querySelector("#open-photo").onclick = () => photo.click();
+  photo.onchange = () => {
+    const file = photo.files[0];
+    photo.value = "";
+    if (!file) return;
+    stop();
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size>24*1024*1024) {
+      status.textContent = "Choose a JPG, PNG or WebP photo up to 24 MB.";
+      return;
+    }
+    toggle(file,true);
+  };
   const pause = panel.querySelector("#pause-clip");
   const elapsed = panel.querySelector("#clip-time");
   const zoneNote = panel.querySelector("#zone-note");
@@ -26,7 +46,7 @@ function browserCamera(panel, canvas, status, button) {
   };
   pause.onclick = async () => {
     const run = current;
-    if (!run?.file) return;
+    if (!run?.file || run.photo || !run.width) return;
     if (run.video.ended) {
       watch.resetPair();
       watch.records.clear();
@@ -181,7 +201,7 @@ function browserCamera(panel, canvas, status, button) {
     pending = false;
   function reset() {
     candidate = saved = null;
-    note.textContent = current?.file ? "Local playback · Farm saving disabled" : eggCheck.checked
+    note.textContent = current?.photo ? "Local photo · No upload, tracking or farm updates" : current?.file ? "Local playback · Farm saving disabled" : eggCheck.checked
       ? "Preview only. Show one whole egg against a dark, plain background."
       : farm?.guest
         ? "Camera pass · Private preview only"
@@ -196,15 +216,17 @@ function browserCamera(panel, canvas, status, button) {
     current = null;
     behaviour.stop();
     run.controller.abort();
-    run.video.srcObject?.getTracks().forEach((track) => track.stop());
-    run.video.srcObject = null;
+    if (!run.photo) {
+      run.video.srcObject?.getTracks().forEach((track) => track.stop());
+      run.video.srcObject = null;
+    }
     run.video.remove();
     mode.disabled = false;
-    speed.textContent = "Choose a mode before starting. Experimental checks each frame from four views.";
+    mode.onchange();
     if (run.file) {
-      run.video.pause();
+      if (!run.photo) run.video.pause();
       run.video.removeAttribute("src");
-      run.video.load();
+      if (!run.photo) run.video.load();
       URL.revokeObjectURL(run.file);
     }
     pause.hidden = true;
@@ -215,6 +237,8 @@ function browserCamera(panel, canvas, status, button) {
     summary.hidden = !watch.records.size;
     watch.output.textContent = watch.records.size ? "Session ended · Save the CSV before starting again." : "";
     run.worker?.terminate();
+    run.base = null;
+    clearInterval(run.photoTimer);
     clearTimeout(run.timer);
     clearTimeout(run.watchdog);
     monitoring.checked = false;
@@ -281,28 +305,30 @@ function browserCamera(panel, canvas, status, button) {
       pending = false;
     }
   }
-  function capture(run) {
+  async function capture(run) {
     if (current !== run) return;
     const { video } = run;
-    if (run.width && ((run.file && video.paused) || run.frameTime === video.currentTime * 1000)) {
+    if (!run.photo && run.width && ((run.file && video.paused) || run.frameTime === video.currentTime * 1000)) {
       clearTimeout(run.watchdog);
       run.timer = setTimeout(() => capture(run),120);
       return;
     }
-    if (video.readyState < 2 || !video.videoWidth) {
+    if (!run.photo && (video.readyState < 2 || !video.videoWidth)) {
       run.timer = setTimeout(() => capture(run), 100);
       return;
     }
-    run.frameTime = video.currentTime * 1000;
+    run.frameTime = run.photo ? 0 : video.currentTime * 1000;
     run.started = performance.now();
-    if (run.file) {
-      clearTimeout(run.watchdog);
-      run.watchdog = setTimeout(() => stop("Video processing timed out."),30000);
+    clearTimeout(run.watchdog);
+    run.watchdog = setTimeout(run.unavailable,run.deep ? 120000 : 30000);
+    if (run.file && !run.photo) {
       elapsed.textContent = video.currentTime.toFixed(1) + " / " + video.duration.toFixed(1) + "s";
     }
-    const scale = 416 / Math.max(video.videoWidth, video.videoHeight);
-    const width = Math.round(video.videoWidth * scale),
-      height = Math.round(video.videoHeight * scale);
+    const w = run.photo ? video.naturalWidth : video.videoWidth;
+    const h = run.photo ? video.naturalHeight : video.videoHeight;
+    const scale = 416 / Math.max(w,h);
+    const width = Math.max(1,Math.round(w * scale)),
+      height = Math.max(1,Math.round(h * scale));
     const left = Math.floor((416 - width) / 2),
       top = Math.floor((416 - height) / 2);
     if (run.width && run.width !== width) {
@@ -326,7 +352,35 @@ function browserCamera(panel, canvas, status, button) {
       packet.scene = sceneContext.getImageData(0,0,224,224).data;
       transfer.push(packet.scene.buffer);
     }
-    run.worker.postMessage(packet,transfer);
+    if (run.combined) {
+      const worker = run.worker;
+      try {
+        const resize = Math.min(1, (run.deep ? 1600 : 960)/Math.max(w,h));
+        const resizeWidth=Math.max(1,Math.round(w*resize)), resizeHeight=Math.max(1,Math.round(h*resize));
+        // Some mobile browsers support bitmap transfers but cannot resize a video directly.
+        let bitmap;
+        if (!run.bitmapCanvas && typeof createImageBitmap==="function") {
+          try { bitmap = await createImageBitmap(video,{resizeWidth,resizeHeight,resizeQuality:"low"}); }
+          catch { /* Retry through a reusable canvas below. */ }
+        }
+        if (!bitmap) {
+          if (current!==run || run.worker!==worker) return;
+          if (run.bitmapCanvas?.width!==resizeWidth || run.bitmapCanvas.height!==resizeHeight)
+            run.bitmapCanvas = new OffscreenCanvas(resizeWidth,resizeHeight);
+          run.bitmapCanvas.getContext("2d").drawImage(video,0,0,resizeWidth,resizeHeight);
+          bitmap=run.bitmapCanvas.transferToImageBitmap();
+        }
+        if (current!==run || run.worker!==worker) { bitmap.close(); return; }
+        packet.full = run.deep;
+        packet.bitmap = bitmap;
+        transfer.push(bitmap);
+      } catch {
+        if (current===run && run.worker===worker) run.unavailable();
+        return;
+      }
+    }
+    try { run.worker.postMessage(packet,transfer); }
+    catch { packet.bitmap?.close(); run.unavailable(); }
   }
   function display(run, boxes) {
     const { width, height } = run;
@@ -339,8 +393,10 @@ function browserCamera(panel, canvas, status, button) {
     run.mean = run.mean == null ? latency : .85*run.mean + .15*latency;
     if (!run.updateAt || performance.now()-run.updateAt > 1000) {
       run.updateAt = performance.now();
-      speed.textContent = (run.trial ? "Experimental · 4 views" : run.fallback ? "Standard · Trial unavailable" : "Standard") +
-        " · " + Math.round(run.mean) + " ms per check · Stop to change mode";
+      const title = run.combined ? (run.deep ? "Combined · Detailed" : "Combined · Live trial") :
+        run.trial ? "Model1 · 4 views" : run.fallback ? "Standard · Trial unavailable" : "Standard";
+      speed.textContent = title + " · " + Math.round(run.mean) + " ms per check" +
+        (run.photo ? " · Photo only" : " · Stop to change mode");
     }
     canvas.hidden = false;
     context.lineWidth = 2;
@@ -348,8 +404,8 @@ function browserCamera(panel, canvas, status, button) {
     let birds = 0,
       eggs = 0;
     panel.querySelector("#bird-options").hidden = !!farm?.guest || eggCheck.checked || !!run.file;
-    summary.hidden = eggCheck.checked;
-    if (!eggCheck.checked) trackBirds(run, boxes.filter(b => !b.egg));
+    summary.hidden = eggCheck.checked || run.photo;
+    if (!run.photo && !eggCheck.checked) trackBirds(run, boxes.filter(b => !b.egg));
     for (const box of boxes) {
       // Single-egg mode allows weaker candidates, never writing them to the ledger.
       if (eggCheck.checked ? !box.egg : box.egg && box.score < 0.6) continue;
@@ -366,8 +422,8 @@ function browserCamera(panel, canvas, status, button) {
       else birds++;
       const x = box.x * width,
         y = box.y * height;
-      const t = box.egg ? null : tracker.tracks[birds - 1];
-      const label = (box.egg ? "Egg " : (t.tag || "#" + t.id) + " ") +
+      const t = box.egg || run.photo ? null : tracker.tracks[birds - 1];
+      const label = (box.egg ? "Egg " : run.photo ? "Bird " : (t.tag || "#" + t.id) + " ") +
         Math.round(box.score * 100) + "%" + behaviour.label(t) + (t?.estimate ? " · " + t.estimate : "");
       if (t && t.trail.length > 1) {
         context.beginPath();
@@ -395,15 +451,16 @@ function browserCamera(panel, canvas, status, button) {
         (b - y) * height,
       );
     }
-    if (run.file) {
+    if (run.file && !run.photo) {
       run.overlay = context.getImageData(0,0,width,height);
       if (run.video.paused) run.lastFrame = run.overlay;
     }
-    if (!eggCheck.checked) watch.draw(context,width,height);
+    if (!run.photo && !eggCheck.checked) watch.draw(context,width,height);
     const counts = eggCheck.checked
       ? "Live · Possible eggs " + eggs
-      : (run.file ? "Video" : "Live") + " · Birds " + birds + " · Eggs " + eggs;
-    status.textContent = run.version ? counts + " · " + run.version : counts;
+      : (run.photo ? "Photo" : run.file ? "Video" : "Live") + " · Birds " + birds + " · Eggs " + eggs;
+    const version = run.combined ? "Combined" : run.version;
+    status.textContent = version ? counts + " · " + version : counts;
     if (!run.file && monitoring.checked && !gesture && !eggCheck.checked) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
       if (tag) {
@@ -417,7 +474,7 @@ function browserCamera(panel, canvas, status, button) {
     }
     observe(run, birds, eggs);
   }
-  async function toggle(file = null) {
+  async function toggle(file = null, isPhoto = false) {
     if (current) return stop();
     if (
       (!file && !navigator.mediaDevices?.getUserMedia) ||
@@ -440,17 +497,28 @@ function browserCamera(panel, canvas, status, button) {
       resetBirds();
     }
     reset();
-    const video = document.createElement("video");
+    const video = document.createElement(isPhoto ? "img" : "video");
+    if (isPhoto) { video.className="local-photo"; video.alt="Selected photo"; }
     video.muted = true;
     video.playsInline = true;
     video.setAttribute("aria-hidden","true");
     canvas.before(video);
     mode.disabled = true;
-    const run = (current = { video, controller: new AbortController() });
+    const run = (current = { video, photo:isPhoto, controller: new AbortController() });
     button.textContent = "Stop camera";
     status.textContent = "Allow camera access on this device…";
     try {
-      if (file) {
+      if (isPhoto) {
+        button.textContent = "Close photo";
+        status.textContent = "Opening photo…";
+        run.file = URL.createObjectURL(file);
+        reset();
+        zoneNote.textContent = "Photo preview only";
+        video.src=run.file;
+        await video.decode();
+        if (Math.max(video.naturalWidth,video.naturalHeight)>12*Math.min(video.naturalWidth,video.naturalHeight))
+          throw Error("Image too wide");
+      } else if (file) {
         button.textContent = "Close video";
         status.textContent = "Opening local video…";
         run.file = URL.createObjectURL(file);
@@ -492,7 +560,22 @@ function browserCamera(panel, canvas, status, button) {
       const res = await fetch("/api/mobile/model",options);
       if (!res.ok) return fail();
       run.version = res.headers.get("X-Model-Version");
-      const model = await res.arrayBuffer();
+      run.base = await res.arrayBuffer();
+      const combined = mode.value==="combined" || mode.value==="detail";
+      const supported = res.headers.get("X-Model-SHA256")===trialBase &&
+        typeof OffscreenCanvas!=="undefined" && window.crypto?.subtle;
+      let extras;
+      if (combined && supported) {
+        status.textContent="Loading combined trial · Keep this tab open…";
+        try {
+          const data = await Promise.all(["model3","check","cage"].map(async key=>{
+            const asset=await fetch("/api/mobile/combined/"+key,options);
+            if (!asset.ok) throw Error("Trial unavailable");
+            return [key,await asset.arrayBuffer()];
+          }));
+          extras=Object.fromEntries(data);
+        } catch { /* Fall back to the regular detector if the trial is unavailable. */ }
+      }
       let verifier;
       if (mode.value === "trial" && res.headers.get("X-Model-SHA256") === trialBase &&
           typeof OffscreenCanvas !== "undefined" && crypto.subtle) {
@@ -506,44 +589,75 @@ function browserCamera(panel, canvas, status, button) {
           }
         } catch { /* The standard detector can continue without the trial. */ }
       }
-      function launch(trial) {
+      function launch(kind) {
         if (current !== run) return;
-        run.trial = trial;
-        run.fallback = mode.value === "trial" && !trial;
-        const worker = (run.worker = new Worker(trial ? "/static/consensus.mjs" : "/static/detector.mjs",
-          {type:"module"}));
-        const unavailable = () => {
-          if (current !== run || run.worker !== worker) return;
-          if (!trial || run.width) return fail();
+        run.combined = kind==="combined";
+        run.deep = run.combined && (isPhoto || mode.value==="detail");
+        run.trial = kind!=="standard";
+        run.fallback = mode.value!=="standard" && !run.trial;
+        const script = run.combined ? "combined" : run.trial ? "consensus" : "detector";
+        const worker = (run.worker = new Worker("/static/"+script+".mjs",{type:"module"}));
+        const unavailable = run.unavailable = () => {
+          if (current !== run || run.worker!==worker) return;
+          if (!run.trial || !run.base) return fail();
+          clearTimeout(run.timer);
+          clearInterval(run.photoTimer);
+          clearTimeout(run.watchdog);
           worker.terminate();
-          launch(false);
+          status.textContent = "Trial unavailable · Loading Standard…";
+          run.width=0;
+          run.mean=null;
+          run.updateAt=0;
+          resetBirds();
+          reset();
+          launch("standard");
         };
+        clearTimeout(run.watchdog);
+        run.watchdog=setTimeout(unavailable,60000);
         worker.onerror = unavailable;
         worker.onmessage = ({data}) => {
           if (current !== run || run.worker !== worker) return;
           if (data.error) return unavailable();
           clearTimeout(run.watchdog);
-          run.watchdog = setTimeout(fail,30000);
           if (data.ready) {
-            if (run.file) {
+            if (isPhoto) {
+              status.textContent = run.deep ? "Checking photo from several views…" : "Checking photo…";
+              if (run.deep) run.photoTimer=setInterval(()=>{
+                speed.textContent = "Detailed scan · " + Math.floor((performance.now()-run.started)/1000) +
+                  "s elapsed · Close photo to cancel";
+              },1000);
+            }
+            else if (run.file) {
               pause.hidden = false;
               pause.textContent = "Play";
               zoneNote.textContent = "Select Feeder or Water and draw on this frame, then press Play.";
             }
             return capture(run);
           }
+          clearInterval(run.photoTimer);
           display(run,data.boxes);
-          run.timer = setTimeout(() => capture(run), Math.max(0,80-(performance.now()-run.started)));
+          if (run.photo) {
+            worker.terminate();
+            run.base=null;
+            return;
+          }
+          // Keep playback independent. Never queue frames. Leave idle time
+          // for compositing, touch events and cooling on slower phones.
+          const rest=run.combined ? Math.max(45,Math.min(350,run.mean*.22)) : 12;
+          run.timer = setTimeout(() => capture(run),
+            Math.max(rest,(run.combined ? 165 : 80)-(performance.now()-run.started)));
         };
-        // Retain the base until worker initialization, so an unsupported trial can fall back.
-        if (trial) worker.postMessage({model,verifier},[verifier]);
-        else worker.postMessage({model},[model]);
+        if(run.combined) {
+          worker.postMessage({model:run.base,...extras},Object.values(extras));
+          extras=null;
+        } else if(run.trial) worker.postMessage({model:run.base,verifier},[verifier]);
+        else worker.postMessage({model:run.base},[run.base]);
       }
-      launch(!!verifier);
+      launch(extras ? "combined" : verifier ? "trial" : "standard");
     } catch (error) {
       if (current === run)
         stop(
-          error.name === "NotAllowedError"
+          isPhoto ? "Could not check this photo. Try a JPG or PNG and check your connection." : error.name === "NotAllowedError"
             ? "Camera blocked. Allow camera access in browser settings and retry."
             : "Cannot start camera. Close other camera apps and check your connection.",
         );

@@ -66,11 +66,11 @@ async function showSharing(action = "") {
     }
     button("Refresh inbox", "");
     add("h3", "Awaiting approval · " + data.inbox.length);
-    if (data.inbox.length) add("p", data.cloud ? "Download trusted clips, move them to videos and run the dataset update. Delete cloud copies only after saving them." : "Check files in data/inbox. Only approve trusted footage. Approved clips go to videos for the next dataset update.");
+    if (data.inbox.length) add("p", data.cloud ? "Download trusted photos or clips into videos and run the dataset update. Delete cloud copies only after saving them." : "Check files in data/inbox. Approved photos and clips go to videos for the next dataset update.");
     for (const name of data.inbox) {
       add("code", name);
       if (data.cloud) {
-        add("button", "Download clip").onclick = async () => {
+        add("button", /\.(jpg|png|webp)$/i.test(name) ? "Download photo" : "Download clip").onclick = async () => {
           try {
             const res = await fetch("/api/inbox/"+name, {headers:{Authorization:"Bearer "+sessionStorage.keyFarm}});
             if (!res.ok) throw Error("Download failed. Refresh the inbox.");
@@ -82,10 +82,10 @@ async function showSharing(action = "") {
           } catch(err) {alert(err.message);}
         };
         add("button","Delete cloud copy").onclick = async () => {
-          if (!confirm("Permanently delete this uploaded clip from Atlas?")) return;
+          if (!confirm("Permanently delete this uploaded file from Atlas?")) return;
           try {await api("inbox/"+name,undefined,"DELETE"); showSharing();} catch(err) {alert(err.message);}
         };
-      } else button("Approve clip", "inbox/" + name, "Move this trusted clip into videos?");
+      } else button("Approve file", "inbox/" + name, "Move this trusted file into videos?");
     }
   } catch (err) { box.textContent = err.message; }
 }

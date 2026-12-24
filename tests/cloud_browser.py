@@ -120,12 +120,19 @@ try:
         friend.locator("#clips").set_input_files(
             {"name": "test.mp4", "mimeType": "video/mp4", "buffer": clip}
         )
-        friend.get_by_text("Send videos").click()
+        friend.get_by_text("Send files").click()
         friend.get_by_text("1 received for review.", exact=False).wait_for()
         owner.get_by_text("Refresh inbox").click()
         with owner.expect_download() as d:
             owner.get_by_text("Download clip").click()
         assert d.value.path().read_bytes() == clip
+        friend.locator("#clips").set_input_files("static/coop.webp")
+        friend.get_by_text("Send files").click()
+        friend.get_by_text("1 received for review.", exact=False).wait_for()
+        owner.get_by_text("Refresh inbox").click()
+        with owner.expect_download() as photo:
+            owner.get_by_text("Download photo").click()
+        assert photo.value.path().read_bytes().startswith(b"\xff\xd8\xff")
         archive = b"PK\x03\x04" + b"x" * 48
         owner.locator("#share-controls input").set_input_files(
             {

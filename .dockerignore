@@ -5,8 +5,11 @@
 !static/**
 !mongo_store.py
 !cloud_media.py
+!media_types.py
 !PoultrySense_Colab.ipynb
 !models/
 !models/packaged.onnx
 !models/behaviour.onnx
+!models/trial/
+!models/trial/*.onnx
 !model_store.py

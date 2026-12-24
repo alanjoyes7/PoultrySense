@@ -228,7 +228,7 @@ function render() {
   $("#camera").dataset.browser = String(!farm.local_camera);
   $("#camera-model").textContent = farm.camera_model
     ? "Webcam only · " + farm.camera_model
-    : "On-device YOLO · 22 MB first load";
+    : "On-device detection · Camera, photo or video";
   const { hens, alerts, latest: l, limits, stale, events } = farm;
   $("#mode").dataset.stale = String(stale);
   $("#mode").textContent = stale
@@ -434,7 +434,7 @@ async function refresh() {
       $("#error").textContent = "";
       $("#mode").textContent = "Camera guest";
       $("#camera").dataset.browser = "true";
-      $("#camera-model").textContent = "On-device YOLO · 22 MB first load";
+      $("#camera-model").textContent = "On-device detection · Camera, photo or video";
       $("#guest-exit").hidden = $("#mobile-options").hidden = $("#nest-workspace").hidden = $("#camera").hidden = false;
       content.innerHTML = "";
       return;

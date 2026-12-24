@@ -1,4 +1,4 @@
-"""Incrementally sample videos, propose boxes, review new images and export for Colab."""
+"""Incrementally import videos and photos, propose boxes, review and export for Colab."""
 
 import argparse
 import hashlib
@@ -15,6 +15,8 @@ from export_shed import export
 from extract import samples
 
 VIDEO = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm"}
+PHOTO = {".jpg", ".jpeg", ".png", ".webp"}
+MEDIA = VIDEO | PHOTO
 SPLITS = ("train", "val")
 HERE = Path(__file__).resolve().parent
 
@@ -44,7 +46,7 @@ def plan(videos, records):
     held_out = {
         digest(p)
         for p in (videos / "test").glob("*")
-        if p.is_file() and p.suffix.lower() in VIDEO
+        if p.is_file() and p.suffix.lower() in MEDIA
     }
     if held_out.intersection(seen):
         print(
@@ -52,17 +54,32 @@ def plan(videos, records):
         )
     for folder in (*SPLITS, ""):
         for video in sorted((videos / folder).glob("*")):
-            if not video.is_file() or video.suffix.lower() not in VIDEO:
+            if not video.is_file() or video.suffix.lower() not in MEDIA:
                 continue
             key = digest(video)
             if key in held_out or key in seen:
                 print("Skip known or reserved:", video)
                 continue
             seen.add(key)
+            # Keep loose photos in training so bursts of the same animal
+            # cannot silently straddle validation. Use val/ for independent sessions.
+            if not folder and video.suffix.lower() in PHOTO:
+                yield key, video, "train", False
+                continue
             if not folder:
                 auto += 1
             split = folder or ("val" if auto % 5 == 0 else "train")
             yield key, video, split, not folder
+
+
+def media_frames(path, seconds):
+    if path.suffix.lower() in PHOTO:
+        frame = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if frame is None or not frame.size:
+            raise ValueError(f"Cannot read photo: {path}")
+        yield 0, frame
+    else:
+        yield from samples(path, seconds)
 
 
 def ingest(videos, root, seconds, dry_run=False):
@@ -76,7 +93,7 @@ def ingest(videos, root, seconds, dry_run=False):
     if not videos.is_dir():
         raise ValueError(f"Missing input folder: {videos}")
     jobs = list(plan(videos, records))
-    print(len(jobs), "new recording(s)")
+    print(len(jobs), "new file(s)")
     for _, video, split, _ in jobs:
         print(video, "->", split)
     if dry_run or not jobs:
@@ -89,7 +106,7 @@ def ingest(videos, root, seconds, dry_run=False):
         # frames already written if interrupted during the final moves.
         with tempfile.TemporaryDirectory(dir=root) as td:
             staged = {}
-            for i, frame in samples(video, seconds):
+            for i, frame in media_frames(video, seconds):
                 p = Path(td) / f"clip_{key[:16]}_{i:07d}.jpg"
                 if not cv2.imwrite(str(p), frame):
                     raise OSError(p)

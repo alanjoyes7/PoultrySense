@@ -42,7 +42,9 @@ class BehaviourPreview {
           this.note.textContent = "Research preview · 44% test agreement. Unreliable. No feeding or health records saved.";
         } else if (s.pending) {
           // Each uninterrupted track owns its own object. Crossings create new objects.
-          s.pending.action = {label: data.action, time:s.last, session:s};
+          // Measure freshness from the result, not the start of the detector pass.
+          // Track continuity is checked separately by BirdTracker.
+          s.pending.action = {label: data.action, time:performance.now(), session:s};
           s.pending = null;
         }
       };
