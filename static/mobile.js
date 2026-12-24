@@ -445,7 +445,7 @@ function browserCamera(panel, canvas, status, button) {
   // A tray of similar eggs can keep the same color distribution after a
   // large pan or zoom. Match the whole arrangement instead of letting each
   // old box independently attach itself to a different egg.
-  function trayShift(ref,now) {
+  function trayShift(ref,now,limit=44) {
     let best=Infinity, x=0,y=0;
     function check(dx,dy) {
       const shift=dy*side+dx;
@@ -462,7 +462,14 @@ function browserCamera(panel, canvas, status, button) {
     const bx=x,by=y;
     for(let dy=by-1;dy<=by+1;dy++) for(let dx=bx-1;dx<=bx+1;dx++)
       if(Math.abs(dx)<=16 && Math.abs(dy)<=16) check(dx,dy);
-    return best<=44*256 ? {x,y} : null;
+    return best<=limit*256 ? {x,y} : null;
+  }
+  function lostView(run,now) {
+    if(changed(run.reference,now)) return true;
+    if(run.dense) return !trayShift(run.reference,now);
+    // A sideways pan over the same bird and eggs may leave brightness
+    // unchanged. Discard a check if the arrangement no longer lines up.
+    return run.mixed && !trayShift(run.reference,now,56);
   }
   function scanFeedback(run) {
     if(run.photo || !run.combined) return;
@@ -601,7 +608,7 @@ function browserCamera(panel, canvas, status, button) {
     run.lastMotion=video.currentTime;
     const now=snapshot(video);
     scanFeedback(run);
-    if(!run.stale && (changed(run.reference,now) || (run.dense && !trayShift(run.reference,now)))) {
+    if(!run.stale && lostView(run,now)) {
       invalidate(run);
       status.textContent=(run.file ? "Video" : "Live")+" · Checking new view…";
       return;
@@ -614,8 +621,14 @@ function browserCamera(panel, canvas, status, button) {
     for(const key of ["layer","outlines"]) {
       const layer=run[key];
       if(!layer?.items.length) continue;
-      if(changed(layer.ref,now) || (key==="outlines" && !layer.tray && at-layer.at>1100)) {
+      const liveHint=key==="outlines" && layer.mixed && run.busy && layer.at>=run.started;
+      if(changed(layer.ref,now) || (layer.mixed && !trayShift(layer.ref,now,56)) ||
+          (key==="outlines" && !layer.tray && !liveHint && at-layer.at>1100)) {
         run[key]=null;
+        if(key==="layer" && layer.mixed) {
+          candidate=null;
+          status.textContent="Checking new view…";
+        }
         moved=true;
       } else if(align(layer,now)) {
         moved=true;
@@ -653,7 +666,7 @@ function browserCamera(panel, canvas, status, button) {
     run.busy=true;
     run.frame++;
     run.estimate=0;
-    run.dense=false;
+    run.dense=run.mixed=false;
     run.stale=run.refresh=run.zoom=false;
     if(!run.photo) {
       run.reference=snapshot(video);
@@ -859,7 +872,7 @@ function browserCamera(panel, canvas, status, button) {
       else birds++;
       items.push({box,track,dx:0,dy:0});
     }
-    const layer={items,ref,at,compact:eggs>=6,tray:eggs>=10 && !birds,
+    const layer={items,ref,at,compact:eggs>=6,tray:eggs>=10 && !birds,mixed:run.mixed,
       overlap:!preview && birds>1 && overlappingBirds(items)};
     // Catch up before the first paint. Each match still compares with the
     // detector's original pixels. Tracker inputs never use visual offsets.
@@ -1074,6 +1087,12 @@ function browserCamera(panel, canvas, status, button) {
             if (run.stale || data.frame!==run.frame) return;
             run.zoom=!!data.zoom;
             run.dense=!!data.dense;
+            run.mixed=!!data.mixed;
+            if(run.mixed && !run.video.paused && run.video.readyState>=2 && lostView(run,snapshot(run.video))) {
+              invalidate(run);
+              status.textContent="Checking new view…";
+              return;
+            }
             if(!data.preview.length) return;
             display(run,data.preview,true);
             if (!run.showing) status.textContent="Checking outlines…";
@@ -1115,7 +1134,7 @@ function browserCamera(panel, canvas, status, button) {
           }
           if (!run.photo && !run.video.paused && run.video.readyState>=2) {
             const latest=snapshot(run.video);
-            if(changed(run.reference,latest) || (run.dense && !trayShift(run.reference,latest))) {
+            if(lostView(run,latest)) {
               invalidate(run);
               status.textContent="Checking new view…";
               return schedule(run,0);

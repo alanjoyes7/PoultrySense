@@ -45,9 +45,13 @@ const cameraProcessor = (() => {
   }
 
   async function plan(signal) {
-    const cpu = {gpu:false};
-    if (!navigator.gpu || navigator.connection?.saveData || typeof createImageBitmap !== "function")
-      return cpu;
+    const cpu = {gpu:false,reason:"The GPU check could not start. Try reloading in Chrome."};
+    if (!navigator.gpu)
+      return {gpu:false,reason:"WebGPU is unavailable here. Try opening the site directly in Chrome."};
+    if (navigator.connection?.saveData)
+      return {gpu:false,reason:"Data Saver is on, so the GPU download was skipped."};
+    if (typeof createImageBitmap !== "function")
+      return {gpu:false,reason:"This browser cannot prepare the GPU speed check."};
     const result = saved();
     if (result) return result;
     let timer;
@@ -57,7 +61,7 @@ const cameraProcessor = (() => {
         new Promise(resolve => { timer=setTimeout(()=>resolve(null), 2000); }),
       ]);
       if (!adapter || adapter.info?.isFallbackAdapter || adapter.isFallbackAdapter || signal.aborted)
-        return cpu;
+        return {gpu:false,reason:"The browser did not provide a hardware GPU in time."};
       const response = await fetch("/static/coop.webp", {signal});
       if (!response.ok) return cpu;
       return {gpu:false, sample:await response.blob()};
@@ -66,6 +70,7 @@ const cameraProcessor = (() => {
   }
 
   function describe(result) {
+    if (result.reason) return "Using CPU. "+result.reason;
     if (result.failed) return "GPU check failed. Using CPU. The app will retry later.";
     if (!result.cpuMs || !result.gpuMs) return "Using CPU on this device.";
     return "Speed check · CPU " + Math.round(result.cpuMs) + " ms · GPU " +

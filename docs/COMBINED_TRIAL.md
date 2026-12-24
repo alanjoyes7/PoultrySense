@@ -15,6 +15,10 @@ If the footage is sideways, open **Monitoring options → Detection orientation*
 
 The line under the video shows **CPU** or **GPU** and the duration of the last completed check. During long scans it shows elapsed time. **Check overlapping birds** means a smaller bird box lies mostly inside a larger one. Inspect both before trusting the count.
 
+If the phone shows **CPU**, open **Monitoring options** for the reason. Try opening the dashboard directly in Chrome if the current browser lacks WebGPU. The app respects Data Saver. A hardware GPU still needs to pass the local accuracy and speed comparison. Several seconds between checks can interrupt a track. **Uncertain** means there is insufficient activity evidence.
+
+When watching a large bird beside eggs, keep the camera steady. If all three detectors agree strongly on the bird and both egg detectors agree on every plausible egg, the worker checks each egg crop first. When all pass, it can skip extra zooms. Otherwise the worker continues the detailed scan. A large crop that includes both bird and nest can be ambiguous, so the worker also checks a tighter crop before accepting a disputed bird. A large view change while checking this scene discards the old results.
+
 For six or more eggs, small markers keep the tray visible. Open rings show candidates and filled dots show accepted detections. A provisional number can change during verification and never updates farm records. If you pan or zoom across a tray, hold the new view steady while the app checks again. A count belongs to one view, so avoid adding counts across overlapping views.
 
 ## Automatic acceleration

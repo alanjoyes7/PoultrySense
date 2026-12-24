@@ -387,6 +387,13 @@ async function live(data,source,present,bird) {
   const initial=groups([...flock]);
   const small=initial.filter(({box:b})=>b.score>.16 && b.w*b.h<.06);
   const crowded=bird>=0 && present>=.32 && small.length>=3;
+  // When two independent full-frame detectors agree on every plausible
+  // egg, verify each crop before deciding whether extra zooms are needed.
+  const rules={many,large,present,bird};
+  const clearBird=bird>.3 && present>.5 && !crowded && initial.some(
+    ({box:b,votes})=>b.w*b.h>.10 && votes(.70)===3);
+  const clearEggs=clearBird && many && potential.every(({votes})=>votes(.60)===2)
+    && clusters.every(({box:b,votes})=>b.score<.25 || votes(.60)===2);
   // An early outline is only a visual hint. It must never reach the tracker,
   // counts or activity log. Final acceptance still runs all the same checks.
   if(frame && !cancelled && (crowded || many || potential.some(({box})=>box.score>=.55))) {
@@ -397,10 +404,16 @@ async function live(data,source,present,bird) {
       }
     }
     if(preview.length || (crowded && data.moving))
-      self.postMessage({preview,frame,zoom:crowded && preview.length<2,dense:potential.length>=10});
+      self.postMessage({preview,frame,zoom:crowded && preview.length<2,dense:potential.length>=10,
+        mixed:many && initial.some(({box:b})=>b.w*b.h>.1 && b.score>.5)});
   }
   const aug=[];
-  if (many || potential.some(({box})=>box.score>=.55)) {
+  if(clearEggs) {
+    const direct=await verifyEggs(source,potential,rules);
+    if(cancelled) return [];
+    if(direct.length===potential.length) eggs.push(...direct);
+  }
+  if (!eggs.length && (many || potential.some(({box})=>box.score>=.55))) {
     if (large) {
       const job=helper && offload({op:"pad",bitmap:source});
       await padded(source,.70,true,false,aug);
@@ -420,8 +433,7 @@ async function live(data,source,present,bird) {
     }
     proposals.push(...aug.filter(x=>x.egg));
   }
-  const eggGroups=groups(proposals);
-  const rules={many,large,present,bird};
+  const eggGroups=eggs.length ? [] : groups(proposals);
   // Distribute independent crop checks using the existing CPU helper. Keep
   // deterministic merge order, including if the helper exits mid-frame.
   const split=helper && eggGroups.length>=12 ? Math.ceil(eggGroups.length/2) : eggGroups.length;
@@ -466,7 +478,11 @@ async function live(data,source,present,bird) {
       (count(.2)>=2 || (b.score>.58 && bird>.3 && count(.50)>0));
     const supported=crowded && v.object>.15 && b.w*b.h<.08 && b.score>.55 &&
       votes(.32)>=2 && (votes(.32)>=3 || (count(.32)>0 && c.birdGap>2.5)) && c.birdGap>0;
-    if(extra||supported)strong.push({b:mean(g,2),main:extra});
+    // A wide square crop of a bird can also include the nest. Require
+    // unanimous bird votes, a non-egg crop and a positive tight close-up.
+    const besideNest=clearBird && count(.70)===3 && b.w*b.h>.10 && v.egg<0 &&
+      c.birdGap>1 && eggs.filter(e=>e.score>=.6).length>=2;
+    if(extra||supported||besideNest)strong.push({b:mean(g,2),main:extra||besideNest});
   }
   for(const {b,main} of strong){
     if(!main && strong.some(({b:t,main:p})=> t.w*t.h>b.w*b.h*1.6 && contained(b,t)>.7 && (p || t.score>.6)))continue;

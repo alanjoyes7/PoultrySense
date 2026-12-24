@@ -231,6 +231,7 @@ try:
                 assert page.locator("#use-gpu").count()==0
             else:
                 assert "CPU" in page.locator("#check-time").inner_text()
+                assert "WebGPU is unavailable" in page.locator("#processor-note").inner_text()
                 assert page.evaluate("benchmarks") == []
                 assert not any("jsep" in url for url in runtime_requests)
         assert page.locator("#full-frame").is_hidden()
