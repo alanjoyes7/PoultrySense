@@ -365,7 +365,7 @@ async function live(data,source,present,bird) {
     const preview=first.filter(b=>b.egg && b.score>=.72);
     if(preview.length>=10) self.postMessage({preview,frame,dense:true});
   }
-  const third=bird<0 ? [] : await detect(cage,pixels,data);
+  const third=bird<0 ? [] : data.cageRows ?? await detect(cage,pixels,data);
   // The larger specialist can still be computing. Only draw a provisional
   // outline where the two smaller bird detectors already agree.
   if(data.moving && frame && !cancelled && present>=.4 && third.length) {
@@ -665,6 +665,7 @@ function setupFusion(bytes) {
       return openModel("model5",weights);
     },
     prepare,appearance,recoverBirds,live,primary:d=>detect(base,d.pixels,d),
+    cageView:d=>detect(cage,d.pixels,d),
     primaryAhead:({pixels,left,top,width,height})=>helper &&
       offload({op:"primary",pixels,layout:{left,top,width,height}}),
     outline:preview=>{if(frame && !cancelled) self.postMessage({preview,frame});},

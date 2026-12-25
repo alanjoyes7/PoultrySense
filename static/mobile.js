@@ -337,6 +337,7 @@ function browserCamera(panel, canvas, status, button) {
     clearTimeout(run.seekLimit);
     clearTimeout(run.timer);
     clearInterval(run.motion);
+    if(run.motionFrame!=null) run.video.cancelVideoFrameCallback(run.motionFrame);
     clearTimeout(run.watchdog);
     monitoring.checked = false;
     resetBirds();
@@ -693,6 +694,28 @@ function browserCamera(panel, canvas, status, button) {
       status.textContent=status.textContent.replace(/^(Live|Video) · /,"Last check · ");
     return removed;
   }
+  function startMotion(run) {
+    if(run.motionFrame!=null || run.motion!=null) return;
+    const video=run.video;
+    if(!video.requestVideoFrameCallback || !video.cancelVideoFrameCallback) {
+      run.motion=setInterval(()=>motion(run),80);
+      return;
+    }
+    // Follow decoded frames, not a timer drifting against camera playback.
+    // Use a tighter cadence only for small flocks when tracking is cheap.
+    let next=0, cost=0;
+    function tick(now) {
+      if(current!==run) return;
+      run.motionFrame=video.requestVideoFrameCallback(tick);
+      if(now<next) return;
+      const active=(run.layer?.items.length || 0)+(run.outlines?.items.length || 0);
+      const start=performance.now();
+      motion(run);
+      cost=.75*cost+.25*(performance.now()-start);
+      next=now+(active && active<=8 && cost<5 && !run.dense ? 30 : 75);
+    }
+    run.motionFrame=video.requestVideoFrameCallback(tick);
+  }
   function motion(run) {
     const video=run.video;
     if(current!==run || !run.worker || document.hidden || video.paused || video.readyState<2 ||
@@ -708,7 +731,15 @@ function browserCamera(panel, canvas, status, button) {
     const at=performance.now();
     if(run.busy && at-run.started>1000) run.slowPreview=true;
     run.history.push({at,now});
-    if(run.history.length>6) run.history.shift();
+    if(run.history.length>6) {
+      // Keep the start of the scan as well as the latest motion. Dropping
+      // only the oldest samples left a large jump on slow checks.
+      let drop=1;
+      for(let i=2;i<run.history.length-1;i++)
+        if(run.history[i+1].at-run.history[i-1].at <
+           run.history[drop+1].at-run.history[drop-1].at) drop=i;
+      run.history.splice(drop,1);
+    }
     void refreshPreview(run,now,at);
     let moved=false;
     for(const key of ["layer","outlines"]) {
@@ -767,7 +798,7 @@ function browserCamera(panel, canvas, status, button) {
     if(!run.photo) {
       run.reference=snapshot(video);
       run.history=[];
-      run.motion??=setInterval(()=>motion(run),80);
+      startMotion(run);
     }
     clearTimeout(run.watchdog);
     run.watchdog = setTimeout(run.unavailable,run.deep ? 120000 : 60000);

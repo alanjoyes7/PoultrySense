@@ -1,6 +1,6 @@
 // Optional specialist for Balanced. Use one backend, one frame at a time.
 export function createFusion({load, prepare, appearance, recoverBirds, live, primary, primaryAhead,
-                              detect, overlap, contained, interrupted, outline}) {
+                              detect, overlap, contained, interrupted, outline, cageView}) {
   let pending, model;
   function preload() {
     // Share one download. Live frames continue through Balanced while it loads.
@@ -68,8 +68,25 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
     // specialist slot. A WASM helper can run the primary view in parallel.
     const switchBird=!wire && texture>=7 && present>=.90 && bird>.45;
     const job=(switchBird || wire) && model ? primaryAhead?.(data) : null;
+    // Serial phone preview: run both compact models before the larger
+    // specialist. Keep their results for this frame's regular verification.
+    // A CPU helper already overlaps the primary and specialist jobs.
+    let early, cageRows;
+    if(!job && wire && model && data.quickCrowd && data.moving && !data.waitForModel5 &&
+        present>=.4 && bird>=.25 && cageView && outline) {
+      early=await primary(data);
+      if(await interrupted()) return result([],"cancelled");
+      if(early.some(b=>!b.egg && b.score>=.35) && !early.some(b=>b.egg && b.score>=.35)) {
+        cageRows=await cageView(data);
+        if(await interrupted()) return result([],"cancelled");
+        const hints=early.filter(b=>!b.egg && b.score>=.35 &&
+          cageRows.some(t=>!t.egg && t.score>=.4 &&
+            Math.max(t.score,b.score)>=.55 && overlap(t,b)>.55));
+        if(hints.length) outline(hints);
+      }
+    }
     const rows=wire || switchBird ? await propose(data) : null;
-    let primaryRows=await job;
+    let primaryRows=early ?? await job;
     if (wire && rows && rows.some(b=>b.score>=.60) && !await interrupted()) {
       // The full check uses this exact image and model too. Reuse even an
       // empty result. Never reuse predictions across frames.
@@ -84,9 +101,9 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
       }
     }
     if (await interrupted()) return result([],"cancelled");
-    // Do not display provisional bird boxes until the wire check is complete.
+    // Wire-specific outlines above are display-only. Keep specialist vetoes.
     const input=switchBird ? {...data,primaryRows,specialistRows:rows} :
-      wire ? {...data,primaryRows,moving:rows ? false : data.moving} : data;
+      wire ? {...data,primaryRows,cageRows,moving:rows ? false : data.moving} : data;
     let boxes=await live(input,data.bitmap,present,bird);
     if (switchBird) return result(boxes,rows ? "bird-slot" : "fallback");
     if (wire) {

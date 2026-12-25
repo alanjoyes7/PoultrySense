@@ -103,6 +103,41 @@ test("empty parallel primary results are reused on wire without a repeat pass",a
   assert.deepEqual((await trial.evaluate(input(true))).boxes,[]);
 });
 
+test("phone outlines reuse both compact passes and cannot become confirmed counts",async()=>{
+  const events=[];
+  const first=[bird(.2),bird(.7)];
+  const cage=[bird(.2),bird(.6)];
+  const trial=setup({
+    primary:async()=>{events.push("first");return first;},
+    cageView:async()=>{events.push("cage");return cage;},
+    outline:hints=>{events.push("hint");assert.deepEqual(hints,[bird(.2)]);},
+    detect:async()=>{events.push("specialist");return [];},
+    live:async data=>{
+      assert.equal(data.primaryRows,first);
+      assert.equal(data.cageRows,cage);
+      return [];
+    }
+  });
+  await trial.preload();
+  assert.deepEqual((await trial.evaluate({...input(true),quickCrowd:true})).boxes,[]);
+  assert.deepEqual(events,["first","cage","hint","specialist"]);
+});
+
+test("no early phone hints for egg candidates, paused views, saving or ambiguous votes",async()=>{
+  for(const mode of ["egg","paused","save","weak","parallel"]) {
+    const frame={...input(true),quickCrowd:mode!=="save",moving:mode!=="paused"};
+    const trial=setup({
+      primary:async()=>[bird(.1,.4),...(mode==="egg"?[egg(.2)]:[])],
+      primaryAhead:mode==="parallel" ? async()=>[] : undefined,
+      cageView:async()=>{assert.equal(mode,"weak");return [bird(.1,.4)];},
+      outline:()=>assert.fail("unexpected hint"),
+      detect:async()=>[]
+    });
+    await trial.preload();
+    assert.deepEqual((await trial.evaluate(frame)).boxes,[bird(.3)]);
+  }
+});
+
 test("confirm only existing weak eggs with support",async()=>{
   const trial=setup({detect:async()=>[bird(.1),bird(.2),egg(.3),egg(.9)],
     live:async()=>[bird(.1),egg(.3,.25),egg(.5),egg(.7)]});
