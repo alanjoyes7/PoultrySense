@@ -9,6 +9,7 @@ function browserCamera(panel, canvas, status, button) {
   const summary = panel.querySelector("#watch");
   const tools = panel.querySelector("#live-tools");
   const timing = panel.querySelector("#check-time");
+  const scanSummary = panel.querySelector("#scan-summary");
   const outlineHelp = panel.querySelector("#outline-help");
   const processorNote = panel.querySelector("#processor-note");
   const angle = panel.querySelector("#view-angle");
@@ -20,6 +21,7 @@ function browserCamera(panel, canvas, status, button) {
     if(!run?.combined || run.photo) return;
     if(run.reviewing || run.seeking) {turn.value=String(run.turn);return;}
     run.turn=Number(turn.value);
+    resetTiming(run);
     sync.checked=monitoring.checked=false;
     invalidate(run);
     if(run.file) resetBirds();
@@ -302,6 +304,7 @@ function browserCamera(panel, canvas, status, button) {
     elapsed.textContent = "";
     flip.hidden = true;
     tools.hidden = true;
+    resetTiming(run);
     scanState.hidden=angle.hidden=turnNote.hidden=true;
     zoneNote.parentElement.hidden = true;
     summary.hidden = !watch.records.size;
@@ -401,7 +404,30 @@ function browserCamera(panel, canvas, status, button) {
     run.refresh=true;
     if (!run.busy) schedule(run,0);
   }
-  function invalidate(run) {
+  function resetTiming(run) {
+    run.samples=[];
+    run.lastTime="";
+    timing.textContent=scanSummary.textContent="";
+    scanSummary.hidden=true;
+  }
+  function duration(ms) {
+    return ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s";
+  }
+  // Session-only diagnostics. A discarded view is neither an empty detection
+  // nor a completed check. Ignore warm-up, preview, pause and manual controls.
+  function recordCheck(run,ms) {
+    const samples=run.samples;
+    samples.push(ms);
+    if(samples.length>10) samples.shift();
+    const valid=samples.filter(t=>t!==null).sort((a,b)=>a-b);
+    const n=valid.length;
+    const median=n ? duration((valid[Math.floor((n-1)/2)]+valid[Math.floor(n/2)])/2) : "—";
+    const text="Last "+samples.length+" · Median "+median+" · "+(samples.length-n)+" discarded";
+    if(scanSummary.textContent!==text) scanSummary.textContent=text;
+    scanSummary.hidden=false;
+  }
+  function invalidate(run,viewChanged=false) {
+    if(viewChanged && run.busy && !run.stale) recordCheck(run,null);
     if (run.busy && !run.stale && run.combined)
       run.worker?.postMessage({cancel:run.frame});
     run.stale=true;
@@ -458,6 +484,16 @@ function browserCamera(panel, canvas, status, button) {
     }
     check(0,0);
     if(best<5*256) return {x:0,y:0};
+    // A flat reference has no landmarks. A moving bird could otherwise
+    // pull the entire arrangement toward a patch of empty background.
+    let lo=255,hi=0;
+    for(let y=16;y<80 && hi-lo<16;y+=4) {
+      for(let i=y*side+16;i<y*side+80;i+=4) {
+        lo=Math.min(lo,ref[i]);
+        hi=Math.max(hi,ref[i]);
+      }
+    }
+    if(hi-lo<16) return best<=limit*256 ? {x:0,y:0} : null;
     for(let dy=-16;dy<=16;dy+=2) for(let dx=-16;dx<=16;dx+=2) check(dx,dy);
     const bx=x,by=y;
     for(let dy=by-1;dy<=by+1;dy++) for(let dx=bx-1;dx<=bx+1;dx++)
@@ -480,7 +516,9 @@ function browserCamera(panel, canvas, status, button) {
     else if(run.layer?.overlap) msg="Check overlapping birds";
     else if(run.busy && (elapsed>=1000 || run.estimate)) {
       const preview=run.estimate && !run.layer?.items.length;
-      const label=preview ? run.estimate+" possible eggs" : run.dense ? "Checking tray" : "Checking";
+      const oldCount=run.layer?.items.length && performance.now()-run.layer.at>1500;
+      const label=preview ? run.estimate+" possible eggs" : run.dense ? "Checking tray" :
+        oldCount ? "Updating last count" : "Checking";
       msg=label+(elapsed>=1000 ? " · "+Math.floor(elapsed/1000)+"s" : "");
     }
     const text=engine+" · "+msg;
@@ -584,11 +622,17 @@ function browserCamera(panel, canvas, status, button) {
       catch { bitmap.close(); releasePreview(run); }
     } catch { releasePreview(run); }
   }
-  function align(layer,now) {
+  function align(layer,now,arrangement) {
     let moved=false;
-    if(layer.tray) {
-      const shift=trayShift(layer.ref,now);
+    if(layer.compact) {
+      // Dots on a clutch belong to one arrangement. Matching their tiny
+      // patches individually can pull an egg onto a feather or a cage bar.
+      const shift=arrangement ?? trayShift(layer.ref,now,layer.mixed ? 56 : 44);
       for(const item of layer.items) {
+        if(!item.box.egg) {
+          if(follow(item,layer.ref,now)) moved=true;
+          continue;
+        }
         const x=shift?.x??0, y=shift?.y??0;
         const cx=item.box.cx+x/side,cy=item.box.cy+y/side;
         const hidden=!shift || cx<0 || cx>1 || cy<0 || cy>1;
@@ -609,7 +653,7 @@ function browserCamera(panel, canvas, status, button) {
     const now=snapshot(video);
     scanFeedback(run);
     if(!run.stale && lostView(run,now)) {
-      invalidate(run);
+      invalidate(run,true);
       status.textContent=(run.file ? "Video" : "Live")+" · Checking new view…";
       return;
     }
@@ -622,7 +666,8 @@ function browserCamera(panel, canvas, status, button) {
       const layer=run[key];
       if(!layer?.items.length) continue;
       const liveHint=key==="outlines" && layer.mixed && run.busy && layer.at>=run.started;
-      if(changed(layer.ref,now) || (layer.mixed && !trayShift(layer.ref,now,56)) ||
+      const arrangement=layer.mixed ? trayShift(layer.ref,now,56) : undefined;
+      if(changed(layer.ref,now) || (layer.mixed && !arrangement) ||
           (key==="outlines" && !layer.tray && !liveHint && at-layer.at>1100)) {
         run[key]=null;
         if(key==="layer" && layer.mixed) {
@@ -630,7 +675,7 @@ function browserCamera(panel, canvas, status, button) {
           status.textContent="Checking new view…";
         }
         moved=true;
-      } else if(align(layer,now)) {
+      } else if(align(layer,now,arrangement)) {
         moved=true;
         if(layer.tray && layer.items.every(i=>i.hidden)) {
           run[key]=null;
@@ -877,7 +922,7 @@ function browserCamera(panel, canvas, status, button) {
     // Catch up before the first paint. Each match still compares with the
     // detector's original pixels. Tracker inputs never use visual offsets.
     if(!run.photo && !run.video.paused && items.length) {
-      if(!layer.tray) for(const sample of run.history) if(sample.at>at) align(layer,sample.now);
+      if(!layer.compact) for(const sample of run.history) if(sample.at>at) align(layer,sample.now);
       if(run.video.readyState>=2) align(layer,snapshot(run.video));
     }
     if(preview) {
@@ -1089,7 +1134,7 @@ function browserCamera(panel, canvas, status, button) {
             run.dense=!!data.dense;
             run.mixed=!!data.mixed;
             if(run.mixed && !run.video.paused && run.video.readyState>=2 && lostView(run,snapshot(run.video))) {
-              invalidate(run);
+              invalidate(run,true);
               status.textContent="Checking new view…";
               return;
             }
@@ -1124,7 +1169,7 @@ function browserCamera(panel, canvas, status, button) {
             outlineHelp.hidden=!combined;
             angle.hidden=turnNote.hidden=scanState.hidden=!combined || run.photo;
             scanState.textContent=combined ? (gpu?"GPU":"CPU")+" · Checking" : "";
-            timing.textContent="";
+            resetTiming(run);
             return capture(run);
           }
           run.busy=false;
@@ -1135,6 +1180,7 @@ function browserCamera(panel, canvas, status, button) {
           if (!run.photo && !run.video.paused && run.video.readyState>=2) {
             const latest=snapshot(run.video);
             if(lostView(run,latest)) {
+              recordCheck(run,null);
               invalidate(run);
               status.textContent="Checking new view…";
               return schedule(run,0);
@@ -1158,7 +1204,8 @@ function browserCamera(panel, canvas, status, button) {
           }
           // No FIFO and no proportional cooldown on slow devices.
           const ms=performance.now()-run.started;
-          run.lastTime=ms<1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(1)+" s";
+          run.lastTime=duration(ms);
+          recordCheck(run,ms);
           scanFeedback(run);
           const message="Last check took "+run.lastTime+
             (gpu ? " · GPU" : " · CPU");

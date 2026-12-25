@@ -336,7 +336,8 @@ async function verifyEggs(source,clusters,{many,large,present,bird}) {
          (many && v.margin>(bird>0?.55:.3) && v.egg>.24 && votes(.35)>=2));
     // Do not run the tight crop classifier for an already confirmed egg.
     if(known){eggs.push(b);continue;}
-    if(v.object<=.10)continue;
+    // No remaining acceptance rule can pass on a lone supporting view.
+    if(v.object<=.10 || votes(.35)<2 || (bird>0 && votes(.35)<3))continue;
     const c=await closeup(b,source);
     const confirmed=c.eggGap>(bird>0?3:1) && v.object>.10 && votes(.35)>=2 &&
       (v.egg>.10 || c.eggGap>5) && (bird<=0 || votes(.35)>=3);
@@ -386,7 +387,9 @@ async function live(data,source,present,bird) {
   const flock=rows.filter(b=>!b.egg);
   const initial=groups([...flock]);
   const small=initial.filter(({box:b})=>b.score>.16 && b.w*b.h<.06);
-  const crowded=bird>=0 && present>=.32 && small.length>=3;
+  // Weak fragments on wire can otherwise trigger a full grid of zooms.
+  const crowded=bird>=0 && present>=.32 && small.length>=3 &&
+    small.some(({box})=>box.score>=.36);
   // When two independent full-frame detectors agree on every plausible
   // egg, verify each crop before deciding whether extra zooms are needed.
   const rules={many,large,present,bird};
@@ -520,10 +523,35 @@ function orient(data) {
   [data.left,data.top]=[data.top,data.left];
   data.pixels=data.scene=null;
 }
+// A wide camera view can include enough wall or floor to hide a flock
+// from the scene classifier. Use the centre only as a second opinion.
+// Coordinates and both detectors still use the original, uncropped frame.
+async function recoverBirds(data) {
+  const src=data.bitmap, w=src.width, h=src.height;
+  crop.drawImage(src,.225*w,.225*h,.55*w,.55*h,0,0,224,224);
+  const [present,bird]=await appearance(crop.getImageData(0,0,224,224).data);
+  if(present<.4 || bird<.45 || await interrupted()) return [];
+  const first=await detect(base,data.pixels,data);
+  if(!first.some(b=>!b.egg && b.score>=.32))return [];
+  const other=await detect(cage,data.pixels,data);
+  const confirmed=[];
+  for(const b of first) {
+    if(await interrupted())return [];
+    if(b.egg || b.score<.32)continue;
+    const peer=other.find(t=>!t.egg && t.score>=.32 && overlap(b,t)>=.5);
+    if(!peer || Math.max(b.score,peer.score)<.55)continue;
+    const box=mean([b,peer].sort((a,b)=>b.score-a.score),2);
+    if(confirmed.some(old=>overlap(old,box)>.4 || contained(old,box)>.7))continue;
+    const v=await inspect(box,src);
+    if(v.object>.20 && v.egg<.25 && (await closeup(box,src)).birdGap>2.5)
+      confirmed.push(box);
+  }
+  return confirmed.sort((a,b)=>b.score-a.score);
+}
 async function evaluate(data) {
   if(!data.pixels) prepare(data);
   const [present,bird]=await appearance(data.scene);
-  if(present<.2) return [];
+  if(present<.2) return bird>-.25 && present>-.4 ? recoverBirds(data) : [];
   const source=data.bitmap;
   if(!source)throw Error("Frame missing");
   const results=await live(data,source,present,bird);

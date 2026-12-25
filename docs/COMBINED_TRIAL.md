@@ -1,4 +1,4 @@
-# Balanced camera trial · 24 December 2026
+# Balanced camera trial · 25 December 2026
 
 Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your phone. Tap **Start camera** and allow access. Wait for **Live · Birds … · Eggs … · Trial**. Keep the tab visible. The first load downloads about 63 MB. **Basic fallback** means the trial could not start. Check connectivity and restart the camera.
 
@@ -7,6 +7,28 @@ Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your 
 - For a fixed nest, clear an old nest selection first. The owner can enable **Monitoring options → Save nest counts**. Saving needs four consistent readings over at least two seconds. Verify counts and laying attribution manually.
 - Keep a stable angle when observing movement. Switching away stops a live camera. A missed detection is unknown activity. Reconfirm identity after a crossing or disappearance.
 
+## A fixed camera in a shed
+
+For a first installation, use a powered laptop with a USB webcam. Choose the webcam in Chrome's camera settings, open the dashboard on that laptop, sign in and press **Start camera**. Choose a stable angle with the birds near the centre. Keep the screen awake, the dashboard visible and the computer connected to power. Confirm the view after restarting. A phone can do the same job while the dashboard stays open.
+
+1. **Camera.** The camera supplies frames. The preview continues while the detector works on one frame at a time. When ready it samples a recent frame instead of working through a growing queue.
+2. **Local processing.** The browser downloads the detection models and tests the available processor. A scene check filters backgrounds. If a borderline frame might contain birds, a second check looks at the centre. Two detectors must agree on the original image and the close-up checks must pass. This recovery path cannot add eggs. Dashed outlines are previews.
+3. **Tracking.** The tracker links detections between checks. A temporary track number can change when birds cross or leave the view. For individual records, register each bird, link the correct track or use a verified marker and enable **Save individual activity**. Lost tracks and long gaps interrupt activity measurements. An uncertain activity label does not indicate illness.
+4. **Records.** Select the nest and enable **Save nest counts** when ready. Confirm laying attribution and collections manually. The dashboard sends enabled measurements to the backend. Live monitoring does not archive the camera video or provide a remote live stream. Opening the dashboard on a different phone starts that phone's own camera.
+
+The ESP32 weighing station handles feeder sensors separately. The Python monitor supports numbered cameras and local files, with a separate single-model path. The current browser trial needs an open dashboard. Direct IP camera streams and automatic unattended browser restart are outside this setup.
+
+## Recording examples for the next model
+
+Use the same camera position for occupied and empty scenes. Put original footage in `videos/`. Put dashboard recordings in `videos/diagnostics/`, which the importer ignores. Keep one independent recording day in `videos/test/` for future testing. Keep related clips together in one split.
+
+| Record | Why it helps |
+| --- | --- |
+| Empty cage and empty nest, including bars, straw and moving shadows | Tests false alarms. Confirm that there are no birds **or eggs** before saving an empty label. |
+| Eggs in an unoccupied nest | Teaches egg detection. Label every visible egg. |
+| A single quail, then two, then a group behind the same wire | Compares easy views with occlusion and overlap. Label all visible birds and eggs. |
+| Entries, exits, crossings, feeding and drinking | Reveals missed detections and lost tracks. Keep the original video for reviewing movement. |
+
 ## Testing from a phone
 
 For a recording, choose **Open photo or video** and select the original file when available. Filming a laptop display adds screen glare, blur and another layer of image compression. Keep birds upright in the picture.
@@ -14,6 +36,8 @@ For a recording, choose **Open photo or video** and select the original file whe
 If the footage is sideways, open **Monitoring options → Detection orientation** for a camera or **Activity & zones → Detection orientation** for a video. Choose the turn that would put the birds' feet at the bottom. **Rotate input 90° left** suits a scene with the ground on the left edge. The detector rotates its input and maps the results back to the original view. Draw zones on the picture as you see it. Changing orientation resets tracking and pauses saving. Recheck identities before enabling saving again. Each new session starts **As shown**.
 
 The line under the video shows **CPU** or **GPU** and the duration of the last completed check. During long scans it shows elapsed time. **Check overlapping birds** means a smaller bird box lies mostly inside a larger one. Inspect both before trusting the count.
+
+**Updating last count** means the displayed numbers belong to an earlier frame. In **Monitoring options**, the rolling median covers completed checks among the last ten attempts. The discarded count tracks checks dropped when the view moved. Discarded checks do not count as empty scenes. The timing history stays on the device and resets on stop, orientation changes and processor restarts.
 
 If the phone shows **CPU**, open **Monitoring options** for the reason. Try opening the dashboard directly in Chrome if the current browser lacks WebGPU. The app respects Data Saver. A hardware GPU still needs to pass the local accuracy and speed comparison. Several seconds between checks can interrupt a track. **Uncertain** means there is insufficient activity evidence.
 
@@ -60,6 +84,12 @@ Balanced matched 207 of 367 bird boxes and 131 of 154 eggs. It drew 33 extra bir
 The mixed validation includes repeated scenes and was used during development. Phone camera accuracy may differ. The release requirement of 95% precision and 85% recall for each class is still unmet for birds. No independent final test was opened. This research prototype supports early warnings and cannot diagnose disease.
 
 Run `.\.edge\Scripts\python -B tests/combined_validation.py --balanced live` with Chrome and the private validation data to reproduce the benchmark. Without `--balanced`, the script evaluates the historical workers with the original local weights.
+
+### Camera update on 25 December
+
+The existing trial now double-checks borderline background decisions and skips the expensive zoom grid if all small bird proposals are weak. It also skips close-ups on egg proposals that cannot pass the remaining vote checks. The worker uses the same four assets. Model4 remains an offline experiment. Directly adding its unmatched boxes recovered four birds but added six extra bird boxes, three on negatives. Requiring agreement and crop checks recovered two birds without additional false boxes in this validation run. The gain did not justify an extra 38 MB model on every device.
+
+On the 239 validation images the updated camera retained the same match, extra and miss totals on CPU and GPU, with zero alarms on 143 negative images. In a separate replay of nine views of a cage filmed on a screen, the worker found at least one bird in seven views, previously one. A paired laptop CPU check of the slowest original view fell from 2.70 to 0.66 seconds, with one fewer bird detected on that frame. The second check takes extra time on some formerly rejected views. This replay measures whether a bird was detected, not whether every bird was counted. Test again with a fixed camera and real cage footage.
 
 ## Research credits
 

@@ -320,7 +320,10 @@ try:
         page.evaluate("window.finishFrame()")
         live()
         assert "Eggs 0" in page.locator("#camera-status").inner_text()
+        assert "Last 2 · Median" in page.locator("#scan-summary").text_content()
+        assert "1 discarded" in page.locator("#scan-summary").text_content()
         page.locator("#camera-toggle").click()
+        assert page.locator("#scan-summary").text_content() == ""
         # Force a slow scan on a moving view. A secondary preview must have
         # at most one request pending, and must never update confirmed state.
         page.evaluate("""() => {
@@ -357,6 +360,7 @@ try:
         page.wait_for_function("()=>!!window.firstDone")
         page.evaluate("firstDone()")
         live()
+        assert "Last 1 · Median" in page.locator("#scan-summary").text_content()
         page.wait_for_function("()=>!!window.secondDone")
         page.evaluate("window.shade='rgb(24,24,24)'")
         page.wait_for_function("()=>window.requests===1")
@@ -397,13 +401,19 @@ try:
               if(packet.model) return send({ready:true});
               if(packet.cancel) return send({skipped:true});
               if(packet.frame===1) return send({boxes:[]});
-              if(!packet.turn || window.angleSeen===packet.turn) return;
+              if(window.angleSeen===packet.turn || (!packet.turn && !window.mixedTest)) return;
               window.angleSeen=packet.turn;
               const eggs=Array.from({length:12},(_,i)=>{
                 const cx=.2+.16*(i%4), cy=.3+.16*Math.floor(i/4);
                 return {x:cx-.05,y:cy-.04,cx,cy,w:.1,h:.08,egg:true,score:.93};
               });
               window.dots=[];
+              if(window.mixedTest) {
+                const bird={x:.3,y:.65,cx:.5,cy:.8,w:.4,h:.3,egg:false,score:.9};
+                const boxes=[bird,...eggs.slice(0,6)];
+                send({preview:boxes,mixed:true,frame:packet.frame});
+                return send({boxes});
+              }
               send({preview:eggs,dense:true,frame:packet.frame});
               window.completeTray=()=>send({boxes:eggs});
             }
@@ -417,13 +427,33 @@ try:
         for direction,x,y in [("-1",.7,.2),("1",.3,.8)]:
             page.locator("#detection-turn").select_option(direction)
             page.wait_for_function("()=>document.querySelector('#scan-state').textContent.includes('12 possible eggs')")
+            assert page.locator("#scan-summary").is_hidden()
             assert not page.locator("#sync-counts").is_checked()
             assert "Eggs 12" not in page.locator("#camera-status").inner_text()
             px,py=page.evaluate("dots[0]")
             assert abs(x-px)<.01 and abs(y-py)<.01
             page.evaluate("completeTray()")
+            assert "0 discarded" in page.locator("#scan-summary").inner_text()
             assert "Eggs 12" in page.locator("#camera-status").inner_text()
             assert page.evaluate("labels.length===0")
+        # A moving highlight on one egg must not drag its dot toward a bird.
+        page.evaluate("window.mixedTest=true")
+        page.locator("#detection-turn").select_option("0")
+        page.wait_for_function("()=>document.querySelector('#camera-status').textContent.includes('Birds 1 · Eggs 6')")
+        page.evaluate("""() => {
+          clearInterval(drawTimer);
+          const ctx=testFeed.getContext('2d');
+          window.dots=[];
+          window.drawTimer=setInterval(()=>{
+            ctx.fillStyle='white';
+            ctx.fillRect(60,64,18,16);
+            ctx.fillRect(116,150,88,80);
+          },60);
+        }""")
+        page.wait_for_function("()=>dots.length>=6")
+        assert page.evaluate("""() => dots.slice(-6).every(([x,y],i)=>
+          Math.abs(x-(.2+.16*(i%4)))<.005 && Math.abs(y-(.3+.16*Math.floor(i/4)))<.005)""")
+        page.wait_for_function("()=>document.querySelector('#scan-state').textContent.includes('Updating last count')")
         page.evaluate("""() => {
           const ctx=document.querySelector('#preview').getContext('2d');
           delete ctx.arc; delete ctx.fillText;
