@@ -1,6 +1,6 @@
 // Optional specialist for Balanced. Use one backend, one frame at a time.
 export function createFusion({load, prepare, appearance, recoverBirds, live, primary, primaryAhead,
-                              detect, overlap, contained, interrupted, outline, cageView}) {
+                              detect, overlap, contained, interrupted, outline, cageView, firstLook, foreground}) {
   let pending, model;
   function preload() {
     // Share one download. Live frames continue through Balanced while it loads.
@@ -59,6 +59,8 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
     const [present,bird]=await appearance(data.scene);
     if (present<.2) {
       const boxes=bird>-.25 && present>-.4 ? await recoverBirds(data) : [];
+      if(!boxes.length && data.foreground && data.moving && foreground && !await interrupted())
+        await foreground(data);
       return {boxes,path:"scene"};
     }
 
@@ -72,9 +74,15 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
     // specialist. Keep their results for this frame's regular verification.
     // A CPU helper already overlaps the primary and specialist jobs.
     let early, cageRows;
+    const hint=data.moving && data.fastHints && firstLook && (wire || switchBird);
+    if(hint && !job && present>=.35) {
+      early=await primary(data);
+      await firstLook(data,early,present,bird);
+      if(await interrupted()) return result([],"cancelled");
+    }
     if(!job && wire && model && data.quickCrowd && data.moving && !data.waitForModel5 &&
         present>=.4 && bird>=.25 && cageView && outline) {
-      early=await primary(data);
+      early??=await primary(data);
       if(await interrupted()) return result([],"cancelled");
       if(early.some(b=>!b.egg && b.score>=.35) && !early.some(b=>b.egg && b.score>=.35)) {
         cageRows=await cageView(data);
@@ -87,6 +95,7 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
     }
     const rows=wire || switchBird ? await propose(data) : null;
     let primaryRows=early ?? await job;
+    if(hint && !early && primaryRows) await firstLook(data,primaryRows,present,bird);
     if (wire && rows && rows.some(b=>b.score>=.60) && !await interrupted()) {
       // The full check uses this exact image and model too. Reuse even an
       // empty result. Never reuse predictions across frames.

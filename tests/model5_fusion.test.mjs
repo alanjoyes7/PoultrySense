@@ -180,3 +180,31 @@ test("a still frame waits for the optional model and gets the first result",asyn
   assert.deepEqual((await trial.evaluate(photo)).boxes,[egg(.9)]);
   assert.equal(loads,1);
 });
+
+test("show a first look before Model5 and reuse its boxes without confirming them",async()=>{
+  for(const type of [bird,egg]) {
+    const first=[type(.3)];
+    const calls=[];
+    const trial=setup({
+      primary:async()=>{calls.push("primary");return first;},
+      firstLook:async(data,rows)=>{assert.equal(rows,first);calls.push("hint");},
+      detect:async()=>{calls.push("model5");return [];},
+      live:async data=>{assert.equal(data.primaryRows,first);return [];}
+    });
+    await trial.preload();
+    const res=await trial.evaluate({...input(true),fastHints:true,quickCrowd:true});
+    assert.deepEqual(res.boxes,[]);
+    assert.deepEqual(calls,["primary","hint","model5"]);
+  }
+});
+
+test("an optional foreground hint never changes a rejected scene into a count",async()=>{
+  let hints=0;
+  const trial=setup({
+    appearance:async()=>[-.5,-.5],
+    foreground:async()=>{hints++;return [bird(.2)];}
+  });
+  for(const data of [input(),{...input(),foreground:true,moving:false},{...input(),foreground:true}])
+    assert.deepEqual((await trial.evaluate(data)).boxes,[]);
+  assert.equal(hints,1);
+});

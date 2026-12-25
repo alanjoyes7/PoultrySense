@@ -361,6 +361,8 @@ async function live(data,source,present,bird) {
   const {left,top,width,height,pixels}=data;
   const task=data.specialistRows ?? (helper && offload({op:"specialist",pixels,layout:{left,top,width,height}}));
   const first=data.primaryRows ?? await detect(base,pixels,data);
+  if(data.fastHints && data.moving && !data.primaryRows)
+    await firstLook(data,first,present,bird);
   if(data.moving && frame && !cancelled && bird<0 && present>.4) {
     const preview=first.filter(b=>b.egg && b.score>=.72);
     if(preview.length>=10) self.postMessage({preview,frame,dense:true});
@@ -578,16 +580,90 @@ async function recoverBirds(data) {
 async function evaluate(data) {
   if(!data.pixels) prepare(data);
   const [present,bird]=await appearance(data.scene);
-  if(present<.2) return bird>-.25 && present>-.4 ? recoverBirds(data) : [];
+  if(present<.2) {
+    const boxes=bird>-.25 && present>-.4 ? await recoverBirds(data) : [];
+    if(!boxes.length && data.foreground && data.moving && !cancelled) await foreground(data);
+    return boxes;
+  }
   const source=data.bitmap;
   if(!source)throw Error("Frame missing");
   const results=await live(data,source,present,bird);
   return results.sort((a,b)=>b.score-a.score).slice(0,100);
 }
 
-// A separate low-rate preview worker may run while zoomed views are pending.
-// Its output is display-only. Use the same scene and crop checks, and bound
-// the amount of work so a crowded view cannot stall this path too.
+// Display only. The primary detector has already run. Verify one candidate
+// per class and post the first match without waiting for specialist votes.
+async function checkHint(box,source,bird) {
+  const v=await inspect(box,source);
+  if(box.egg && box.score<.60) return v.object>.35 && v.egg>.60;
+  return box.egg ? v.object>.20 && v.egg>(bird>0?.5:.3) :
+    v.object>.15 && v.egg<.35;
+}
+function plausible(box,bird) {
+  return box.egg ? box.score>=.50 : bird>=0 && box.score>=.40;
+}
+async function firstLook(data,rows,present,bird) {
+  if(!frame || cancelled || present<.35) return;
+  const tried=new Set(), preview=[];
+  for(const box of rows) {
+    if(tried.has(box.egg) || !plausible(box,bird)) continue;
+    tried.add(box.egg);
+    if(await interrupted()) return;
+    if(await checkHint(box,data.bitmap,bird) && !cancelled) {
+      preview.push(box);
+      self.postMessage({preview,frame,checkedHints:true});
+    }
+    if(tried.size===2) break;
+  }
+}
+// Phone recordings sometimes put a portrait picture inside a wide frame.
+// Trim only large, flat, symmetric borders for a display-only pass.
+function insetPicture({scene,bitmap}) {
+  const wide=bitmap.width>bitmap.height;
+  const offset=(i,j)=>4*(wide ? j*224+i : i*224+j);
+  const grey=scene[offset(1,112)+1];
+  function flat(i) {
+    for(let j=8;j<224;j+=16) {
+      const p=offset(i,j);
+      for(let c=0;c<3;c++) if(Math.abs(scene[p+c]-grey)>8) return false;
+    }
+    return true;
+  }
+  let n=0;
+  while(n<92 && flat(n) && flat(223-n)) n++;
+  if(n<18 || n>=92 || flat(n+3) || flat(220-n)) return null;
+  const w=bitmap.width,h=bitmap.height;
+  const pad=Math.round(n*(wide?w:h)/224);
+  return wide ? [pad,0,w-2*pad,h] : [0,pad,w,h-2*pad];
+}
+// Recheck a small view with its own scene and object verification.
+async function foreground(data,inset=null) {
+  const {bitmap}=data, w=bitmap.width,h=bitmap.height;
+  const side=Math.floor(.68*Math.min(w,h));
+  if(!frame || side<64 || cancelled) return;
+  const [x,y,rw,rh]=inset || [Math.floor(.5*(w-side)),Math.floor(.70*(h-side)),side,side];
+  crop.drawImage(bitmap,x,y,rw,rh,0,0,224,224);
+  const [present,bird]=await appearance(crop.getImageData(0,0,224,224).data);
+  if(present<.20 || cancelled) return;
+  const ratio=size/Math.max(rw,rh), width=Math.round(rw*ratio),height=Math.round(rh*ratio);
+  const left=Math.floor((size-width)/2),top=Math.floor((size-height)/2);
+  drawing.resetTransform();
+  drawing.fillStyle="#727272";
+  drawing.fillRect(0,0,size,size);
+  drawing.drawImage(bitmap,x,y,rw,rh,left,top,width,height);
+  const rows=await detect(base,drawing.getImageData(0,0,size,size).data,{width,height,left,top});
+  const preview=[];
+  for(const b of rows.filter(b=>plausible(b,bird)).slice(0,3)) {
+    if(await interrupted()) return;
+    if(b.x<.01 || b.y<.01 || b.x+b.w>.99 || b.y+b.h>.99) continue;
+    b.x=(x+b.x*rw)/w; b.y=(y+b.y*rh)/h;
+    b.w*=rw/w; b.h*=rh/h;
+    b.cx=b.x+b.w/2; b.cy=b.y+b.h/2;
+    if(await checkHint(b,bitmap,bird)) preview.push(b);
+  }
+  if(preview.length && !cancelled) self.postMessage({preview,frame,foreground:true,checkedHints:true});
+}
+// An independent worker checks the newest image during slow full scans.
 async function quickView(data) {
   prepare(data);
   const [present,bird]=await appearance(data.scene);
@@ -610,10 +686,8 @@ async function quickView(data) {
     }
   } else candidates=await detect(base,data.pixels,data);
   const outlines=[];
-  for(const box of candidates.filter(b=>b.egg ? b.score>=.72 : bird>=0 && b.score>=.50).slice(0,6)) {
-    const v=await inspect(box,data.bitmap);
-    if(box.egg ? v.object>.20 && v.egg>(bird>0?.5:.3) : v.object>.15 && v.egg<.35)
-      outlines.push(box);
+  for(const box of candidates.filter(b=>plausible(b,bird)).slice(0,4)) {
+    if(await checkHint(box,data.bitmap,bird)) outlines.push(box);
   }
   return outlines;
 }
@@ -664,7 +738,7 @@ function setupFusion(bytes) {
       bytes=null;
       return openModel("model5",weights);
     },
-    prepare,appearance,recoverBirds,live,primary:d=>detect(base,d.pixels,d),
+    prepare,appearance,recoverBirds,live,firstLook,foreground,primary:d=>detect(base,d.pixels,d),
     cageView:d=>detect(cage,d.pixels,d),
     primaryAhead:({pixels,left,top,width,height})=>helper &&
       offload({op:"primary",pixels,layout:{left,top,width,height}}),
@@ -715,6 +789,14 @@ self.onmessage=async ({data})=>{
         self.postMessage({...ready,buffers:{model,check}},[model,check]);
       } else self.postMessage(ready);
     } else {
+      if(data.foreground && data.moving) {
+        if(!data.pixels) prepare(data);
+        const inset=insetPicture(data);
+        if(inset) {
+          data.foreground=false;
+          await foreground(data,inset);
+        }
+      }
       const boxes=fusion ? (await fusion.evaluate(data)).boxes : await evaluate(data);
       self.postMessage(cancelled ? {skipped:true} : {boxes});
     }

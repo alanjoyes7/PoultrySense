@@ -307,7 +307,10 @@ try:
           testFeed.width=320; testFeed.height=240;
           const ctx=testFeed.getContext('2d');
           window.shade='black';
-          function draw() {ctx.fillStyle=shade; ctx.fillRect(0,0,320,240);}
+          function draw() {
+            ctx.fillStyle=shade; ctx.fillRect(0,0,320,240);
+            if(window.corner){ctx.fillStyle="white";ctx.fillRect(293,218,25,20);}
+          }
           draw();
           window.drawTimer=setInterval(draw,60);
           navigator.mediaDevices.getUserMedia=async()=>testFeed.captureStream(15);
@@ -370,8 +373,9 @@ try:
               }
               if(packet.quick) {
                 window.requests++;
+                window.requestTime=performance.now();
                 window.outline=()=>send({outlines:[
-                  {x:.1,y:.1,cx:.2,cy:.2,w:.2,h:.2,score:.99,egg:true}]});
+                  {x:.9,y:.9,cx:.94,cy:.94,w:.08,h:.08,score:.55,egg:true}]});
               } else if(packet.frame===1) {
                 window.firstDone=()=>send({boxes:[]});
               } else if(packet.frame===2) {
@@ -391,16 +395,19 @@ try:
         live()
         assert "Last 1 · Median" in page.locator("#scan-summary").text_content()
         page.wait_for_function("()=>!!window.secondDone")
-        page.evaluate("window.shade='rgb(24,24,24)'")
+        # A change under 1% of the camera view must wake the preview.
+        page.evaluate("window.changedAt=performance.now();window.corner=true")
         page.wait_for_function("()=>window.requests===1")
+        print("Corner to preview dispatch (ms)",page.evaluate("requestTime-changedAt"))
         page.wait_for_timeout(335)
         assert page.evaluate("window.requests===1")
         page.evaluate("outline()")
         assert page.evaluate("""() => {
           const ctx=document.querySelector('#preview').getContext('2d');
-          return ctx.getImageData(0,0,110,88).data.some(v=>v!==0);
+          return ctx.getImageData(370,273,46,39).data.some(v=>v!==0);
         }""")
         assert "Eggs 0" in page.locator("#camera-status").inner_text()
+        page.evaluate("window.corner=false;window.shade='rgb(24,24,24)'")
         page.wait_for_function("()=>window.requests===2")
         page.evaluate("window.shade='rgb(45,45,45)';secondDone()")
         page.wait_for_function("()=>window.nextStarted")
