@@ -99,6 +99,13 @@ try:
         guest.get_by_text("Start camera", exact=True).wait_for()
         assert not guest.locator("#production").is_visible()
         assert not guest.locator("#sync-counts").is_visible()
+        guest.evaluate(Path(__file__).with_name("practice_camera.js").read_text(encoding="utf8"))
+        guest.locator("#camera-toggle").click()
+        guest.locator("#watch summary").click(timeout=15000)
+        assert guest.locator('button[data-tool="save"]').is_hidden()
+        assert guest.locator("#activity-options").is_visible()
+        assert guest.locator("#monitor-birds").is_disabled()
+        guest.locator("#camera-toggle").click()
         headers = {"Authorization": "Bearer " + token}
         assert guest.request.get(url+"/api/mobile/model",headers=headers).status == 200
         for endpoint in ("state","guests","production"):

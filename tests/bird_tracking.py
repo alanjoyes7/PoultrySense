@@ -125,6 +125,26 @@ try:
         assert page.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")
         page.locator("button[value=no_egg]").click()
         page.locator("dialog").wait_for(state="hidden")
+        page.locator("[data-page=Flock]").click()
+        page.locator("[data-filter=gaps]").click()
+        assert page.locator(".daily-review li").count() == 2
+        h01 = page.locator(".daily-review li").filter(has_text="H01").inner_text()
+        assert "Missing movement" in h01 and "10 g feed" in h01 and "0 eggs" in h01
+        assert "a laying check" not in h01
+        page.locator("[data-filter=check]").click()
+        page.get_by_text("No current flags", exact=False).wait_for()
+        # Simulate an alert in memory only, then restore from the disposable farm.
+        page.evaluate("""() => {
+          Object.assign(farm.hens.find(h=>h.tag==='H02'), {status:"Inspect",reason:"Review movement"});
+          render();
+        }""")
+        assert page.locator(".daily-review li").count() == 1
+        page.get_by_text("Review movement", exact=True).wait_for()
+        page.locator("[data-filter=all]").click()
+        assert "H02" in page.locator(".daily-review li").first.inner_text()
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.evaluate("refresh()")
+        page.locator("[data-page=Overview]").click()
         page.locator("#camera-toggle").click()
         page.locator("#watch summary").click()
         page.locator("#monitor-birds").check()
@@ -141,6 +161,9 @@ try:
             assert tags == {"H01", "H02"}, tags
             assert db.execute("SELECT count(*) FROM egg_log").fetchone()[0] == 0
         page.locator("#camera-toggle").click()
+        page.locator("#watch summary").click()
+        assert page.locator("#actions-save").is_visible()
+        assert page.locator("#camera-tabs").is_hidden()
         assert not errors, errors
         browser.close()
         print("Marker, manual link, motion, crossing, re-entry and nest review checks passed")

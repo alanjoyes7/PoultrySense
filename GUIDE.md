@@ -73,14 +73,14 @@ The local pilot used batch 8, 416-pixel inputs and a maximum of 22 epochs. Epoch
 | --- | --- | --- |
 | Browser preview, default | Birds ≥ 36%, eggs ≥ 60% | Nothing from the camera |
 | Owner with Save nest counts enabled | Normal detections and save status | Stable observations and eligible increases |
-| Owner with Save individual activity enabled | Numbered tracks, linked identities and movement summaries | Individual activity for linked birds only |
+| Owner with Save bird activity enabled | Numbered tracks, linked identities and movement summaries | Individual activity for linked birds only |
 | Camera pass | Private preview | No permission to write farm data |
 | Python server started with `--camera` | Local video with temporary bird IDs | Its own reporting logic saves stable counts automatically |
 | Standalone `vision/monitor.py` | Python preview | Only sends observations with `--publish` |
 
 ### A counting experiment
 
-Start with a balance of zero, no previous production today and an unpaused nest. Use the **owner** account, open **Monitoring options** and turn on **Save nest counts**. Each row assumes a stable reading or a confirmed action.
+Start with a balance of zero, no previous production today and an unpaused nest. Use the **owner** account, open **Camera tools → Save** and turn on **Save nest counts**. Each row assumes a stable reading or a confirmed action.
 
 | What happens | Visible eggs | In nest | Estimated today | Collected today |
 | --- | ---: | ---: | ---: | ---: |
@@ -166,11 +166,11 @@ Further reading from Ultralytics includes [YOLO11 models](https://docs.ultralyti
 
 ### Camera controls
 
-The temporary **Balanced** detector runs on this device for live cameras, videos and photos. Look for **Trial** beside the counts. It takes closer views when eggs are grouped or small birds overlap. Allow about 63 MB for the first model download. A **Basic fallback** notice means the registered model is running alone. [How the detector works and validation results](docs/COMBINED_TRIAL.md) · [Project file guide](docs/FILE_GUIDE.md)
+The temporary **Balanced** detector runs on this device for live cameras, videos and photos. It takes closer views when eggs are grouped or small birds overlap. Allow about 63 MB for the first model download. A **Basic fallback** notice means the registered model is running alone. [How the detector works and validation results](docs/COMBINED_TRIAL.md) · [Project file guide](docs/FILE_GUIDE.md)
 
 #### Two-minute phone check
 
-1. Open the [dashboard](https://poultrysense.onrender.com/dashboard) in Chrome or Safari. Refresh once and sign in. Tap **Start camera**, allow access and wait for **Live · Birds … · Eggs … · Trial**. Keep the camera tab visible. Switching away stops a live camera.
+1. Open the [dashboard](https://poultrysense.onrender.com/dashboard) in Chrome or Safari. Refresh once and sign in. Tap **Start camera**, allow access and wait for **Live · Birds … · Eggs …**. Keep the camera tab visible. Switching away stops a live camera.
 2. Leave both saving options off. Try a plain table with no birds or eggs, then five eggs. Clear any existing nest selection. Hold the phone still for 5–10 seconds per view. A box appears after a successful check. Waiting longer cannot force a failed detection.
 3. Point the rear camera at a fixed view with a known number of birds. Compare separated birds with a naturally crowded group. Count missing boxes and extra boxes separately. A correct total can hide a missed bird and a duplicate.
 4. If something looks wrong, use **Open photo or video** to check a local image of the same view. Note your phone model, browser, actual count, displayed count, and whether the preview or just the boxes lagged. Record a private clip separately if you want to investigate a miss. The dashboard does not record the camera video.
@@ -185,12 +185,12 @@ The temporary **Balanced** detector runs on this device for live cameras, videos
 | --- | --- |
 | **Start camera / Stop camera** | Start or release the camera on your current device. **Switch camera** changes between front and rear and starts a fresh preview. |
 | **Open photo or video** | Check a local JPG, PNG or WebP up to 24 MiB, or a playable video. Try H.264 MP4 for compatibility. Neither option uploads the file or updates the farm. Videos start paused. |
-| **Monitoring options** | Open after starting the camera to mark areas, inspect behaviour estimates and optionally save records as the owner. Videos offer **Activity & zones** without saving to the farm. |
-| **Mark area** | Choose Nest, Feeder or Water, then drag on the image. Nest limits egg counting. The other two areas help estimate visits. Keep the camera fixed. **Clear nest** and **Clear stations** appear after drawing. |
-| **Save nest counts** | Record stable counts from one fixed nest camera. Leave off when testing. |
-| **Save individual activity** | Log movement for registered birds after linking tracks or identifying their markers. [Identification steps](#track-individual-birds) |
-| **Save CSV** | Download the current session's estimated seconds by track, segment and optional tag. Use **Last session** to export after stopping. Export before replaying or opening another source. |
-| **My flock** | Register birds or open a bird's name to review movement, feeding and laying, manage a marker or remove the record. Removal requires confirmation. |
+| **Camera tools** | Leave closed for normal detection. **Setup** has sideways video correction and check times. **Video tools** also offers half-second review while paused. Files and camera passes have no farm saving controls. |
+| **Areas → Mark area** | Choose Nest, Feeder or Water, then drag on the image. Nest limits egg counting. The other two areas help estimate visits. Keep the camera fixed. **Clear nest** and **Clear stations** appear after drawing. Redrawing or clearing the nest switches nest saving off. |
+| **Save → Save nest counts** | Record stable counts from one fixed nest camera. Leave off when testing. |
+| **Save → Save bird activity** | Log movement for registered birds after linking tracks or identifying their markers. [Identification steps](#track-individual-birds) |
+| **Activity → Download CSV** | Download the current session's estimated seconds by track, segment and optional tag. Use **Last session** to export after stopping. Export before replaying or opening another source. |
+| **My flock** | **Check now** lists Inspect and Watch warnings. **Missing data** lists gaps in recent movement, weighed feed or laying checks. A bird can appear in both lists. Register birds or open a bird's name to review movement, feeding and laying, manage a marker or remove the record. Removal requires confirmation. |
 
 [QuailWatch](static/quail.js) estimates walking from a shift of about a third of a box length over 0.8–1.8 seconds. Five seconds with little movement away from stations suggests resting. Small movements after at least two seconds near a marked station suggest eating or drinking. Approaching a tray, standing still or detector jitter can be misleading. “Apart” requires another visible track and more than three box lengths of separation for ten seconds. For two birds, both may be apart. This does not show which one withdrew. Separation seconds can overlap another action. Unknown intervals and gaps cannot be interpreted as disease. Compare manual observations with several minutes of steady footage before relying on any indication.
 
@@ -215,7 +215,7 @@ Practice replaces camera input and YOLO detections with drawings and known boxes
 
 Use the automatic trial on the dashboard. Model1 remains the registered fallback. Check whether the dashboard can follow a known bird across multiple observations. Use a separate local farm for simulated records. Do not create fake events in production.
 
-1. **Identity and movement.** Start with a single identifiable quail and a fixed camera. Register a tag such as Q01. Link the visible track or use a verified visual marker. Open **Monitoring options** and enable **Save individual activity**. Compare a few minutes of the bird's actual motion with the timeline. Let it leave the frame naturally. A lost identity or a stopped camera should create a gap, never hours of inferred inactivity. Recheck the link on return.
+1. **Identity and movement.** Start with a single identifiable quail and a fixed camera. Register a tag such as Q01. Open **Camera tools → Save** and enable **Save bird activity**. Link the visible track or use a verified visual marker. Compare a few minutes of the bird's actual motion with the timeline. Let it leave the frame naturally. A lost identity or a stopped camera should create a gap, never hours of inferred inactivity. Recheck the link on return.
 2. **Feeding.** If you have a kitchen scale and can observe one unambiguous visit, record before, after and external spill weights in **Weigh visit**. If measurement is unavailable leave intake unknown. The camera cannot weigh feed.
 3. **Laying.** Record confirmed eggs for that bird only with reliable attribution. Confirm zero only after an actual check. A nest count by itself cannot identify the layer.
 4. **Review a week of observations.** On day eight, compare the previous seven complete days. Record identity losses, false alerts, missed visits and missing data. Treat an alert as a request to inspect the bird. No disease diagnosis has been validated.
@@ -227,7 +227,7 @@ Use the normal **browser camera** on the hosted site or the local `start.py` das
 
 1. In **My flock → Register bird**, give the bird a name and a unique tag such as `H01`. For a weighing station use the [RFID reader code](#measure-individual-food-intake). The tag is a database ID. It can be used without an RFID reader.
 2. **With a marker** choose a unique number from 0 to 49. Open the bird’s name and choose **Download marker**. The SVG uses OpenCV ArUco 4×4, with a white border. For an existing bird, enter a number and press **Save marker** first. To test, show the code inside one detected bird box on a printed photograph. Keep it clear, flat and large enough to read. Ask a qualified poultry professional about suitable identification for live birds before field use.
-3. **Without a marker** leave the field empty. In **Overview → Start camera** open **Monitoring options** and turn on **Save individual activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again.
+3. **Without a marker** leave the field empty. In **Overview → Start camera** open **Camera tools → Save** and turn on **Save bird activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again.
 4. With saving enabled, automatic identification requires two matching marker scans in a single bird box. A duplicate marker, overlapping birds or a missing track can interrupt monitoring. The same visible marker can restore identity after re-entry. No appearance model has been trained to recognize an unmarked bird across sessions.
 5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends a movement summary to the owner’s farm. Frames and trajectories stay in the browser. **Save nest counts** controls the separate nest ledger. Opening a local file disables both kinds of saving. Guests cannot save.
 6. Tap the bird’s name for recent movement, comparable activity windows and eight dates of laying records in Indian Standard Time. **Record confirmed egg** adds one individual record. **Confirm no egg today** is for a checked day with no egg. A dash means unknown. If two birds share a nest, leave the layer unknown unless you can independently confirm it.
@@ -380,7 +380,7 @@ Check the licence and annotation format before use. Keep source and attribution 
 
 ### Record production
 
-- Open **Monitoring options**, fix the camera above **one** nest and start with an empty view. Drag a rectangle around the nest or choose **Clear nest** after drawing. The egg centre must lie inside the box.
+- Open **Camera tools → Areas**, fix the camera above **one** nest and start with an empty view. Drag a rectangle around the nest or choose **Clear nest** after drawing. The egg centre must lie inside the box.
 - Enable **Save nest counts** on one device only. Multiple people can preview, but simultaneous writers share a single ledger. The browser requires at least four consistent observations spanning two seconds. The normal thresholds are 60% for eggs and 36% for birds.
 - If the visible count goes from 0 to 2, the ledger adds 2. If one egg is covered and then reappears, the balance remains 2. A new high of 3 adds 1. An underestimated or inflated count can still make the ledger wrong.
 - Remove all the eggs and tap **Collect eggs**. The collection reduces the nest balance and keeps today's production. Leave the empty nest visible until counting resumes. **Undo last increase** corrects a false increase.

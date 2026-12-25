@@ -41,10 +41,19 @@ function browserCamera(panel, canvas, status, button) {
   const zoneNote = panel.querySelector("#zone-note");
   const clearStations = panel.querySelector("#clear-stations");
   const clearNest = panel.querySelector("#full-frame");
+  const tabs = [...panel.querySelectorAll("#camera-tabs button")];
+  function selectTool(name) {
+    panel.dataset.tool = name;
+    for (const tab of tabs) {
+      const selected = tab.dataset.tool === name;
+      tab.setAttribute("aria-pressed", String(selected));
+      panel.querySelector("#" + tab.getAttribute("aria-controls")).hidden = !selected;
+    }
+    zoneNote.parentElement.hidden = !current || !summary.open || name !== "areas";
+  }
+  for (const tab of tabs) tab.onclick = () => selectTool(tab.dataset.tool);
   summary.ontoggle = () => {
-    if (!current) return;
-    zoneNote.parentElement.hidden = !summary.open && clearNest.hidden && clearStations.hidden;
-    if (!summary.open) watch.zone.value = "nest";
+    if (current) selectTool(panel.dataset.tool);
   };
   open.onclick = () => clip.click();
   clip.onchange = () => {
@@ -163,7 +172,7 @@ function browserCamera(panel, canvas, status, button) {
     linkPanel.hidden = !monitoring.checked;
     results.textContent = "";
     suggestion.hidden = true;
-    feedback.textContent = "Activity saves after 30 seconds of continuous identification.";
+    feedback.textContent = "";
     number.replaceChildren();
     bird.replaceChildren();
   }
@@ -303,7 +312,10 @@ function browserCamera(panel, canvas, status, button) {
     pause.hidden = true;
     elapsed.textContent = "";
     flip.hidden = true;
+    gap.hidden = true;
     tools.hidden = true;
+    selectTool("activity");
+    delete panel.dataset.engine;
     resetTiming(run);
     scanState.hidden=angle.hidden=turnNote.hidden=true;
     zoneNote.parentElement.hidden = true;
@@ -344,10 +356,13 @@ function browserCamera(panel, canvas, status, button) {
       throw Error("Drag a larger box around the nest.");
     region = bounds;
     clearNest.hidden = !bounds.length;
-    if (current) zoneNote.parentElement.hidden = !summary.open && clearNest.hidden && clearStations.hidden;
+    const paused = sync.checked;
+    sync.checked = false;
     nestVisit = new NestVisit();
     suggestion.hidden = true;
     reset();
+    if (paused) note.textContent = "Nest saving paused after area change." +
+      (monitoring.checked ? " Linked activity is still on." : " Turn it back on under Save.");
     redraw();
   }
   flip.onclick = () => {
@@ -509,9 +524,8 @@ function browserCamera(panel, canvas, status, button) {
   }
   function scanFeedback(run) {
     if(run.photo || !run.combined) return;
-    const engine=run.gpu ? "GPU" : "CPU";
     const elapsed=performance.now()-run.started;
-    let msg=run.lastTime ? "Last check "+run.lastTime : "Checking";
+    let msg=run.lastTime ? "Only solid boxes count" : "Checking";
     if(run.stale) msg="View changed";
     else if(run.layer?.overlap) msg="Check overlapping birds";
     else if(run.busy && (elapsed>=1000 || run.estimate)) {
@@ -521,8 +535,7 @@ function browserCamera(panel, canvas, status, button) {
         oldCount ? "Updating last count" : "Checking";
       msg=label+(elapsed>=1000 ? " · "+Math.floor(elapsed/1000)+"s" : "");
     }
-    const text=engine+" · "+msg;
-    if(scanState.textContent!==text) scanState.textContent=text;
+    if(scanState.textContent!==msg) scanState.textContent=msg;
   }
   function follow(item,ref,now) {
     const b=item.box;
@@ -866,8 +879,9 @@ function browserCamera(panel, canvas, status, button) {
       if(hidden) continue;
       if(run.layer.compact && box.egg) {markEgg(item,true); continue;}
       const x=(box.x+dx/side)*width, y=(box.y+dy/side)*height;
+      const action = t?.estimate?.replace(/^Uncertain( · )?/, "");
       const label = (box.egg ? "Egg " : run.photo ? "Bird " : (t.tag || "#" + t.id) + " ") +
-        Math.round(box.score * 100) + "%" + (t?.estimate ? " · " + t.estimate : "");
+        Math.round(box.score * 100) + "%" + (action ? " · " + action : "");
       if (t && t.trail.length > 1) {
         context.beginPath();
         context.strokeStyle = "#fff9";
@@ -937,7 +951,7 @@ function browserCamera(panel, canvas, status, button) {
     if(preview) return;
     const source = run.photo ? "Photo" : run.file ? "Video" : "Live";
     status.textContent = source + " · Birds " + birds + " · Eggs " + eggs +
-      (run.combined ? " · Trial" : " · Basic fallback")+(run.photo && run.gpu ? " · GPU" : "");
+      (run.combined ? "" : " · Basic fallback");
     if (!run.file && monitoring.checked && !gesture) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
       if (tag) {
@@ -986,7 +1000,7 @@ function browserCamera(panel, canvas, status, button) {
     turn.disabled=false;
     turn.value="0";
     const run = (current = { video, photo:isPhoto, frame:0, turn:0, controller: new AbortController() });
-    summary.querySelector("summary").textContent = file ? "Activity & zones" : "Monitoring options";
+    summary.querySelector("summary").textContent = file ? "Video tools" : "Camera tools";
     button.textContent = "Stop camera";
     status.textContent = "Allow camera access on this device…";
     try {
@@ -1086,6 +1100,7 @@ function browserCamera(panel, canvas, status, button) {
       function launch(combined,buffers,gpu=false,sample=null,cpuTiming=null) {
         if (current !== run) return;
         run.combined = combined;
+        panel.dataset.engine = combined ? "balanced" : "basic";
         run.gpu = gpu;
         run.deep = combined && isPhoto;
         if(sample) status.textContent=gpu ? "Checking GPU speed · 2 of 2…" : "Checking CPU speed · 1 of 2…";
@@ -1164,11 +1179,11 @@ function browserCamera(panel, canvas, status, button) {
               run.previewWeights={previewModel:data.buffers.model,check:data.buffers.check};
             processorNote.hidden=!combined;
             if(combined) processorNote.textContent=cameraProcessor.describe(run.plan);
-            if (run.photo) status.textContent = run.deep ? "Checking photo · Trial…" : "Checking photo…";
+            if (run.photo) status.textContent = "Checking photo…";
             else status.textContent="Checking first frame…";
             outlineHelp.hidden=!combined;
             angle.hidden=turnNote.hidden=scanState.hidden=!combined || run.photo;
-            scanState.textContent=combined ? (gpu?"GPU":"CPU")+" · Checking" : "";
+            scanState.textContent=combined ? "Checking" : "";
             resetTiming(run);
             return capture(run);
           }
@@ -1189,7 +1204,9 @@ function browserCamera(panel, canvas, status, button) {
           if (!run.showing) {
             run.showing = true;
             summary.hidden = tools.hidden = run.photo;
-            panel.querySelector("#bird-options").hidden = !!farm?.guest || !!run.file;
+            const canSave = !farm?.guest && !run.file;
+            panel.querySelector('[data-tool="save"]').hidden = !canSave;
+            selectTool(canSave ? "save" : run.file ? "setup" : "activity");
             flip.hidden = !!run.file;
             if (run.file && !run.photo) {
               pause.hidden = false;

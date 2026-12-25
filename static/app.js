@@ -190,7 +190,57 @@ function birdDetails(h) {
     '<button type="button" class="remove" data-remove="' + h.tag + '">Remove bird</button></div>';
 }
 
+let flockFilter = "all";
+function observationGaps(h) {
+  const gaps = [];
+  if (h.recent_activity == null) gaps.push("movement in the last 90 seconds");
+  if (h.intake_g == null) gaps.push("weighed feed in 24 hours");
+  if (!h.laying_checked_24h) gaps.push("a laying check in 24 hours");
+  return gaps;
+}
+function dailyReview() {
+  const rank = {Inspect:0, Watch:1, Unseen:2, Learning:3, Normal:4};
+  const birds = [...farm.hens].sort((a,b) => rank[a.status] - rank[b.status]);
+  const groups = {
+    all: birds,
+    check: birds.filter(h => ["Inspect","Watch"].includes(h.status)),
+    gaps: birds.filter(h => observationGaps(h).length),
+  };
+  const labels = {all:"All", check:"Check now", gaps:"Missing data"};
+  const filters = Object.entries(groups).map(([key, group]) =>
+    '<button type="button" data-filter="' + key + '" aria-pressed="' + (key === flockFilter) +
+    '">' + labels[key] + ' (' + group.length + ')</button>').join("");
+  const hint = {
+    all:"Open a bird to review its history or record a check. Birds needing attention appear first.",
+    check:"Check each flagged bird and verify its records. These warnings cannot diagnose disease.",
+    gaps:"These observations are missing. Leave unknown values blank. Only confirm zero eggs after checking the full day.",
+  };
+  const cards = groups[flockFilter].map(h => {
+    const gaps = observationGaps(h);
+    const detail = flockFilter === "gaps" ? "Missing " + gaps.join(", ") + "." :
+      h.status === "Unseen" ? "Check the camera view and confirm this bird’s identity." :
+      h.status === "Learning" ? "Still learning this bird’s routine." : h.reason;
+    const stats = [
+      h.recent_activity == null ? "No recent movement sample" : h.recent_activity + "% moving",
+      h.visits + (h.visits === 1 ? " feeder read" : " feeder reads") + " in 6h",
+      h.intake_g == null ? "Feed unknown" : h.intake_g + " g feed",
+      !h.laying_checked_24h ? "Eggs unknown" : h.eggs + (h.eggs === 1 ? " egg" : " eggs"),
+    ];
+    return '<li><div class="row"><button class="link" data-hen="' + esc(h.tag) + '">' +
+      esc(h.name) + ' · ' + esc(h.tag) + (h.marker == null ? '' : ' · M' + h.marker) + '</button><span class="chip ' + esc(h.status) + '">' +
+      esc(h.status) + '</span></div><p>' + esc(detail) + '</p><small>' +
+      esc(stats.join(" · ")) + '</small></li>';
+  }).join("");
+  return '<div class="flock-filters" role="group" aria-label="Bird review">' + filters +
+    '</div><p>' + hint[flockFilter] + '</p>' +
+    (cards ? '<ul class="daily-review">' + cards + '</ul><small>Latest movement sample within 90 seconds · Weighed feed and confirmed laying over 24 hours</small>' :
+      '<p class="empty">' + (flockFilter === "check" ? "No current flags. Check for missing data too." :
+        "Each bird has recent observations for all three measures.") + '</p>');
+}
 function flock() {
+  if (page === "Flock" && farm.hens.length)
+    return '<section class="panel section"><div class="row"><h2>Daily review</h2><button class="link" data-add>+ Register bird</button></div>' +
+      dailyReview() + '</section>';
   return (
     '<section class="panel section"><div class="row"><h2>Individual birds</h2><button class="link" data-add>+ Register bird</button></div><p>Feeder reads over 6 hours · Measured feed and confirmed eggs over 24 hours · — means unmeasured</p>' +
     (farm.hens.length
@@ -340,7 +390,9 @@ function render() {
       (farm.sharing_available ? '<section class="panel section" id="sharing"><h2>Photo and video contributions</h2><div id="share-controls">Checking link…</div></section>' : '') +
       '<section class="panel section"><h2>Reset farm</h2><p>Erase hens, events, readings, egg history and the nest balance. Restore default alert limits. Your login, models, videos and training dataset stay intact.</p><button class="remove" data-reset>Reset farm records</button></section>' +
       "<button data-logout>Sign out</button>";
+  const focusFilter = document.activeElement.dataset.filter;
   content.innerHTML = html;
+  if (focusFilter) $(".flock-filters [aria-pressed=true]")?.focus({preventScroll:true});
   if ($("#sharing")) showSharing();
   if ($("#inbox")) showInbox($("#inbox"));
 }
@@ -485,7 +537,13 @@ document.addEventListener("click", async (e) => {
     } finally { b.disabled = false; }
     return;
   }
+  if (d.filter && page === "Flock") {
+    flockFilter = d.filter;
+    render();
+    return;
+  }
   if (d.page) {
+    flockFilter = "all";
     page = d.page;
     render();
     window.scrollTo(0,0);

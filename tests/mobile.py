@@ -94,6 +94,8 @@ try:
             page.locator("#watch summary").click()
             assert page.locator("#check-time").inner_text().startswith("Last check took ")
             assert page.locator("#outline-help").is_visible()
+            assert page.locator('button[data-tool="save"]').is_hidden()
+            page.locator('button[data-tool="areas"]').click()
             page.locator("#draw-target").select_option("Feeder")
             page.locator("#preview").drag_to(page.locator("#preview"),
                 source_position={"x":12,"y":12},target_position={"x":80,"y":80})
@@ -128,6 +130,7 @@ try:
             paused_checks = page.evaluate("window.timing.checks")
             page.wait_for_timeout(650)
             assert page.evaluate("window.timing.checks") == paused_checks
+            page.locator('button[data-tool="setup"]').click()
             page.locator("#step-review").check()
             page.evaluate("""() => {
               const video=document.querySelector(".feed video");
@@ -159,6 +162,7 @@ try:
             assert page.locator("#pause-clip").inner_text() == "Resume"
             assert page.evaluate("document.querySelector('.feed video').paused")
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            page.locator('button[data-tool="activity"]').click()
             print(page.locator("#actions-now").inner_text()[:350])
             with page.expect_download() as dl:
                 page.locator("#actions-save").click()
@@ -174,6 +178,7 @@ try:
             page.locator("#pause-clip").click()
             page.wait_for_function("()=>document.querySelector('#pause-clip').textContent==='Replay'")
             page.wait_for_function("()=>document.querySelector('#camera-status').textContent.startsWith('Video ·')")
+            page.locator('button[data-tool="setup"]').click()
             page.locator("#step-review").check()
             page.locator("#pause-clip").click()
             page.wait_for_function("""()=>document.querySelector('.feed video').currentTime<1 &&
@@ -202,10 +207,11 @@ try:
             page.locator("#camera").screenshot(path=os.environ["WATCH_CAPTURE"])
         status = page.locator("#camera-status").inner_text()
         assert "Birds " in status and "Eggs " in status
+        balanced = page.locator("#camera").get_attribute("data-engine") == "balanced"
         expected = {"combined/balanced"}
         if app.model_store.local_info()["sha256"] == "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db":
             expected.update({"combined/verify", "combined/cage", "combined/model3"})
-            assert "Trial" in status and "fallback" not in status
+            assert balanced and "fallback" not in status
         else:
             expected.add("model")
             assert "Basic fallback" in status
@@ -218,9 +224,15 @@ try:
         page.locator("#flip").click()
         live()
         if os.environ.get("EXPECTED_EGGS"):
-            assert "Eggs " + os.environ["EXPECTED_EGGS"] + " · Trial" in page.locator("#camera-status").inner_text()
+            assert "Eggs " + os.environ["EXPECTED_EGGS"] in page.locator("#camera-status").inner_text()
         page.locator("#watch summary").click()
-        if "Trial" in status:
+        assert page.locator("#sync-counts").is_visible()
+        assert not page.locator("#sync-counts").is_checked()
+        assert page.locator("#draw-target").is_hidden()
+        page.locator("#preview").drag_to(page.locator("#preview"),
+            source_position={"x":12,"y":12},target_position={"x":90,"y":90})
+        page.locator('button[data-tool="setup"]').click()
+        if balanced:
             if automatic:
                 result=page.evaluate("JSON.parse(localStorage.getItem('poultrysense.camera.speed.v1'))")
                 assert result and not result["failed"],result
@@ -234,10 +246,16 @@ try:
                 assert "WebGPU is unavailable" in page.locator("#processor-note").inner_text()
                 assert page.evaluate("benchmarks") == []
                 assert not any("jsep" in url for url in runtime_requests)
+        page.locator('button[data-tool="areas"]').click()
         assert page.locator("#full-frame").is_hidden()
         page.locator("#preview").drag_to(page.locator("#preview"),
             source_position={"x":12,"y":12},target_position={"x":90,"y":90})
+        page.locator('button[data-tool="save"]').click()
+        page.locator("#sync-counts").check()
+        page.locator('button[data-tool="areas"]').click()
         page.locator("#full-frame").click()
+        assert not page.locator("#sync-counts").is_checked()
+        page.locator('button[data-tool="save"]').click()
         assert page.locator("#full-frame").is_hidden()
         page.locator("#sync-counts").check()
         page.get_by_text("Saved to farm",exact=False).wait_for()
@@ -245,7 +263,7 @@ try:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]>=2
             if os.environ.get("EGG_FRAME"):
                 assert db.execute("SELECT balance FROM nest").fetchone()[0]>0
-        if "Trial" in status and automatic:
+        if balanced and automatic:
             # Force a known prior GPU success, then simulate runtime loss.
             page.locator("#camera-toggle").click()
             page.evaluate("""() => {
@@ -258,8 +276,9 @@ try:
             page.route("**/ort.webgpu.min.mjs",lambda r:r.abort())
             page.locator("#camera-toggle").click()
             live()
-            assert "Trial" in page.locator("#camera-status").inner_text()
+            assert page.locator("#camera").get_attribute("data-engine") == "balanced"
             page.locator("#watch summary").click()
+            page.locator('button[data-tool="setup"]').click()
             assert "CPU" in page.locator("#check-time").inner_text()
             assert "GPU check failed" in page.locator("#processor-note").inner_text()
             assert not page.locator("#sync-counts").is_checked()
@@ -424,6 +443,7 @@ try:
         live()
         page.locator("#watch summary").click()
         page.locator("#sync-counts").check()
+        page.locator('button[data-tool="setup"]').click()
         for direction,x,y in [("-1",.7,.2),("1",.3,.8)]:
             page.locator("#detection-turn").select_option(direction)
             page.wait_for_function("()=>document.querySelector('#scan-state').textContent.includes('12 possible eggs')")

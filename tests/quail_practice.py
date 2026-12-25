@@ -115,6 +115,13 @@ def practice(app, check):
                     results.get_by_text("0 of 2 linked", exact=False).wait_for()
                     page.get_by_role("button", name="Empty", exact=True).click()
                     results.get_by_text("0 of 0 linked", exact=False).wait_for()
+                    page.locator("[data-page=Flock]").click()
+                    page.locator("[data-filter=check]").click()
+                    assert page.locator(".daily-review [data-hen]").count() == 1
+                    assert page.locator("[data-hen=Q01]").is_visible()
+                    page.locator("[data-filter=gaps]").click()
+                    assert page.locator("[data-hen=Q03]").is_visible()
+                    page.locator("[data-filter=all]").click()
                     for tag, expected in [
                         ("Q01", "Inspect"),
                         ("Q02", "In range"),

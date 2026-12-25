@@ -20,11 +20,13 @@
 
 Choose **Start camera** or **Open photo or video**. The combined detector checks birds and eggs automatically. Camera previews and local files stay on your device. [Camera controls →](GUIDE.md#camera-controls)
 
-The app [chooses CPU or GPU automatically](docs/COMBINED_TRIAL.md#automatic-acceleration). Open **Monitoring options** to see the selected processor and the duration of the last check.
+Leave **Camera tools** closed for normal use. Open **Areas** to mark a nest, **Save** to log stable counts or linked bird movement, and **Activity** to download estimates. **Setup** handles sideways footage and shows the [automatic CPU or GPU choice](docs/COMBINED_TRIAL.md#automatic-acceleration).
 
-For a crowded recording, pause it and open **Activity & zones**. Enable **Review every 0.5 seconds**, then press **Play** or **Resume**. Each check finishes before the clip advances. Use **Save CSV** before replaying to keep the activity estimates. This review leaves farm records unchanged.
+For a crowded recording, pause it and choose **Video tools → Setup → Review every 0.5 seconds**. Each check finishes before playback advances. File previews leave farm records unchanged.
 
-For a fixed nest, open **Monitoring options**, mark the whole nest and enable **Save nest counts** on one device. Use **Collect eggs** after emptying the nest. [See how counting works →](GUIDE.md#where-one-egg-goes)
+For a fixed nest, save counts on one device only. Use **Collect eggs** after emptying the nest. [See how counting works →](GUIDE.md#where-one-egg-goes)
+
+In **My flock**, use **Check now** to review unusual patterns and **Missing data** to find gaps in observations.
 
 ## Two workflows
 
@@ -39,4 +41,4 @@ For a fixed nest, open **Monitoring options**, mark the whole nest and enable **
 
 **Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
 
-**Camera validation** · The temporary Balanced trial matched 207 of 367 bird labels and 131 of 154 eggs on development images. Crowded birds remain difficult. Look for **Trial** beside the camera counts. [Full comparison](docs/COMBINED_TRIAL.md)
+**Camera validation** · The temporary Balanced trial matched 207 of 367 bird labels and 131 of 154 eggs on development images. Crowded birds remain difficult. [Full comparison](docs/COMBINED_TRIAL.md)

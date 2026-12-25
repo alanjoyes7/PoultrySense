@@ -109,32 +109,23 @@
               <button id="flip" class="link" hidden>Switch camera</button>
             </div>
             <small id="sync-note" hidden></small>
+            <small id="observation-gap" hidden></small>
             <details class="quail-watch" id="watch" hidden>
-              <summary>Monitoring options</summary>
+              <summary>Camera tools</summary>
               <div id="live-tools" hidden>
-                <small id="check-time"></small>
-                <small id="scan-summary" hidden></small>
-                <small id="outline-help">Dashed outlines are preliminary. Only confirmed detections count.</small>
-                <small id="processor-note" hidden></small>
-                <label id="view-angle" hidden>Detection orientation
-                  <select id="detection-turn">
-                    <option value="0">As shown</option>
-                    <option value="-1">Rotate input 90° left</option>
-                    <option value="1">Rotate input 90° right</option>
-                  </select>
-                </label>
-                <small id="turn-note" hidden>For sideways footage. Only the detector input rotates. Changing this pauses saving and resets tracking.</small>
-                <div id="review-options" hidden>
-                  <label><input type="checkbox" id="step-review" aria-describedby="review-help"> Review every 0.5 seconds</label>
-                  <small id="review-help">Pause to switch. Each frame waits for a full check. Activity time follows the clip, even when analysis takes longer.</small>
+                <div id="camera-tabs" role="group" aria-label="Camera tools">
+                  <button type="button" data-tool="save" aria-controls="bird-options" hidden>Save</button>
+                  <button type="button" data-tool="areas" aria-controls="area-options">Areas</button>
+                  <button type="button" data-tool="activity" aria-controls="activity-options">Activity</button>
+                  <button type="button" data-tool="setup" aria-controls="camera-setup">Setup</button>
                 </div>
-                <small id="observation-gap" hidden></small>
                 <div id="bird-options" hidden>
-                  <label><input id="sync-counts" type="checkbox"> Save nest counts</label>
-                  <small>Use one fixed camera. Changes in the number of eggs update the farm ledger.</small>
-                  <label><input type="checkbox" id="monitor-birds"> Save individual activity</label>
+                  <label><input id="sync-counts" type="checkbox" aria-describedby="counts-help"> Save nest counts</label>
+                  <small id="counts-help">Use a fixed view of one nest. Four matching checks over at least 2 seconds update the farm count. Use Areas to limit the view.</small>
+                  <label><input type="checkbox" id="monitor-birds" aria-describedby="activity-help"> Save bird activity</label>
+                  <small id="activity-help">Link a number on screen to a registered bird. Movement saves after 30 seconds of continuous identification.</small>
                   <div id="bird-links" hidden>
-                    <small>Use one fixed camera. Registered markers link automatically. For unmarked birds, match the number on the video to a bird below.</small>
+                    <small>Registered markers link automatically. Only link a bird you can identify.</small>
                     <div class="track-controls">
                       <select id="track-number" aria-label="Visible track"></select>
                       <select id="track-bird" aria-label="Registered bird"></select>
@@ -145,21 +136,45 @@
                     <div id="laying-suggestion" hidden></div>
                   </div>
                 </div>
-                <div class="row station-tools">
-                  <label>Mark area
-                    <select id="draw-target">
-                      <option value="nest">Nest</option><option>Feeder</option><option>Water</option>
+                <div id="area-options" hidden>
+                  <div class="row station-tools">
+                    <label>Mark area
+                      <select id="draw-target">
+                        <option value="nest">Nest</option><option>Feeder</option><option>Water</option>
+                      </select>
+                    </label>
+                    <button class="link" id="clear-stations" hidden>Clear stations</button>
+                  </div>
+                  <small>Choose an area and drag a box on the video. A nest limits egg counts. Feeder and water boxes help estimate visits.</small>
+                </div>
+                <div id="camera-setup" hidden>
+                  <label id="view-angle" hidden>Sideways video?
+                    <select id="detection-turn">
+                      <option value="0">As shown</option>
+                      <option value="-1">Rotate input 90° left</option>
+                      <option value="1">Rotate input 90° right</option>
                     </select>
                   </label>
-                  <button class="link" id="clear-stations" hidden>Clear stations</button>
+                  <small id="turn-note" hidden>Leave this as shown for upright birds. Rotation affects detection only and resets tracking and saving.</small>
+                  <div id="review-options" hidden>
+                    <label><input type="checkbox" id="step-review" aria-describedby="review-help"> Review every 0.5 seconds</label>
+                    <small id="review-help">Pause to switch. Each frame waits for a full check. Activity time follows the clip, even when analysis takes longer.</small>
+                  </div>
+                  <div class="camera-info">
+                    <small id="outline-help">Dashed boxes are early guesses. Only solid boxes count. Percentages show confidence.</small>
+                    <small id="check-time"></small>
+                    <small id="scan-summary" hidden></small>
+                    <small id="processor-note" hidden></small>
+                  </div>
                 </div>
-                <small>Drag on the image to mark an area. A visit to food or water does not measure intake.</small>
               </div>
-              <div class="row"><b>Activity estimates</b>
-                <button class="link" id="actions-save" disabled>Save CSV</button>
+              <div id="activity-options" hidden>
+                <div class="row"><b>Activity estimates</b>
+                  <button class="link" id="actions-save" disabled>Download CSV</button>
+                </div>
+                <div id="actions-now"></div>
+                <small>Resting means still. Apart means prolonged separation. Visits do not measure intake. Download before starting another session.</small>
               </div>
-              <div id="actions-now"></div>
-              <small>Save before starting another session. Resting means still. Apart means prolonged separation.</small>
             </details>
           </div>
           <div class="row zone" hidden>

@@ -1167,7 +1167,25 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
 }
 #camera #watch summary { cursor:pointer; font-size:14px; font-weight:600; }
 #camera #watch[open] summary { margin-bottom:14px; }
-#camera #live-tools { border-bottom:var(--line); padding-bottom:10px; margin-bottom:14px; }
+#camera #camera-tabs, .flock-filters {
+  display:flex; gap:4px; padding:4px; border-radius:14px; background:var(--foam);
+  margin-bottom:14px;
+}
+#camera #camera-tabs button, .flock-filters button {
+  flex:1; padding:8px 2px; min-height:40px; border:none; color:var(--ink);
+  background:transparent; box-shadow:none; font-size:13px; border-radius:11px;
+}
+#camera #camera-tabs [aria-pressed=true], .flock-filters [aria-pressed=true] {
+  color:var(--cream); background:var(--accent);
+}
+#camera #bird-options { border:0; margin:0; padding:0; }
+#camera #bird-options label, #camera #review-options label {
+  display:flex; align-items:center; gap:10px; margin:0; min-height:36px;
+}
+#camera #watch input[type=checkbox] { width:20px; height:20px; margin:0; accent-color:var(--accent); }
+#camera #bird-options label + small { padding-left:30px; margin:0; }
+#camera .camera-info { border-top:var(--line); margin-top:14px; padding-top:6px; }
+#camera[data-browser="true"]:not([data-tool="areas"]) #preview { touch-action:pan-y; cursor:default; }
 #camera #scan-summary:not([hidden]) {
   display:block; font-size:12px; font-variant-numeric:tabular-nums; line-height:1.5;
 }
@@ -1188,3 +1206,12 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
 #camera .clip-controls:not(:has(button:not([hidden]))) { display:none; }
 #camera:has(video, .local-photo) .privacy { display:none; }
 #camera #actions-now:has(>small:only-child) { height:auto; }
+
+.flock-filters { max-width:520px; margin-top:18px; }
+.flock-filters button { flex:auto; padding:8px 5px; }
+.daily-review { list-style:none; margin:14px 0; padding:0; }
+.daily-review li { padding:14px 0; border-top:var(--line); overflow-wrap:anywhere; }
+.daily-review .row { flex-wrap:wrap; gap:8px; }
+.daily-review button.link { text-align:left; padding:0; max-width:100%; min-height:38px; }
+.daily-review li p { margin:4px 0; }
+.daily-review small { display:block; line-height:1.6; }

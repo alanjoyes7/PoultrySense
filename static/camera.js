@@ -26,8 +26,9 @@
     } catch(e) {note.textContent=e.message;}
   }
   clearNest.onclick=()=>select([]);
+  const canDraw = () => !isMobile() || (panel.querySelector("#watch").open && panel.dataset.tool === "areas");
   canvas.onpointerdown=e=>{
-    if(!e.isPrimary || e.button!==0 || (isMobile() && !panel.querySelector("#watch").open))return;
+    if(!e.isPrimary || e.button!==0 || !canDraw())return;
     canvas.setPointerCapture(e.pointerId);
     drag={start:point(e),end:point(e)};
     mobile.drag(drag);
@@ -43,6 +44,7 @@
     const [x,y]=drag.start,[r,b]=point(e);
     drag=null;
     mobile.drag(null);
+    if (!canDraw()) return;
     select([Math.min(x,r),Math.min(y,b),Math.max(x,r),Math.max(y,b)]);
   };
 

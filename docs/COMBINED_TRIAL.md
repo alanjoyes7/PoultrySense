@@ -1,11 +1,24 @@
 # Balanced camera trial · 25 December 2026
 
-Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your phone. Tap **Start camera** and allow access. Wait for **Live · Birds … · Eggs … · Trial**. Keep the tab visible. The first load downloads about 63 MB. **Basic fallback** means the trial could not start. Check connectivity and restart the camera.
+Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your phone. Tap **Start camera** and allow access. Wait for **Live · Birds … · Eggs …**. Keep the tab visible. The first load downloads about 63 MB. **Basic fallback** means the trial could not start. Check connectivity and restart the camera.
 
 - For a quick test, leave saving off and point the rear camera at your birds or eggs for 5–10 seconds. A successful check draws boxes immediately. More time cannot force a missed object to appear.
 - Use **Open photo or video** to check a file locally. Camera, video and photo share the same trial detection rules. File previews cannot change farm records.
-- For a fixed nest, clear an old nest selection first. The owner can enable **Monitoring options → Save nest counts**. Saving needs four consistent readings over at least two seconds. Verify counts and laying attribution manually.
+- For a fixed nest, clear an old nest selection first. The owner can enable **Camera tools → Save → Save nest counts**. Saving needs four consistent readings over at least two seconds. Verify counts and laying attribution manually.
 - Keep a stable angle when observing movement. Switching away stops a live camera. A missed detection is unknown activity. Reconfirm identity after a crossing or disappearance.
+
+## Camera tools
+
+Leave the menu closed for automatic detection. Solid boxes count. Dashed boxes are tentative. A number such as #2 identifies a temporary track.
+
+| Tool | When to open it |
+| --- | --- |
+| Save | Owner only. Switch on nest counts or movement records for linked birds. Both start off. Link a visible track to a registered bird for at least 30 seconds. |
+| Areas | Choose Nest, Feeder or Water and drag on the video. Changing or clearing the nest switches nest saving off. Check the new view before enabling it again. |
+| Activity | Review estimated movement or visits. Download the CSV before starting another session. After stopping, find it under Last session. |
+| Setup | Correct sideways footage or check detection speed. For a recorded clip, pause first to enable half-second review. |
+
+Open **My flock → Check now** to see birds flagged for review. **Missing data** highlights gaps in movement, measured feed or laying observations. A bird can appear in both lists. Unknown values stay separate from confirmed zeros.
 
 ## A fixed camera in a shed
 
@@ -13,7 +26,7 @@ For a first installation, use a powered laptop with a USB webcam. Choose the web
 
 1. **Camera.** The camera supplies frames. The preview continues while the detector works on one frame at a time. When ready it samples a recent frame instead of working through a growing queue.
 2. **Local processing.** The browser downloads the detection models and tests the available processor. A scene check filters backgrounds. If a borderline frame might contain birds, a second check looks at the centre. Two detectors must agree on the original image and the close-up checks must pass. This recovery path cannot add eggs. Dashed outlines are previews.
-3. **Tracking.** The tracker links detections between checks. A temporary track number can change when birds cross or leave the view. For individual records, register each bird, link the correct track or use a verified marker and enable **Save individual activity**. Lost tracks and long gaps interrupt activity measurements. An uncertain activity label does not indicate illness.
+3. **Tracking.** The tracker links detections between checks. A temporary track number can change when birds cross or leave the view. For individual records, register each bird, link the correct track or use a verified marker and enable **Save bird activity**. Lost tracks and long gaps interrupt activity measurements. An uncertain activity label does not indicate illness.
 4. **Records.** Select the nest and enable **Save nest counts** when ready. Confirm laying attribution and collections manually. The dashboard sends enabled measurements to the backend. Live monitoring does not archive the camera video or provide a remote live stream. Opening the dashboard on a different phone starts that phone's own camera.
 
 The ESP32 weighing station handles feeder sensors separately. The Python monitor supports numbered cameras and local files, with a separate single-model path. The current browser trial needs an open dashboard. Direct IP camera streams and automatic unattended browser restart are outside this setup.
@@ -33,13 +46,13 @@ Use the same camera position for occupied and empty scenes. Put original footage
 
 For a recording, choose **Open photo or video** and select the original file when available. Filming a laptop display adds screen glare, blur and another layer of image compression. Keep birds upright in the picture.
 
-If the footage is sideways, open **Monitoring options → Detection orientation** for a camera or **Activity & zones → Detection orientation** for a video. Choose the turn that would put the birds' feet at the bottom. **Rotate input 90° left** suits a scene with the ground on the left edge. The detector rotates its input and maps the results back to the original view. Draw zones on the picture as you see it. Changing orientation resets tracking and pauses saving. Recheck identities before enabling saving again. Each new session starts **As shown**.
+If the footage is sideways, open **Camera tools → Setup → Sideways video?** for a camera or **Video tools → Setup → Sideways video?** for a video. Choose the turn that would put the birds' feet at the bottom. **Rotate input 90° left** suits a scene with the ground on the left edge. The detector rotates its input and maps the results back to the original view. Draw zones on the picture as you see it. Changing orientation resets tracking and pauses saving. Recheck identities before enabling saving again. Each new session starts **As shown**.
 
-The line under the video shows **CPU** or **GPU** and the duration of the last completed check. During long scans it shows elapsed time. **Check overlapping birds** means a smaller bird box lies mostly inside a larger one. Inspect both before trusting the count.
+**Setup** shows **CPU** or **GPU** and the duration of the last completed check. During long scans the line under the video shows elapsed time. **Check overlapping birds** means a smaller bird box lies mostly inside a larger one. Inspect both before trusting the count.
 
-**Updating last count** means the displayed numbers belong to an earlier frame. In **Monitoring options**, the rolling median covers completed checks among the last ten attempts. The discarded count tracks checks dropped when the view moved. Discarded checks do not count as empty scenes. The timing history stays on the device and resets on stop, orientation changes and processor restarts.
+**Updating last count** means the displayed numbers belong to an earlier frame. In **Camera tools → Setup**, the rolling median covers completed checks among the last ten attempts. The discarded count tracks checks dropped when the view moved. Discarded checks do not count as empty scenes. The timing history stays on the device and resets on stop, orientation changes and processor restarts.
 
-If the phone shows **CPU**, open **Monitoring options** for the reason. Try opening the dashboard directly in Chrome if the current browser lacks WebGPU. The app respects Data Saver. A hardware GPU still needs to pass the local accuracy and speed comparison. Several seconds between checks can interrupt a track. **Uncertain** means there is insufficient activity evidence.
+If the phone shows **CPU**, open **Camera tools → Setup** for the reason. Try opening the dashboard directly in Chrome if the current browser lacks WebGPU. The app respects Data Saver. A hardware GPU still needs to pass the local accuracy and speed comparison. Several seconds between checks can interrupt a track. **Uncertain** means there is insufficient activity evidence.
 
 When watching a large bird beside eggs, keep the camera steady. If all three detectors agree strongly on the bird and both egg detectors agree on every plausible egg, the worker checks each egg crop first. When all pass, it can skip extra zooms. Otherwise the worker continues the detailed scan. A large crop that includes both bird and nest can be ambiguous, so the worker also checks a tighter crop before accepting a disputed bird. A large view change while checking this scene discards the old results.
 
@@ -51,7 +64,7 @@ Press **Start camera**. The first time a compatible browser starts the trial, it
 
 Each processor gets one warm-up and three timed checks. The app chooses GPU when its median time is at least 10% shorter and the class, position and score of every detection agree within tolerance. It remembers the result locally for seven days where browser storage permits. A failed GPU check or runtime error returns to the same detector on CPU and delays the next test for one day. Confirm your saving options after a recovery.
 
-Open **Monitoring options** for a live camera or **Activity & zones** for a clip. The speed check shows the calibration result. **Last check took** measures a real frame and identifies the active processor. Crowded frames can take longer than the calibration image. Slow checks can interrupt activity tracking. Use half-second review for recorded clips.
+Open **Camera tools → Setup** for a live camera or **Video tools → Setup** for a clip. The speed check shows the calibration result. **Last check took** measures a real frame and identifies the active processor. Crowded frames can take longer than the calibration image. Slow checks can interrupt activity tracking. Use half-second review for recorded clips.
 
 ## Following movement
 
