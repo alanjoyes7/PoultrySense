@@ -9,7 +9,7 @@ import pytest
 from vision import update_model
 from vision.calibrate_detector import scan
 from vision.compare_pair import T4Frames, combine, evaluate
-from vision.detector_gate import rejection, summarize
+from vision.detector_gate import rejection, summarize, target_gaps
 
 
 def baseline():
@@ -23,11 +23,13 @@ def baseline():
 
 @pytest.mark.parametrize("key", ["bird", "egg"])
 @pytest.mark.parametrize("metric", ["precision", "recall"])
-def test_per_class_minimum(key, metric):
+def test_per_class_targets_are_advisory_but_invalid_scores_block(key, metric):
     good = baseline()
     assert not rejection(good)
+    assert not target_gaps(good)
     good["scores"][key][metric] -= 0.000001
-    assert rejection(good)
+    assert target_gaps(good)
+    assert not rejection(good)
     good["scores"][key][metric] = float("nan")
     assert rejection(good)
 

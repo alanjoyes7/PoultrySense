@@ -54,6 +54,7 @@ Folder `static/`
 | [`camera.js`](../static/camera.js) | Starts and stops capture, routes between browser and local server, handles dragging zones. |
 | [`mobile.js`](../static/mobile.js) | Runs the browser camera and local file checks. Loads the combined detector automatically and controls saving. |
 | [`balanced.mjs`](../static/balanced.mjs) | Temporary camera, video and photo worker. Confirms close groups of eggs and zooms into crowded birds. |
+| [`model5_fusion.mjs`](../static/model5_fusion.mjs) | Selects the extra detector when needed and checks cage and egg predictions. |
 | [`combined.mjs`](../static/combined.mjs) | Previous worker. Combines bird and egg proposals, checks crops and uses extra views for still photos. |
 | [`detector.mjs`](../static/detector.mjs) | Single-pass browser fallback and reference worker for standalone model comparisons. |
 | [`tracking.js`](../static/tracking.js) | Matches detections over time, reads markers, manages identity and suggests nest visits. |
@@ -93,6 +94,7 @@ Folder `models/`
 | `model1.pt` · Local | Local model1 checkpoint for Python inference and fine-tuning. |
 | `model1.onnx` · Local | Browser base model. The live copy comes from Atlas. Formerly numbered model14. |
 | [`trial/model3.onnx`](../models/trial/model3.onnx) | Second detector used to confirm proposals and recover objects missed by the base. |
+| [`trial/model5.onnx`](../models/trial/model5.onnx) | Model5 weights, loaded on demand by the signed-in camera. |
 | [`trial/cage.onnx`](../models/trial/cage.onnx) | Specialist for birds in cages. Its egg proposals are discarded. |
 | [`trial/balanced.onnx`](../models/trial/balanced.onnx) | Temporary base detector for phone checks. The registered fallback remains untouched. |
 | [`trial/verify.onnx`](../models/trial/verify.onnx) | Eight-output scene and crop verifier for the Balanced worker. |
@@ -175,6 +177,9 @@ Folder `vision/`
 | [`audit_camera.py`](../vision/audit_camera.py) | Offline camera benchmark for the balanced T4 ZIP. No activation or upload. |
 | [`detector_report.py`](../vision/detector_report.py) | Build a private offline detector comparison using the actual dashboard worker. |
 | [`compare_pair.py`](../vision/compare_pair.py) | Compares the legacy split of bird and egg detection across two checkpoints. |
+| [`compare_model5.py`](../vision/compare_model5.py) | Replays Balanced and the Model5 combination on identical validation frames in Chrome. |
+| [`track_replay.py`](../vision/track_replay.py) | Checks temporary ID continuity on NESTLER clips. |
+| [`yolo26_trial.py`](../vision/yolo26_trial.py) | Validates the YOLO26s export, checks the training recipe and compares it to the dashboard detector. |
 | [`pair_report.py`](../vision/pair_report.py) | Build the local, offline review page from compare_pair results. |
 | [`evaluate.py`](../vision/evaluate.py) | Check a trusted YOLO11 checkpoint on a labelled export at browser thresholds. |
 | [`calibrate_detector.py`](../vision/calibrate_detector.py) | Diagnostic only. Explore confidence cutoffs on validation without changing the app. |
@@ -186,8 +191,7 @@ Folder `vision/`
 | [`zoom_study.py`](../vision/zoom_study.py) | Offline only. Evaluate extra overlapping windows on the same val camera views. |
 | `ensemble_study.py` · Local | PoultrySense local validation and single-photo research tool. |
 | `ensemble_tiles.py` · Local | Native-resolution tiles for the offline two-detector and cage studies. |
-| `verify_eggs.py` · Local | Validation-only trial: confirm four-view egg proposals with a YOLO26s pass. |
-| `yolo26_trial.py` · Local | Local YOLO26s evaluation. Never publish this larger graph via the farm API. |
+| [`verify_eggs.py`](../vision/verify_eggs.py) | Checks whether another detector confirms proposed eggs. |
 
 ## Local camera and research tools
 
@@ -247,6 +251,8 @@ Folder `tests/`
 | [`browser.py`](../tests/browser.py) | Exercise the isolated contributor form in Chrome with a disposable inbox. |
 | [`cloud_browser.py`](../tests/cloud_browser.py) | Browser test of the hosted experience with no network database or real media. |
 | [`combined_validation.py`](../tests/combined_validation.py) | Run the temporary combined browser worker on validation images only. |
+| [`model5_fusion.test.mjs`](../tests/model5_fusion.test.mjs) | Checks slow loads, failure, duplicate boxes, cancellation and the faster cage path. |
+| [`test_yolo26_trial.py`](../tests/test_yolo26_trial.py) | Exercises export validation and import boundaries using fixtures. |
 | [`dataset_update.py`](../tests/dataset_update.py) | Exercise the incremental importer in a temporary workspace with the .edge interpreter. |
 | [`feeder.cpp`](../tests/feeder.cpp) | Exercises the feeder state machine on a development computer. |
 | [`live.py`](../tests/live.py) | Start a disposable authenticated farm and exercise it via Chrome and HTTP. |
@@ -267,7 +273,6 @@ Folder `tests/`
 | [`test_sharing.py`](../tests/test_sharing.py) | Checks contribution access, file handling and review permissions. |
 | [`test_station.py`](../tests/test_station.py) | Tests station setup and sensor logic without physical hardware. |
 | [`test_view_study.py`](../tests/test_view_study.py) | Small regression checks for the validation-only model14 view study. |
-| `test_yolo26_trial.py` · Local | Exercise local-only trial boundaries without private weights or footage. |
 | [`webcam.py`](../tests/webcam.py) | Opt-in test using the real local webcam and a temporary database. |
 
 ## 7. Reference
@@ -317,6 +322,7 @@ These paths are specific to the development computer. Back up recordings, review
 | `runs/model1/` through `model3/` | Imported training results and comparisons. Under model3, `mobile/` holds browser scores, `comparison/` holds research predictions and `cage/` holds specialist training artifacts. |
 | `runs/behaviour/`, `identity/`, `khoroos/` | Experimental action, individual recognition and external baseline results. |
 | `runs/detectors/`, `history/`, `shed-v2/`, `yolo26s/` | Detector experiments, archives, shed label work and larger-model trials. |
+| `runs/model5/combo/` · Local | Detector scores and timing. The comparison page contains private frames. Keep it off GitHub. |
 | `.local/active-model.json`, `previous-model.json`, `selected-detector.json` | Browser selection, rollback and Python checkpoint selection. Use the selection tools rather than editing hashes. |
 | `.local/annotation-23dec/`, `appearance/`, `archive/`, `quail-audit/` | Local annotation, verification, archived work and audit material. |
 | `.local/cache/`, `tools/`, `identity-libs/`, `khoroos-env/`, `khoroos-models/`, `ortcheck/`, `site/` | Machine-specific caches, dependency sets, research weights and browser checks. |

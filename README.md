@@ -41,4 +41,4 @@ In **My flock**, use **Check now** to review unusual patterns and **Missing data
 
 **Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
 
-**Camera validation** · The temporary Balanced trial matched 207 of 367 bird labels and 131 of 154 eggs on development images. Crowded birds remain difficult. [Full comparison](docs/COMBINED_TRIAL.md)
+**Camera validation** · Balanced with Model5 matched 214 of 367 bird labels and 132 of 154 eggs on development images. On separate test images it matched 78 of 95 birds and 44 of 83 eggs. Crowded birds and distant eggs remain difficult. [Full comparison](docs/COMBINED_TRIAL.md)

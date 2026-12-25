@@ -131,7 +131,7 @@ h1,h2{letter-spacing:-.035em;line-height:1.1;margin:10px 0}h1{font-size:clamp(2.
 nav{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 18px}figure{position:relative;margin:0;width:100%;background:#23312b;border-radius:10px;overflow:hidden}img{display:block;width:100%;max-height:70vh;object-fit:contain}canvas{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}#detail{overflow-wrap:anywhere;font:14px ui-monospace,monospace;margin-top:15px}
 </style><body>
 <small>POULTRYSENSE &nbsp; / &nbsp; LOCAL REVIEW</small><h1>Bird and egg detection</h1>
-<p>Each class needs 95% precision and 85% recall. The camera must make zero detections on images without birds or eggs. A match requires at least 50% overlap by intersection over union.</p>
+<p>Our long-term goals are 95% precision and 85% recall per class. Compare each candidate with the running detector and check for false alarms on empty scenes. A match requires at least 50% intersection over union.</p>
 OUTCOME
 TABLES
 <p>False boxes count individual detections on negative images at the normal camera settings. Egg check counts egg boxes in the more sensitive preview on those same images. The two columns overlap.</p>

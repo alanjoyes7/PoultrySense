@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / "models"
 DEFAULT = "packaged"
+TRIAL_PARENT = "16406c1c3f6bae0c235048c9e584c70dfd38165ca37c2b1d1c0c5fdb310a81db"
 REFERENCE = "reference"
 REFERENCE_SHA = "83f706076a703b734f24f0dfecae896350588b0ea9f5df1b00b67b533c6bcafe"
 POINTER = ROOT / ".local" / "active-model.json"

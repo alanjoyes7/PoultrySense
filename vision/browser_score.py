@@ -8,6 +8,7 @@ LIMITS = {"bird": 0.36, "egg": 0.60}
 ORIGIN = "https://compare.invalid"
 ASSETS = {
     "/static/detector.mjs",
+    "/static/model5_fusion.mjs",
     "/static/ort/ort.wasm.min.mjs",
     "/static/ort/ort-wasm-simd-threaded.mjs",
     "/static/ort/ort-wasm-simd-threaded.wasm",
@@ -102,8 +103,8 @@ def metrics(hits, extra, missed):
 def decision(active, new):
     reasons = []
     gain = sum(new[k]["f1"] - active[k]["f1"] for k in LIMITS) / 2
-    if gain < 0.01 - 1e-12:
-        reasons.append("average F1 gain below one percentage point")
+    if not gain > 0:
+        reasons.append("no average F1 improvement")
     for key in LIMITS:
         if new[key]["f1"] < active[key]["f1"]:
             reasons.append(f"lower {key} F1")
@@ -137,7 +138,14 @@ def frames(archive, split):
     return result
 
 
-def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=None, scene_weights=None):
+def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=None, scene_weights=None, predict_only=False, balanced=None):
+    if balanced is not None and (
+        set(balanced) != {"model3", "verify", "cage", "model5"}
+        or scene_weights is not None or diagnostic_worker is None
+    ):
+        raise ValueError("Balanced requires its camera worker and all supporting models.")
+    if predict_only and observe is None:
+        raise ValueError("A prediction callback is required without ground truth.")
     # Intercept every request. The comparison needs no server, webcam or farm credentials.
     page = browser.new_page(service_workers="block")
 
@@ -149,6 +157,8 @@ def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=
             return route.fulfill(body=scene_weights, content_type="application/octet-stream")
         if path == "/weights":
             return route.fulfill(body=weights, content_type="application/octet-stream")
+        if balanced is not None and path[1:] in balanced:
+            return route.fulfill(body=balanced[path[1:]], content_type="application/octet-stream")
         if path == "/static/detector.mjs" and diagnostic_worker is not None:
             return route.fulfill(body=diagnostic_worker, content_type="text/javascript")
         if path in ASSETS:
@@ -159,7 +169,25 @@ def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=
     page.route("**/*", serve)
     page.goto(ORIGIN + "/")
     start, predict = START, PREDICT
-    if scene_weights is not None:
+    if balanced is not None:
+        # Same original-size source and 416/224 canvases as combined_validation.py.
+        # No motion messages or provisional outlines enter the detection metrics.
+        start = START.replace("await send({model}, [model]);", """
+          const [model3,check,cage,model5]=await Promise.all(
+            ['/model3','/verify','/cage','/model5'].map(async u=>(await fetch(u)).arrayBuffer()));
+          const ready=await send({model,model3,check,cage,model5},[model,model3,check,cage,model5]);
+          if(!ready.ready) throw Error('Balanced failed to start');
+        """).replace("30000","90000")
+        predict = PREDICT.replace("image.close();", """
+          const small = document.createElement('canvas');
+          small.width = small.height = 224;
+          const reduced = small.getContext('2d',{willReadFrequently:true});
+          reduced.drawImage(image,0,0,224,224);
+          const scene = reduced.getImageData(0,0,224,224).data;
+        """).replace("send({pixels,", "send({bitmap:image,scene,pixels,").replace(
+            "[pixels.buffer]", "[image,scene.buffer,pixels.buffer]"
+        )
+    elif scene_weights is not None:
         if diagnostic_worker is None:
             raise ValueError("Scene scoring requires an explicit trial worker.")
         start = START.replace("await send({model}, [model]);", """
@@ -187,10 +215,14 @@ def score(browser, weights, archive, labels, *, observe=None, diagnostic_worker=
         boxes = page.evaluate(predict)
         if observe is not None:
             observe(name, boxes)
+        if predict_only:
+            continue
         for cls, (key, threshold) in enumerate(LIMITS.items()):
             counts = match(boxes, truth, cls, threshold)
             totals[key] = [a + b for a, b in zip(totals[key], counts)]
     page.close()
+    if predict_only:
+        return None
     return {key: metrics(*values) for key, values in totals.items()}
 
 

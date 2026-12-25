@@ -42,6 +42,7 @@ if options.balanced:
     sources["/static/detector.mjs"] = worker
     sources["/weights"] = ROOT / "models/trial/balanced.onnx"
     sources["/check"] = ROOT / "models/trial/verify.onnx"
+    sources["/model5"] = ROOT / "models/trial/model5.onnx"
 if options.gpu:
     for asset in ("ort.webgpu.min.mjs", "ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"):
         sources["/static/ort/" + asset] = ROOT / "static/ort" / asset
@@ -79,7 +80,8 @@ start = START.replace(
     "await send({model}, [model]);",
     """
  const [model3,check,cage]=await Promise.all(['/model3','/check','/cage'].map(async u=>(await fetch(u)).arrayBuffer()));
- const ready=await send({model,model3,check,cage,gpu:window.requireGpu}, [model,model3,check,cage]);
+ const model5=window.balanced ? await (await fetch('/model5')).arrayBuffer() : null;
+ const ready=await send({model,model3,check,cage,model5,gpu:window.requireGpu}, [model,model3,check,cage,...(model5?[model5]:[])]);
  if(window.requireGpu && !ready.gpu) throw Error("No GPU detector");
 """,
 ).replace("30000", "90000")
@@ -101,6 +103,7 @@ with sync_playwright() as pw:
     page.route("**/*", serve)
     page.goto(ORIGIN + "/")
     page.evaluate("gpu => window.requireGpu=gpu", options.gpu)
+    page.evaluate("value => window.balanced=value", options.balanced)
     page.evaluate(start)
     print("loaded", flush=True)
     for mode in modes:

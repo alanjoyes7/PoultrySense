@@ -71,6 +71,8 @@ try:
             page.locator("#clip-file").set_input_files(os.environ["PRACTICE_PHOTO"])
             page.wait_for_function("()=>document.querySelector('#camera-status').textContent.startsWith('Photo ·')",timeout=125000)
             print("Local photo",page.locator("#camera-status").inner_text())
+            if os.environ.get("EXPECTED_PHOTO"):
+                assert os.environ["EXPECTED_PHOTO"] in page.locator("#camera-status").inner_text()
             assert page.locator("#camera button:visible").count()==1
             assert page.locator("#sync-counts").is_disabled()
             assert page.locator("#monitor-birds").is_disabled()
@@ -215,7 +217,11 @@ try:
         else:
             expected.add("model")
             assert "Basic fallback" in status
-        assert {url.split("/api/mobile/")[1] for url in assets} == expected
+        fetched = {url.split("/api/mobile/")[1] for url in assets}
+        if balanced:
+            assert expected <= fetched <= expected | {"combined/model5"}
+        else:
+            assert fetched == expected
         with app.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0]==0
         if os.environ.get("EGG_FRAME"):

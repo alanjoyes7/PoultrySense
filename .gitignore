@@ -33,6 +33,7 @@ shed_dataset/
 !models/packaged.onnx
 !models/behaviour.onnx
 !models/trial/model3.onnx
+!models/trial/model5.onnx
 !models/trial/check.onnx
 !models/trial/cage.onnx
 !models/trial/balanced.onnx

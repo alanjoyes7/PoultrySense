@@ -41,6 +41,7 @@ def test_combined_trial_access(client, monkeypatch):
         assert client.get(url, headers=admin | cached).status_code == 304
     monkeypatch.setattr(app.model_store, "local_info", lambda: {"sha256": "changed"})
     assert client.get(prefix + "balanced", headers=admin).status_code == 404
+    assert client.get(prefix + "model5", headers=admin).status_code == 404
     monkeypatch.setenv("DISABLE_COMBINED", "1")
     assert client.get(prefix + "check", headers=admin).status_code == 404
 

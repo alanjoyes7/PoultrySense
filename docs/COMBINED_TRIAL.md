@@ -1,6 +1,6 @@
 # Balanced camera trial · 25 December 2026
 
-Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your phone. Tap **Start camera** and allow access. Wait for **Live · Birds … · Eggs …**. Keep the tab visible. The first load downloads about 63 MB. **Basic fallback** means the trial could not start. Check connectivity and restart the camera.
+Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your phone. Tap **Start camera** and allow access. Wait for **Live · Birds … · Eggs …**. Keep the tab visible. The first load downloads about 63 MB. Some scenes request another 38 MB once for Model5. **Basic fallback** means the trial could not start. Check connectivity and restart the camera.
 
 - For a quick test, leave saving off and point the rear camera at your birds or eggs for 5–10 seconds. A successful check draws boxes immediately. More time cannot force a missed object to appear.
 - Use **Open photo or video** to check a file locally. Camera, video and photo share the same trial detection rules. File previews cannot change farm records.
@@ -80,7 +80,9 @@ To check WebGPU on another machine with the private dataset, run `.\.edge\Script
 
 ## What runs on the phone
 
-The browser checks four signed-in downloads against known hashes. The trial uses a fine-tuned base, Model3, a cage detector and an eight-output crop verifier. It checks small groups at several scales and verifies nearby eggs separately. The camera preview plays independently while a worker checks one frame at a time. Small or crowded birds take longer. Check the actual phone before relying on motion measurements.
+The browser verifies each signed-in model download against a known hash. The trial uses a fine-tuned base, Model3, a cage detector and an eight-output crop verifier. It checks small groups at several scales and verifies nearby eggs separately. The camera preview plays independently while a worker checks one frame at a time. Small or crowded birds take longer. Check the actual phone before relying on motion measurements.
+
+Model5 can replace Model3 on clear bird frames, check a weak egg near a group or shorten a scan through a detailed cage. Live playback continues while Model5 downloads. A photo or a paused clip waits for its result when needed. With Data Saver enabled, under 4 GB of reported device memory or a failed optional download, the camera keeps using the four original assets.
 
 The registered Model1 remains the fallback. The temporary trial requires that parent to be active. Set `DISABLE_COMBINED=1` and restart the service to use only the registered detector. Reverting the trial commit restores the earlier combination. The trial never replaces the database checkpoint.
 
@@ -88,17 +90,22 @@ The registered Model1 remains the fallback. The temporary trial requires that pa
 
 | Configuration | Bird precision / recall | Egg precision / recall | False boxes on 143 negatives |
 | --- | --- | --- | --- |
-| Balanced trial | 86.25% / 56.4% | 100% / 85.1% | 0 |
+| **Balanced + Model5** | **87.0% / 58.3%** | **100% / 85.7%** | **0** |
+| Previous Balanced | 86.25% / 56.4% | 100% / 85.1% | 0 |
 | Previous Live | 85.4% / 47.7% | 100% / 74.0% | 0 |
 | Previous photo scan | 89.4% / 64.3% | 97.8% / 85.7% | 0 |
 
-Balanced matched 207 of 367 bird boxes and 131 of 154 eggs. It drew 33 extra birds in positive images and no extra eggs. On crowded shed frames it found 147 of 291 birds, up from 116. The old detailed photo scan had higher recall on this set. Counts are object appearances across frames, not unique animals.
+The new combination matched 214 birds and 132 eggs, up from 207 and 131. Extra bird boxes fell from 33 to 32. It found 152 of 291 birds in crowded views, up from 147. These are appearances across frames. On the same cage clips it detected the corner egg in 34 of 42 sampled views, up from zero. The lock triggered zero bird detections in 24 views, down from six. Many samples show nearly the same scene.
 
-The mixed validation includes repeated scenes and was used during development. Phone camera accuracy may differ. The release requirement of 95% precision and 85% recall for each class is still unmet for birds. No independent final test was opened. This research prototype supports early warnings and cannot diagnose disease.
+**Held-out comparison** · Both configurations matched 78 of 95 bird boxes and 44 of 83 egg boxes on 365 images. Both drew five extra bird boxes, zero extra eggs and zero false positives on the 308 negative images. Treat this benchmark as used. Reserve new camera sessions for independent checks.
+
+**Selection** · 95% precision and 85% recall per class are long-term goals. Compare with the current camera on identical inputs. Prefer better average F1 with no loss for either class, no extra or missed egg increase and clean negative checks. Verify a frozen candidate separately. A health warning needs human review.
+
+The offline comparison uses `.\.edge\Scripts\python -B vision/compare_model5.py --gpu`. Add `--cages` on the original laptop for the separate diagnostic replay. The public tracking check uses `.\.edge\Scripts\python -B vision/track_replay.py --gpu` after downloading the NESTLER clips. It compares consecutive IDs against machine-generated tracks, so use it to find breaks in tracking. It cannot verify a bird's real identity.
 
 Run `.\.edge\Scripts\python -B tests/combined_validation.py --balanced live` with Chrome and the private validation data to reproduce the benchmark. Without `--balanced`, the script evaluates the historical workers with the original local weights.
 
-### Camera update on 25 December
+### Earlier camera update on 25 December
 
 The existing trial now double-checks borderline background decisions and skips the expensive zoom grid if all small bird proposals are weak. It also skips close-ups on egg proposals that cannot pass the remaining vote checks. The worker uses the same four assets. Model4 remains an offline experiment. Directly adding its unmatched boxes recovered four birds but added six extra bird boxes, three on negatives. Requiring agreement and crop checks recovered two birds without additional false boxes in this validation run. The gain did not justify an extra 38 MB model on every device.
 

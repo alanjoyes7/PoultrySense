@@ -14,6 +14,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import model_store as store
+from vision import yolo26_trial
 from vision.browser_score import compare, decision
 
 SITE = "https://poultrysense.onrender.com"
@@ -135,7 +136,15 @@ def read_export(path):
             len({name.lower() for name in names}) != len(entries)
             or len(entries) > 256
             or sum(i.file_size for i in entries) > 192 * 1024**2
-            or any(i.file_size > 32 * 1024**2 for i in entries)
+            or any(
+                i.file_size
+                > (
+                    yolo26_trial.MAX_ONNX
+                    if i.filename == "candidate.onnx"
+                    else 32 * 1024**2
+                )
+                for i in entries
+            )
         ):
             raise ValueError("Oversized or duplicate files in results ZIP.")
         if not {"candidate.pt", "candidate.onnx"} <= names:
@@ -147,7 +156,12 @@ def read_export(path):
             if not any(name.endswith("/data.pkl") for name in checkpoint.namelist()):
                 raise ValueError("Invalid PyTorch checkpoint file.")
         original = z.read("candidate.onnx")
-        weights = store.browser_export(original)
+        trial = len(original) > store.MAX_BYTES
+        weights = (
+            yolo26_trial.normalize(original)
+            if trial
+            else store.browser_export(original)
+        )
         dataset = (
             z.read("dataset.sha256").decode().strip()
             if "dataset.sha256" in names
@@ -165,6 +179,14 @@ def read_export(path):
         reports = {
             name: z.read(name) for name in z.namelist() if REPORT_FILE.fullmatch(name)
         }
+        if trial:
+            required = {check_name, "validation/experiment.json"}
+            if not required <= reports.keys():
+                raise ValueError("Missing YOLO26s validation reports.")
+            with T4.open("rb") as source:
+                if hashlib.file_digest(source, "sha256").hexdigest() != dataset:
+                    raise ValueError("YOLO26s results require the matching T4 ZIP.")
+            yolo26_trial.verify_recipe(reports, T4, dataset)
     return pt, weights, reports, dataset
 
 
@@ -205,6 +227,7 @@ def import_zip(path):
             "sha256": sha,
             "checkpoint_sha256": store.digest(pt),
             "dataset_sha256": dataset,
+            "architecture": "yolo26s" if len(weights) > store.MAX_BYTES else "yolo11n",
         },
     )
     write(model.with_suffix(".pt"), pt)
@@ -268,6 +291,8 @@ def hosted_upload(active, target, data):
 
 
 def activate(active, target, data):
+    if len(data) > store.MAX_BYTES:
+        raise ValueError("YOLO26s trials are local validation only.")
     if (
         store.local_info() != active
         or store.model_path(target["version"]).read_bytes() != data
@@ -362,9 +387,25 @@ def training_archive_matches(recorded, shed_sha):
 def release_check(candidate, weights):
     from vision.detector_gate import assess
 
+    active = store.local_info()
+    dashboard = None
+    models = {candidate: weights}
+    if active["sha256"] == store.TRIAL_PARENT:
+        dashboard = yolo26_trial.dashboard_assets()
+    else:
+        models["dashboard"] = store.model_path(active["version"]).read_bytes()
     results = {}
     for split in ("val", "test"):
-        report = assess({candidate: weights}, split)[candidate]
+        pair = assess(models, split, dashboard=dashboard)
+        report = pair[candidate]
+        reference = pair["dashboard"]
+        report["dashboard"] = reference
+        if split == "val":
+            report["reasons"].extend(decision(reference["scores"], report["scores"]))
+        else:
+            for key, metrics in reference["scores"].items():
+                if report["scores"][key]["f1"] < metrics["f1"]:
+                    report["reasons"].append(f"lower held-out {key} F1")
         results[split] = report
         if report["reasons"]:
             break
@@ -416,6 +457,32 @@ def run(args):
     with DATASET.open("rb") as f:
         dataset_sha = hashlib.file_digest(f, "sha256").hexdigest()
     models = {baseline: store.model_path(baseline).read_bytes(), candidate: weights}
+    if len(weights) > store.MAX_BYTES:
+        if args.test:
+            raise ValueError(
+                "YOLO26s is a validation-only trial. Test remains reserved."
+            )
+        if not training_archive_matches(source.get("dataset_sha256"), dataset_sha):
+            raise ValueError(
+                "Training package changed. Restore the matching T4 and shed archives."
+            )
+        if yolo26_trial.normalize(weights) != weights or len(models) != 2:
+            raise ValueError("Expected a separate normalized trial detector.")
+        report = yolo26_trial.compare_validation(models)
+        report.update(
+            active=active,
+            candidate=target,
+            dataset_sha256=dataset_sha,
+            training_sha256=source["dataset_sha256"],
+        )
+        path = folder / f"val-vs-{baseline}.json"
+        save(path, report)
+        print("Report:", path)
+        print("Validation:", ", ".join(report["reasons"]) or "passed")
+        print(
+            f"Keeping {baseline}. YOLO26s requires separate storage and device checks before release."
+        )
+        return
     report = compare(models, DATASET, split)
     report.update(active=active, candidate=target, dataset_sha256=dataset_sha)
     scores = report["scores"]

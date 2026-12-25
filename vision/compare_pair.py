@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 from vision.browser_score import LIMITS, match, metrics, score
 from vision.browser_score import frames as read_labels
-from vision.detector_gate import ROOT, Frames, rejection, summarize
+from vision.detector_gate import ROOT, Frames, rejection, summarize, target_gaps
 
 RESULTS = ROOT / "runs/detectors/pairs"
 
@@ -68,6 +68,7 @@ def evaluate(frames, boxes):
         if not truth
     )
     row["reasons"] = rejection(row)
+    row["target_gaps"] = target_gaps(row)
     return row
 
 

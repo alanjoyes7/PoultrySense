@@ -783,6 +783,7 @@ function browserCamera(panel, canvas, status, button) {
       transfer.push(packet.scene.buffer);
     }
     if (run.combined) {
+      packet.waitForModel5=run.photo || video.paused;
       if (!run.photo) {
         packet.frame=run.frame;
         packet.moving=!video.paused;
@@ -1151,6 +1152,19 @@ function browserCamera(panel, canvas, status, button) {
         worker.onerror = unavailable;
         worker.onmessage = ({data}) => {
           if (current !== run || run.worker !== worker) return;
+          if (data.requestModel5) {
+            // Keep live playback on Balanced during the one optional download.
+            // A stopped camera or replaced worker must not receive the reply.
+            void (async()=>{
+              let bytes=null;
+              try {
+                bytes=await (await requestAsset("combined/model5")).arrayBuffer();
+              } catch { /* The worker will keep using Balanced. */ }
+              if(current===run && run.worker===worker)
+                worker.postMessage({model5Reply:bytes},bytes ? [bytes] : []);
+            })();
+            return;
+          }
           if (data.error) return unavailable();
           if (data.preview) {
             if (run.stale || data.frame!==run.frame) return;
@@ -1246,7 +1260,9 @@ function browserCamera(panel, canvas, status, button) {
         const allowPreview=capable && !run.photo && typeof createImageBitmap==="function" &&
           !navigator.connection?.saveData;
         const parallel=capable && !gpu;
-        worker.postMessage({...buffers,parallel,gpu,sample,allowPreview},Object.values(buffers));
+        const enableFusion=combined && !navigator.connection?.saveData &&
+          (navigator.deviceMemory==null || navigator.deviceMemory>=4);
+        worker.postMessage({...buffers,parallel,gpu,sample,allowPreview,enableFusion},Object.values(buffers));
       }
       await loadCombined(true);
     } catch (error) {

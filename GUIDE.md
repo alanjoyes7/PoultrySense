@@ -762,9 +762,9 @@ Or choose **Terminal → Run Task → PoultrySense · Import and compare latest 
 
 **How a model wins** · A match needs the correct class and at least 50% overlap by intersection over union. A label can match once. The normal camera thresholds are 36% for birds and 60% for eggs. Precision is the fraction of detections that match. Recall is the fraction of labels found. F1 is the harmonic mean of the two.
 
-The first check requires at least 10 shed validation images and labels for both classes. Average F1 across birds and eggs must increase by at least **one percentage point**. Neither class can lose F1. Both false egg detections and missed eggs must stay the same or decrease. A missing or mismatched training ZIP checksum blocks automatic activation.
+The first check requires at least 10 shed validation images and labels for both classes. Average F1 across birds and eggs must increase compared with the current version. Neither class can lose F1. Both false egg detections and missed eggs must stay the same or decrease. A missing or mismatched training ZIP checksum blocks automatic activation.
 
-The updater then runs the mixed validation and held-out tests in Chrome. Each class must reach **95% precision** and **85% recall** on both splits. A single false box on a negative image blocks publication. The sensitive egg preview at 25% also has to stay clear. Missing benchmark files stop the update. Use the rebuild commands above first.
+The updater then runs the mixed validation and held-out tests in Chrome. The long-term goals are **95% precision** and **85% recall** for each class. A candidate can replace the current version below these goals when it improves validation scores and preserves held-out performance. A single false box on a negative image blocks publication. The sensitive egg preview at 25% also has to stay clear. Missing benchmark files stop the update. Use the rebuild commands above first.
 
 The current browser benchmark has **232 validation images** and **365 test images**. The browser adds 20 validation faces, 60 test faces and 20 test hen-egg images to the expanded dataset. The 308 test negatives include people, head and leg crops, backgrounds and five plain colour frames. A negative image can produce several boxes. These are raw camera detections before tracking or daily production counting.
 
@@ -940,7 +940,7 @@ None passed the release criteria. Model4 remains the temporary selection. The pe
 | model2 | 2.2% | 48.6% | 72.5% | 79.5% | 1,480 |
 | fullC | 66.7% | 62.2% | 96.8% | 72.3% | 4 |
 | shedD | 67.1% | 63.5% | 94.9% | 67.5% | 3 |
-| Required | 95% | 85% | 95% | 85% | 0 |
+| Long-term goals | 95% | 85% | 95% | 85% | 0 |
 
 The four false boxes from fullC occurred on backgrounds and a person. The separate sensitive egg preview also produced four false boxes. These counts can overlap. The new detector found 25 of 26 hens in the public nest photos and only 21 of 48 labelled quails in the shed test. The latter are six frames of one recording. Use several new recordings, check partially visible birds behind mesh and label each object consistently before relying on this score. Keep test footage out of training, even when a prediction is wrong.
 

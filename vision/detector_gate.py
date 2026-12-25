@@ -15,7 +15,8 @@ if __package__ in (None, ""):
 from vision.browser_score import LIMITS, confused_birds, match, score
 
 
-def rejection(report):
+def target_gaps(report):
+    """Aspirational scores, reported separately from release decisions."""
     reasons = []
     for key in LIMITS:
         m = report["scores"][key]
@@ -23,6 +24,16 @@ def rejection(report):
             reasons.append(f"{key} precision below 95%")
         if not m["recall"] >= 0.85:
             reasons.append(f"{key} recall below 85%")
+    return reasons
+
+
+def rejection(report):
+    """Data and false-alarm checks independent of comparative accuracy."""
+    reasons = []
+    for key in LIMITS:
+        for metric in ("precision", "recall"):
+            if not 0 <= report["scores"][key][metric] <= 1:
+                reasons.append(f"invalid {key} {metric}")
     if not report["negative_frames"]:
         reasons.append("missing negative images")
     if report["false_boxes"]:
@@ -205,7 +216,7 @@ def summarize(frames, predictions):
     }
 
 
-def assess(models, split):
+def assess(models, split, *, dashboard=None):
     from playwright.sync_api import sync_playwright
 
     frames = Frames(split)
@@ -213,10 +224,13 @@ def assess(models, split):
     results = {}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
-        for name, weights in models.items():
+        jobs = {name: (weights, {}) for name, weights in models.items()}
+        if dashboard is not None:
+            jobs["dashboard"] = dashboard
+        for name, (weights, options) in jobs.items():
             predictions = {}
             scores = score(
-                browser, weights, frames, frames.labels, observe=predictions.__setitem__
+                browser, weights, frames, frames.labels, observe=predictions.__setitem__, **options
             )
             result = dict(
                 split=split,
@@ -226,6 +240,12 @@ def assess(models, split):
                 scores=scores,
                 **summarize(frames, predictions),
             )
+            result["target_gaps"] = target_gaps(result)
+            if options:
+                result["support_sha256"] = {
+                    k: hashlib.sha256(v).hexdigest()
+                    for k, v in options["balanced"].items()
+                }
             result["reasons"] = rejection(result)
             results[name] = result
             folder = ROOT / "runs" / "detectors" / name

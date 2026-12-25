@@ -21,11 +21,33 @@ def test_counts_and_gates():
     assert len(decision(active, colab)) == 1
     assert "extra egg" in decision(active, colab)[0]
     assert decision(active, active)
+    # Even a small real gain counts when neither class gets worse.
+    small = {"bird": metrics(500, 5, 500), "egg": metrics(20, 0, 2)}
+    assert not decision(small, {**small, "bird": metrics(501, 5, 499)})
     assert decision(active, dict(colab, egg=metrics(43, 0, 13)))
     assert decision(active, {"bird": metrics(1, 0, 60), "egg": metrics(56, 0, 0)})
     assert not decision(active, dict(colab, egg=metrics(46, 8, 10)))
     with pytest.raises(ValueError):
         metrics(0, 3, 0)
+
+
+def test_release_compares_dashboard_below_long_term_goals(monkeypatch):
+    from vision import detector_gate
+
+    monkeypatch.setattr(store, "local_info", lambda: {"sha256": store.TRIAL_PARENT})
+    monkeypatch.setattr(updater.yolo26_trial, "dashboard_assets", lambda: "complete")
+    reference = {"bird": metrics(50, 10, 50), "egg": metrics(40, 0, 10)}
+    candidate = dict(reference, bird=metrics(51, 10, 49))
+    def assess(models, split, *, dashboard):
+        assert dashboard == "complete"
+        return {"dashboard": {"scores": reference},
+                "model6": {"scores": candidate.copy(), "reasons": []}}
+
+    monkeypatch.setattr(detector_gate, "assess", assess)
+    assert set(updater.release_check("model6", b"fixture")) == {"val", "test"}
+    candidate["bird"] = metrics(49, 10, 51)
+    blocked = updater.release_check("model6", b"fixture")
+    assert set(blocked) == {"val"} and blocked["val"]["reasons"]
 
 
 def test_download_selection(tmp_path):

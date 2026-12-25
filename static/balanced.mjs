@@ -1,6 +1,7 @@
 // Temporary Balanced trial. Inputs stay on this device. One frame at a time.
 // The low proposal cutoff is internal. Final cutoffs remain 0.36 and 0.25/0.60.
 import * as cpu from "./ort/ort.wasm.min.mjs";
+import {createFusion} from "./model5_fusion.mjs";
 let ort=cpu;
 function configure() {
   ort.env.wasm.numThreads = 1;
@@ -59,6 +60,7 @@ async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,pr
       return true;
     }
     if(op==="eggs") return await verifyEggs(bitmap,groups(proposals).slice(split),rules);
+    if(op==="primary") return detect(base,pixels,layout);
     if(op==="specialist") return detect(specialist,pixels,layout);
     if(op==="pad") await padded(bitmap,.53,false,true,result);
     else if(op==="tiles") {
@@ -143,6 +145,7 @@ function planar(pixels, buffer, n, scale) {
 
 // Run one frame at a time. No camera pixels leave this worker.
 const hashes = {
+  model5:"d4aa2f9d37d3c055e9472b53c36a6fc5d649533572eb272978f4e80fce5429f9",
   model1:"2da20dc542c8fd55dd799ea8ed632726dd712958b98b8c6056803d22c0a98c55",
   model3:"2554c1c8428c0263d09a7197bd6c8abd6c42112951afeb64a707bdd99df76802",
   cage:"165729d636ad3b2c7746dcecded62fa6798715b6041c691566dd4a27dc2e85e5",
@@ -355,8 +358,8 @@ async function verifyEggs(source,clusters,{many,large,present,bird}) {
 async function live(data,source,present,bird) {
   const rows=[];
   const {left,top,width,height,pixels}=data;
-  const task=helper && offload({op:"specialist",pixels,layout:{left,top,width,height}});
-  const first=await detect(base,pixels,data);
+  const task=data.specialistRows ?? (helper && offload({op:"specialist",pixels,layout:{left,top,width,height}}));
+  const first=data.primaryRows ?? await detect(base,pixels,data);
   if(data.moving && frame && !cancelled && bird<0 && present>.4) {
     const preview=first.filter(b=>b.egg && b.score>=.72);
     if(preview.length>=10) self.postMessage({preview,frame,dense:true});
@@ -615,7 +618,40 @@ async function benchmark(sample) {
   } finally { bitmap.close(); }
 }
 
+// The page owns authentication. Extra weights arrive on demand, independently
+// of the current frame. A missing asset leaves the ordinary Balanced path intact.
+let fusion, receiveModel5;
+function requestModel5() {
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>receiveModel5?.(null),30000);
+    receiveModel5=bytes=>{
+      clearTimeout(timer);
+      receiveModel5=null;
+      if (bytes) resolve(bytes);
+      else reject(Error("Specialist unavailable"));
+    };
+    self.postMessage({requestModel5:true});
+  });
+}
+function setupFusion(bytes) {
+  return createFusion({
+    load:async()=>{
+      const weights=bytes || await requestModel5();
+      bytes=null;
+      return openModel("model5",weights);
+    },
+    prepare,appearance,recoverBirds,live,primary:d=>detect(base,d.pixels,d),
+    primaryAhead:({pixels,left,top,width,height})=>helper &&
+      offload({op:"primary",pixels,layout:{left,top,width,height}}),
+    detect,overlap,contained,interrupted
+  });
+}
+
 self.onmessage=async ({data})=>{
+  if ("model5Reply" in data) {
+    receiveModel5?.(data.model5Reply);
+    return;
+  }
   if(data.cancel) {
     if(data.cancel===frame) {
       cancelled=true;
@@ -638,6 +674,8 @@ self.onmessage=async ({data})=>{
       self.postMessage({result:await assist(data.job)});
     } else if(data.model) {
       await initialize(data);
+      if(data.enableFusion || data.model5) fusion=setupFusion(data.model5);
+      if(data.model5 && !await fusion.preload()) throw Error("Invalid specialist");
       const ready={ready:true,parallel:!!helper,gpu:ort!==cpu};
       if(data.sample) {
         const {model,model3,check,cage}=data;
@@ -651,7 +689,7 @@ self.onmessage=async ({data})=>{
         self.postMessage({...ready,buffers:{model,check}},[model,check]);
       } else self.postMessage(ready);
     } else {
-      const boxes=await evaluate(data);
+      const boxes=fusion ? (await fusion.evaluate(data)).boxes : await evaluate(data);
       self.postMessage(cancelled ? {skipped:true} : {boxes});
     }
   }catch{
