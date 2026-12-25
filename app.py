@@ -12,11 +12,15 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 import model_store
+from web_access import Attempts, Sessions
+
+sessions = Sessions()
+attempts = Attempts()
 
 ADMIN = os.getenv("ADMIN_TOKEN", "")
 DEVICE = os.getenv("DEVICE_TOKEN", "")
@@ -107,19 +111,30 @@ mimetypes.add_type("text/javascript", ".mjs")
 app.mount("/static", StaticFiles(directory="static"))
 
 
+def small_request(request):
+    # Normal farm records are short JSON messages. Binary routes limit their own streams.
+    size = request.headers.get("content-length", "0")
+    return ("transfer-encoding" not in request.headers and len(size) <= 5
+            and size.isascii() and size.isdecimal() and int(size) <= 65536)
+
+
 @app.middleware("http")
 async def headers(request, call_next):
-    if hosted and mongo is None and request.url.path.startswith("/api/"):
-        from fastapi.responses import JSONResponse
+    path = request.url.path
+    if hosted and mongo is None and path.startswith("/api/"):
         response = JSONResponse({"detail": "Cloud database setup is pending. Please try again later."}, status_code=503)
+    elif (path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH")
+          and path not in ("/api/dataset", "/api/mobile/model")
+          and not small_request(request)):
+        response = JSONResponse({"detail": "Use a small request with a known length."}, status_code=413)
     else:
-        response = await call_next(request)
+        response = await attempts.check(request, call_next)
     response.headers["Cache-Control"] = "no-store"
     if request.url.path.startswith("/api/mobile/combined/") and response.status_code in (200, 304):
         response.headers["Cache-Control"] = "private, no-cache, must-revalidate"
-        response.headers["Vary"] = "Authorization"
+        response.headers["Vary"] = "Authorization, Cookie, X-Farm-Tab"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
     )
     if request.url.path in ("/dashboard", "/static/index.html"):
         response.headers["Content-Security-Policy"] += "; media-src 'self' blob:; img-src 'self' blob:"
@@ -127,12 +142,17 @@ async def headers(request, call_next):
         response.headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
     if request.url.path.startswith("/static/ort/"):
         response.headers["Cache-Control"] = "public, max-age=86400"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 
-def admin(authorization: str = Header("")):
-    if not secrets.compare_digest(authorization.encode(), ("Bearer " + ADMIN).encode()):
+def admin(request: Request, authorization: str = Header("")):
+    if not authorization:
+        if sessions.get(request).guest_digest is not None:
+            raise HTTPException(403, "Owner access required")
+    elif not secrets.compare_digest(authorization.encode(), ("Bearer " + ADMIN).encode()):
         raise HTTPException(401, "Enter a valid farm access key")
 
 
@@ -266,11 +286,16 @@ def revoke_pass(item_id: str):
     return {"ok": True}
 
 
-def camera_access(authorization: str = Header("")):
-    if not authorization.startswith("Bearer cam_"):
-        admin(authorization)
-        return
-    digest = hashlib.sha256(authorization[7:].encode()).hexdigest()
+def camera_access(request: Request, authorization: str = Header("")):
+    if not authorization:
+        digest = sessions.get(request).guest_digest
+        if digest is None:
+            return None
+    elif authorization.startswith("Bearer cam_"):
+        digest = hashlib.sha256(authorization[7:].encode()).hexdigest()
+    else:
+        admin(request, authorization)
+        return None
     now = int(time.time())
     if mongo is not None:
         valid = mongo.db.demo_requests.find_one({"digest": digest, "expires": {"$gt": now}})
@@ -279,6 +304,21 @@ def camera_access(authorization: str = Header("")):
             valid = db.execute("SELECT 1 FROM camera_passes WHERE digest=? AND expires>?", (digest, now)).fetchone()
     if not valid:
         raise HTTPException(401, "Camera pass expired or revoked")
+    return digest
+
+
+@app.post("/api/session")
+def sign_in(request: Request, response: Response, authorization: str = Header("")):
+    if not authorization or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(401, "Enter a valid farm access key or camera pass")
+    digest = camera_access(request, authorization)
+    return sessions.start(request, response, digest, secure=hosted or request.url.scheme == "https")
+
+
+@app.delete("/api/session")
+def sign_out(request: Request, response: Response):
+    sessions.end(request, response)
+    return {"ok": True}
 
 
 @app.get("/api/mobile/session", dependencies=[Depends(camera_access)])

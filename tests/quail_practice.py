@@ -89,10 +89,11 @@ def practice(app, check):
                     ),
                 )
                 page.add_init_script(f"""if(location.origin==='{url}' && location.pathname==='/dashboard'){{
-                    sessionStorage.keyFarm='{app.ADMIN}';
                     document.addEventListener('DOMContentLoaded',()=>({camera})());
                 }}""")
                 page.goto(url + "/dashboard")
+                page.locator("[name=key]").fill(app.ADMIN)
+                page.get_by_text("Sign in").click()
                 page.locator("#camera-toggle").click()
                 page.locator("#watch summary").click()
                 page.locator("#monitor-birds").check()

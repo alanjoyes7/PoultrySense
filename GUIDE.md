@@ -389,6 +389,13 @@ Check the licence and annotation format before use. Keep source and attribution 
 
 ### Who gets access?
 
+**Dashboard sessions.** Enter your key or camera pass on the HTTPS dashboard or your own localhost. The browser exchanges it for an HttpOnly session cookie and a separate tab value. It no longer saves the farm key in web storage. Sign in again after eight hours, a server restart, or signing in from another tab of the same browser profile. Sign out on shared devices. The access key is still visible to the person entering it and to a compromised browser. Give friends individual camera passes.
+
+**Server safeguards.** Sign-in and direct key requests have a one-minute limit of 12 failed or simultaneous attempts per client address and channel. Clients behind the same proxy can share this limit. Sessions and throttling live in memory on the single web worker. A new worker starts with no sessions. External device and owner scripts still use their separate bearer credentials. Farm JSON requests need a known length of at most 64 KiB.
+
+**Uploads.** The server opens photos and checks the first decodable video frame before storing submissions. It accepts still photos up to 20 megapixels and video frames up to 9 megapixels, subject to the existing file size limits. Training ZIPs must be readable, unencrypted and within the archive limits. Review all files before training. These checks do not certify an entire video or the contents of a ZIP as safe.
+
+
 | Credential | Purpose |
 | --- | --- |
 | Owner access key, `ADMIN_TOKEN` | Manage the farm, invitations and reporting. Keep private. |

@@ -22,12 +22,13 @@ Project root
 | File or folder | Purpose |
 | --- | --- |
 | [`start.py`](../start.py) | Starts the local service. The optional Python camera runs on the host computer. |
+| [`web_access.py`](../web_access.py) | Manages expiring browser sessions and limits repeated authentication attempts. |
 | [`app.py`](../app.py) | FastAPI entry point. Serves pages, checks roles, records observations, calculates egg totals and flags changes worth reviewing. |
 | [`mongo_store.py`](../mongo_store.py) | Implements hosted farm persistence, including operations that must stay consistent across updates. |
 | [`model_store.py`](../model_store.py) | Reads the active version and validates model hashes. The hosted base and local selection are separate. |
 | [`cloud_media.py`](../cloud_media.py) | Stores invited uploads and shared training archives in MongoDB GridFS. |
 | [`sharing.py`](../sharing.py) | Runs the local contribution inbox and controls access to shared training files. |
-| [`media_types.py`](../media_types.py) | Identifies photo and video containers from their bytes. |
+| [`media_types.py`](../media_types.py) | Checks photo and video formats, decodes media and validates training ZIPs. |
 | [`requirements.txt`](../requirements.txt) | Runtime packages for the web service. |
 | [`requirements-dev.txt`](../requirements-dev.txt) | Additional test and development dependencies. |
 | `.env` · Local | Private local credentials. Never commit, copy into documentation or share. |
@@ -254,6 +255,7 @@ Folder `tests/`
 | [`practice_camera.js`](../tests/practice_camera.js) | Simulates camera tracks for browser tests without real animals. |
 | [`quail_practice.py`](../tests/quail_practice.py) | Run the actual dashboard in a throwaway Chrome session with simulated observations. |
 | [`roboflow_import.py`](../tests/roboflow_import.py) | Exercises the Roboflow dataset importer. |
+| [`media_samples.py`](../tests/media_samples.py) | Creates a short test video and a small training ZIP in memory for upload checks. |
 | [`test_app.py`](../tests/test_app.py) | Verifies permissions, observations, counts, records and reset behaviour. |
 | [`test_backup_project.py`](../tests/test_backup_project.py) | Checks private backup creation and verification. |
 | [`test_detector_gate.py`](../tests/test_detector_gate.py) | Checks detector release rules and benchmark separation. |

@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from media_samples import movie
 import sharing
 
 
@@ -11,7 +12,7 @@ def test_isolated_portal(tmp_path):
     portal = sharing.contribution_app("friends", None, inbox, archive)
     upload = {"Authorization": "Bearer friends"}
     training = {"Authorization": "Bearer train"}
-    sample = b"\x00\x00\x00\x20ftypisom" + b"\x00" * 32
+    sample = movie()
     with TestClient(portal) as client:
         assert client.get("/").is_success
         for asset in ("theme.css", "theme.js", "tides.svg","fonts/inter.woff2"):
@@ -56,3 +57,18 @@ def test_local_approval(tmp_path, monkeypatch):
         assert client.post("/api/inbox/" + name).is_success
         assert (tmp_path / "videos" / name).read_bytes() == b"pending"
         assert client.post("/api/inbox/" + name).status_code == 404
+
+
+def test_contributor_photos_are_decoded(tmp_path):
+    from io import BytesIO
+    from PIL import Image
+    portal = sharing.contribution_app("review", None, tmp_path, tmp_path / "archive.zip")
+    auth = {"Authorization": "Bearer review"}
+    with TestClient(portal) as client:
+        for fmt in ("JPEG", "PNG", "WEBP"):
+            out = BytesIO()
+            Image.new("RGB", (24, 24), color="green").save(out, format=fmt)
+            photo = out.getvalue()
+            assert client.post("/upload", content=photo[:20], headers=auth).status_code == 415
+            assert client.post("/upload", content=photo, headers=auth).is_success
+    assert sorted(f.suffix for f in tmp_path.iterdir()) == [".jpg", ".png", ".webp"]

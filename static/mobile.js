@@ -1066,7 +1066,7 @@ function browserCamera(panel, canvas, status, button) {
       }
       if (current !== run) return;
       status.textContent = "Loading detector · Keep this tab open…";
-      const options = {headers:{ Authorization: "Bearer " + sessionStorage.keyFarm },
+      const options = {headers:farmHeaders(),
         signal:run.controller.signal};
       const fail = () => {
         if (current === run) stop("Detector unavailable. Check your connection and try again.");

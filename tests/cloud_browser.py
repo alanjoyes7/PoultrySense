@@ -13,6 +13,7 @@ from mongomock.gridfs import enable_gridfs_integration
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from media_samples import movie, training_zip
 import mongo_store
 
 enable_gridfs_integration()
@@ -71,6 +72,11 @@ try:
         owner.locator("[name=key]").fill(os.environ["ADMIN_TOKEN"])
         owner.get_by_text("Sign in").click()
         owner.locator("#egg-graphs svg").first.wait_for()
+        assert owner.evaluate("sessionStorage.getItem('keyFarm') === null")
+        assert os.environ["ADMIN_TOKEN"] not in owner.evaluate("JSON.stringify(sessionStorage)")
+        assert "ps_session" not in owner.evaluate("document.cookie")
+        owner.reload()
+        owner.locator("#egg-graphs svg").first.wait_for()
         owner.locator('.chart-choice [data-chart="collected"]').click()
         assert owner.locator("#egg-graphs svg").first.is_hidden()
         assert owner.locator("#egg-graphs svg").last.is_visible()
@@ -126,7 +132,7 @@ try:
         friend.get_by_role("button", name="Amber glass").click()
         assert friend.locator("html").get_attribute("data-theme") == "Amber"
         friend.locator("#code").fill(key)
-        clip = b"0000ftypisom0000000000"
+        clip = movie()
         friend.locator("#clips").set_input_files(
             {"name": "test.mp4", "mimeType": "video/mp4", "buffer": clip}
         )
@@ -143,7 +149,7 @@ try:
         with owner.expect_download() as photo:
             owner.get_by_text("Download photo").click()
         assert photo.value.path().read_bytes().startswith(b"\xff\xd8\xff")
-        archive = b"PK\x03\x04" + b"x" * 48
+        archive = training_zip()
         owner.locator("#share-controls input").set_input_files(
             {
                 "name": "PoultrySense-Shed.zip",

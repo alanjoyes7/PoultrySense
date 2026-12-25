@@ -13,7 +13,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 
-from media_types import UPLOAD_TYPES, media_suffix
+from media_types import UPLOAD_TYPES, checked_media, check_archive
 
 MIB = 1024**2
 MAX_VIDEO = 24 * MIB
@@ -110,11 +110,10 @@ def install(app, admin, farm):
             if archive:
                 if not head.startswith(b"PK\x03\x04"):
                     raise HTTPException(415, "Choose the reviewed training ZIP.")
+                check_archive(file)
                 name = "dataset.zip"
             else:
-                extension = media_suffix(head)
-                if not extension:
-                    raise HTTPException(415, "Choose JPG, PNG, WebP, MP4 or MOV.")
+                extension = checked_media(file)
                 name = "clip" + extension
             new_id = bucket.put(file, filename=name, chunk_size=512 * 1024)
             if archive:

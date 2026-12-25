@@ -61,7 +61,7 @@
     button.textContent = "Start camera";
     fetch("/api/camera/stop", {
       method: "POST", keepalive: true,
-      headers: { Authorization: "Bearer " + sessionStorage.keyFarm },
+      headers: farmHeaders(),
     }).catch(() => {});
   }
 
@@ -70,7 +70,7 @@
       await api("camera/start", {});
       while (id === generation) {
         const res = await fetch("/api/camera/frame", {
-          headers: { Authorization: "Bearer " + sessionStorage.keyFarm },
+          headers: farmHeaders(),
           signal: AbortSignal.timeout(8000),
         });
         if (id !== generation) return;

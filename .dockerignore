@@ -1,5 +1,6 @@
 **
 !app.py
+!web_access.py
 !requirements.txt
 !static/
 !static/**

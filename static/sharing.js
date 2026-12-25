@@ -33,7 +33,7 @@ async function showSharing(action = "") {
         if (!confirm("Upload this reviewed ZIP to Atlas and replace any previous training archive?")) return;
         input.disabled = true;
         try {
-          const response = await fetch("/api/dataset", {method:"POST", body:file, headers:{Authorization:"Bearer "+sessionStorage.keyFarm}});
+          const response = await fetch("/api/dataset", {method:"POST", body:file, headers:farmHeaders()});
           if (!response.ok) throw Error((await response.json()).detail);
           showSharing();
         } catch(err) { alert(err.message); input.disabled = false; }
@@ -72,7 +72,7 @@ async function showSharing(action = "") {
       if (data.cloud) {
         add("button", /\.(jpg|png|webp)$/i.test(name) ? "Download photo" : "Download clip").onclick = async () => {
           try {
-            const res = await fetch("/api/inbox/"+name, {headers:{Authorization:"Bearer "+sessionStorage.keyFarm}});
+            const res = await fetch("/api/inbox/"+name, {headers:farmHeaders()});
             if (!res.ok) throw Error("Download failed. Refresh the inbox.");
             const a = document.createElement("a");
             a.href=URL.createObjectURL(await res.blob());

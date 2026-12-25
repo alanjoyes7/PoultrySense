@@ -11,6 +11,7 @@ import uvicorn
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from media_samples import movie
 from sharing import contribution_app
 
 with tempfile.TemporaryDirectory() as td:
@@ -44,7 +45,7 @@ with tempfile.TemporaryDirectory() as td:
                     {
                         "name": "test.mp4",
                         "mimeType": "video/mp4",
-                        "buffer": b"0000ftypisom000000000",
+                        "buffer": movie(),
                     }
                 )
                 page.get_by_text("Send files").click()

@@ -355,3 +355,62 @@ def test_station_probe_does_not_insert(client):
     assert client.post("/api/readings", headers=admin, json={}).status_code == 401
     with app.connect() as db:
         assert db.execute("SELECT COUNT(*) FROM readings").fetchone()[0] == 0
+
+def test_session_lifecycle_and_credential_separation(client, monkeypatch):
+    import web_access
+    now = [100.0]
+    monkeypatch.setattr(web_access, "monotonic", lambda: now[0])
+    monkeypatch.setattr(app, "sessions", web_access.Sessions())
+    assert client.post("/api/session", headers=device).status_code == 401
+    login = client.post("/api/session", headers=admin)
+    assert login.is_success and login.json()["guest"] is False
+    assert "HttpOnly" in login.headers["set-cookie"] and "SameSite=strict" in login.headers["set-cookie"]
+    assert app.ADMIN not in login.text and app.ADMIN not in login.headers["set-cookie"]
+    tab = {"X-Farm-Tab": login.json()["tab"]}
+    assert client.get("/api/state").status_code == 401
+    assert client.get("/api/state", headers=tab).is_success
+    assert client.delete("/api/session", headers=tab).is_success
+    assert client.get("/api/state", headers=tab).status_code == 401
+    tab = {"X-Farm-Tab": client.post("/api/session", headers=admin).json()["tab"]}
+    now[0] += web_access.LIFETIME
+    assert client.get("/api/state", headers=tab).status_code == 401
+
+
+def test_guest_session_revocation(client):
+    assert client.post("/api/guests", headers=admin, json={"name": "Camera tester"}).is_success
+    guest = client.get("/api/guests", headers=admin).json()[0]
+    path = "/api/guests/" + guest["id"] + "/pass"
+    invite = client.post(path, headers=admin).json()
+    session = client.post("/api/session", headers={"Authorization": "Bearer " + invite["key"]}).json()
+    assert session["guest"] is True
+    tab = {"X-Farm-Tab": session["tab"]}
+    assert client.get("/api/mobile/session", headers=tab).is_success
+    assert client.get("/api/state", headers=tab).status_code == 403
+    assert client.post("/api/mobile/counts", headers=tab, json={"birds": 1, "eggs": 0}).status_code == 403
+    assert client.delete(path, headers=admin).is_success
+    assert client.get("/api/mobile/session", headers=tab).status_code == 401
+
+
+def test_throttle_window_and_secure_cookie(client, monkeypatch):
+    import web_access
+    attempts = web_access.Attempts()
+    monkeypatch.setattr(app, "attempts", attempts)
+    monkeypatch.setattr(web_access, "monotonic", lambda: 100)
+    attempts.recent[("testclient", "farm")] = dict.fromkeys(range(12), 90)
+    assert client.post("/api/session", headers=admin).status_code == 429
+    monkeypatch.setattr(web_access, "monotonic", lambda: 151)
+    assert client.post("/api/session", headers=admin).is_success
+    with TestClient(app.app, base_url="https://testserver") as secure:
+        assert "Secure" in secure.post("/api/session", headers=admin).headers["set-cookie"]
+
+
+def test_nonnegative_camera_counts_and_strict_fields(client):
+    assert client.post("/api/mobile/counts", headers=admin, json={"birds": 1, "eggs": -1}).status_code == 422
+    assert client.post("/api/guests", headers=admin, json={"name": "Sam", "role": "owner"}).status_code == 422
+    assert client.get("/api/guests", headers=admin).json() == []
+
+
+
+def test_small_farm_requests(client):
+    assert client.post("/api/guests", content=b" " * 65537, headers=admin).status_code == 413
+    assert client.get("/api/guests", headers=admin).json() == []

@@ -26,7 +26,7 @@ class BehaviourPreview {
     this.note.textContent = "Loading behaviour preview…";
     try {
       const res = await fetch("/api/mobile/behaviour", {
-        headers: {Authorization: "Bearer " + sessionStorage.keyFarm},
+        headers: farmHeaders(),
         signal: s.controller.signal,
       });
       if (!res.ok) return fail();

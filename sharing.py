@@ -13,7 +13,8 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from media_types import media_suffix
+from media_types import checked_media
+from web_access import Attempts
 
 MAX_FILE = 80 * 1024**2
 MAX_INBOX = 2 * 1024**3
@@ -33,10 +34,11 @@ def contribution_app(upload_key, training_key, inbox, archive):
     portal = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     portal.state.training_key = training_key
     lock = asyncio.Lock()
+    attempts = Attempts()
 
     @portal.middleware("http")
     async def headers(request, call_next):
-        response = await call_next(request)
+        response = await attempts.check(request, call_next)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
@@ -94,7 +96,6 @@ def contribution_app(upload_key, training_key, inbox, archive):
                 raise HTTPException(507, "Inbox full. Ask the owner to make room.")
             tmp = inbox / (secrets.token_hex(16) + ".part")
             received = 0
-            prefix = b""
             try:
                 with tmp.open("xb") as out:
                     async with asyncio.timeout(240):
@@ -102,12 +103,11 @@ def contribution_app(upload_key, training_key, inbox, archive):
                             received += len(chunk)
                             if received > size:
                                 raise HTTPException(413, "Invalid upload length.")
-                            if len(prefix) < 16:
-                                prefix += chunk[: 16 - len(prefix)]
                             out.write(chunk)
-                ext = media_suffix(prefix)
-                if received != size or not ext:
-                    raise HTTPException(415, "Choose JPG, PNG, WebP, MP4 or MOV.")
+                if received != size:
+                    raise HTTPException(400, "Incomplete upload.")
+                with tmp.open("rb") as file:
+                    ext = await asyncio.to_thread(checked_media, file)
                 tmp.replace(tmp.with_suffix(ext))
             except TimeoutError:
                 raise HTTPException(

@@ -24,11 +24,20 @@ const icons = [
   "M12 2Q4 12 5 16a7 7 0 0 0 14 0Q20 12 12 2ZM9 15q0 3 3 3",
   "M3 11h18q-1 10-9 10T3 11ZM12 11Q11 3 19 3q0 7-7 8ZM12 11Q12 5 5 5q0 6 7 6",
 ];
+// Migrate old tabs without retaining their long-lived access key.
+sessionStorage.removeItem("keyFarm");
+function farmHeaders() {
+  return {"X-Farm-Tab": sessionStorage.farmTab || ""};
+}
+function forgetSession() {
+  sessionStorage.removeItem("farmTab");
+  sessionStorage.removeItem("farmGuest");
+}
 async function api(path, body, method = "POST") {
   const res = await fetch("/api/" + path, {
     method: body || method === "DELETE" ? method : "GET",
     headers: {
-      Authorization: "Bearer " + (sessionStorage.keyFarm || ""),
+      ...farmHeaders(),
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
@@ -41,7 +50,12 @@ async function api(path, body, method = "POST") {
     $("#guest-exit").hidden = true;
     content.innerHTML = "";
     $("nav").hidden = true;
-    throw Error(sessionStorage.keyFarm ? "Invalid or expired access key" : "");
+    const expired = !!sessionStorage.farmTab;
+    forgetSession();
+    if (modal.closest("dialog").open) modal.closest("dialog").close();
+    modal.replaceChildren();
+    farm = null;
+    throw Error(expired ? "Session expired. Please sign in again." : "");
   }
   const data = await res.json();
   if (!res.ok)
@@ -475,7 +489,11 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
-    if (sessionStorage.keyFarm?.startsWith("cam_")) {
+    if (!sessionStorage.farmTab) {
+      $("#login").hidden = false;
+      return;
+    }
+    if (sessionStorage.farmGuest === "yes") {
       await api("mobile/session");
       farm = {guest:true,cloud:true};
       $("#login").hidden = $("nav").hidden = $("#production").hidden = $("#egg-history").hidden = true;
@@ -554,8 +572,9 @@ document.addEventListener("click", async (e) => {
   }
   if ("refresh" in d) refresh();
   if ("logout" in d) {
-    sessionStorage.removeItem("keyFarm");
-    location.reload();
+    try { await api("session", null, "DELETE"); }
+    catch { /* Also end access from this tab when the server is offline. */ }
+    finally { forgetSession(); location.reload(); }
   }
   if ("close" in d) $("dialog").close();
   if ("add" in d || d.hen || d.weigh) {
@@ -604,8 +623,16 @@ document.addEventListener("submit", async (e) => {
       return;
     }
     if (f.id === "login") {
-      sessionStorage.keyFarm = v.key;
       f.reset();
+      const result = await fetch("/api/session", {
+        method:"POST", headers:{Authorization:"Bearer " + v.key.trim()}, redirect:"error",
+      });
+      if (!result.ok) throw Error(result.status === 429 ?
+        "Too many attempts. Wait a minute before signing in." : "Invalid or expired access key");
+      const session = await result.json();
+      sessionStorage.farmTab = session.tab;
+      sessionStorage.farmGuest = session.guest ? "yes" : "no";
+      page = "Overview";
     }
     if (f.id === "settings")
       await api(
