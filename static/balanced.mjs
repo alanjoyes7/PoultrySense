@@ -65,11 +65,11 @@ async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,pr
     if(op==="primary") return detect(base,pixels,layout);
     if(op==="specialist") return detect(specialist,pixels,layout);
     if(op==="near") await nearEggs(bitmap,proposals,result);
-    else if(op==="mirror") await localViews(bitmap,[["model1",base]],scale,true,result,split,split+1);
+    else if(op==="mirror") await localViews(bitmap,base,scale,true,result,split,split+1);
     else if(op==="pad") await padded(bitmap,.53,false,true,result);
     else if(op==="tiles") {
-      if(split!=null) await localViews(bitmap,[["model1",base]],scale,false,result,split);
-      await localViews(bitmap,[["model1",base]],scale,true,result);
+      if(split!=null) await localViews(bitmap,base,scale,false,result,split);
+      await localViews(bitmap,base,scale,true,result);
     }
     else throw Error("Unknown view");
     return result;
@@ -141,13 +141,6 @@ function decode({ data, dims }, { left, top, width, height }, floor=.12) {
 
 const plane = 224 * 224;
 const scene = new Float32Array(plane * 3);
-function planar(pixels, buffer, n, scale) {
-  for (let i=0,j=0;i<n;i++,j+=4) {
-    buffer[i]=pixels[j]/scale;
-    buffer[n+i]=pixels[j+1]/scale;
-    buffer[2*n+i]=pixels[j+2]/scale;
-  }
-}
 
 // Run one frame at a time. No camera pixels leave this worker.
 const hashes = {
@@ -157,8 +150,9 @@ const hashes = {
   cage:"165729d636ad3b2c7746dcecded62fa6798715b6041c691566dd4a27dc2e85e5",
   check:"6fce4d386ed95613504dd55ef704054f38f39373cddaa8cbc784aa9518e2c62f",
 };
-// Fixed-shape networks can reuse a WebGPU command graph and its IO buffers.
-// One frame is in flight per worker. Copy each result out before reusing IO.
+// Keep at most one camera frame in flight. Within that frame, independent
+// views can share a GPU readback. Bound queued work so a cut can cancel it.
+const batchLimit=4;
 async function captureModel(key,bytes) {
   const session=await ort.InferenceSession.create(new Uint8Array(bytes),{
     executionProviders:["webgpu"], enableGraphCapture:true
@@ -181,29 +175,38 @@ async function captureModel(key,bytes) {
   }
   try {
     const src=allocate(3*side*side*4),dst=allocate(length);
-    const read=allocate(length,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ);
+    const read=allocate(length*batchLimit,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ);
     const feeds={[input]:ort.Tensor.fromGpuBuffer(src,{dataType:"float32",dims:[1,3,side,side]})};
     const targets={[output]:ort.Tensor.fromGpuBuffer(dst,{dataType:"float32",dims})};
-    return {inputNames:[input],outputNames:[output],async run(values) {
-      if(fallback) return fallback.run(values);
-      try {
-        device.queue.writeBuffer(src,0,values[input].data);
-        await session.run(feeds,targets);
-        const commands=device.createCommandEncoder();
-        commands.copyBufferToBuffer(dst,0,read,0,length);
-        device.queue.submit([commands.finish()]);
-        await read.mapAsync(GPUMapMode.READ);
-        const data=new Float32Array(read.getMappedRange(0,length).slice(0));
+    async function runMany(inputs) {
+      if(!inputs.length || inputs.length>batchLimit) throw Error("Invalid view count");
+      if(!fallback) try {
+        // The queue orders writes, inference and copies. Store each output
+        // before reusing the same input/output buffers for the next view.
+        for(let i=0;i<inputs.length;i++) {
+          device.queue.writeBuffer(src,0,inputs[i]().data);
+          await session.run(feeds,targets);
+          const commands=device.createCommandEncoder();
+          commands.copyBufferToBuffer(dst,0,read,i*length,length);
+          device.queue.submit([commands.finish()]);
+        }
+        const bytesRead=length*inputs.length;
+        await read.mapAsync(GPUMapMode.READ,0,bytesRead);
+        const copy=read.getMappedRange(0,bytesRead).slice(0);
         read.unmap();
-        return {[output]:{data,dims}};
+        return inputs.map((_,i)=>({data:new Float32Array(copy,i*length,length/4),dims}));
       } catch {
-        // A driver may accept session creation but reject capture on run.
-        // Retry this exact input using the regular session, once.
+        // Discard the entire partial batch. Rebuild the same inputs from
+        // the frame and retry in order with the ordinary WebGPU session.
         await release();
         fallback=await openModel(key,bytes,false);
-        return fallback.run(values);
       }
-    }};
+      const results=[];
+      for(const build of inputs) results.push((await fallback.run({[input]:build()}))[output]);
+      return results;
+    }
+    return {inputNames:[input],outputNames:[output],runMany,
+      async run(values) {return {[output]:(await runMany([()=>values[input]]))[0]};}};
   } catch(error) {
     await release();
     throw error;
@@ -227,49 +230,89 @@ const patch=new OffscreenCanvas(224,224);
 const crop=patch.getContext("2d",{willReadFrequently:true});
 const scaled=new OffscreenCanvas(416,416);
 const drawing=scaled.getContext("2d",{willReadFrequently:true});
+const normalized=Float32Array.from({length:256},(_,v)=>v/255);
 const bright=Float32Array.from({length:256},(_,v)=>Math.round(255*(v/255)**.6)/255);
 
-async function appearance(pixels) {
-  planar(pixels,scene,plane,1);
-  const {scores}=await verifier.run({image:new ort.Tensor("float32",scene,[1,3,224,224])});
+function appearanceInput(pixels) {
+  for(let i=0,j=0;i<plane;i++,j+=4) {
+    scene[i]=pixels[j];
+    scene[plane+i]=pixels[j+1];
+    scene[2*plane+i]=pixels[j+2];
+  }
+  return new ort.Tensor("float32",scene,[1,3,224,224]);
+}
+function checkedScores(scores) {
   if(scores.data.length!==8 || !scores.data.every(Number.isFinite)) throw Error("Check failed");
   return scores.data;
+}
+async function appearance(pixels) {
+  return checkedScores((await verifier.run({image:appearanceInput(pixels)})).scores);
 }
 // Hints and final verification sometimes ask for exactly the same pixels.
 // Scope reuse to this bitmap and this frame, never to a similar-looking crop.
 let cropScores=new WeakMap();
+function cropPixels(source,x,y,right,bottom) {
+  crop.drawImage(source,x,y,right-x,bottom-y,0,0,224,224);
+  return crop.getImageData(0,0,224,224).data;
+}
 async function classifyCrop(source,x,y,right,bottom) {
   let cache=cropScores.get(source);
   if(!cache) cropScores.set(source,cache=new Map());
   const key=[x,y,right,bottom].join(",");
   if(!cache.has(key)) {
-    crop.drawImage(source,x,y,right-x,bottom-y,0,0,224,224);
-    cache.set(key,await appearance(crop.getImageData(0,0,224,224).data));
+    cache.set(key,await appearance(cropPixels(source,x,y,right,bottom)));
   }
   return cache.get(key);
 }
-async function inspect(b,source) {
+function inspectBounds(b,source) {
   const w=source.width,h=source.height;
   const r=.75*Math.max(12,b.w*w,b.h*h);
   const x=Math.max(0,Math.floor(b.cx*w-r)),y=Math.max(0,Math.floor(b.cy*h-r));
   const right=Math.min(w,Math.floor(b.cx*w+r+1)),bottom=Math.min(h,Math.floor(b.cy*h+r+1));
-  if (x>=right || y>=bottom) return false;
-  const [, ,egg,object,margin]=await classifyCrop(source,x,y,right,bottom);
+  return x<right && y<bottom ? [x,y,right,bottom] : null;
+}
+async function inspect(b,source) {
+  const rect=inspectBounds(b,source);
+  if(!rect) return false;
+  const [, ,egg,object,margin]=await classifyCrop(source,...rect);
   return {egg,object,margin};
+}
+async function primeChecks(source,groups) {
+  if(!verifier.runMany || groups.length<2) return;
+  let cache=cropScores.get(source);
+  if(!cache) cropScores.set(source,cache=new Map());
+  const pending=new Map();
+  for(const {box} of groups) {
+    const rect=inspectBounds(box,source);
+    if(!rect || cache.has(rect.join(","))) continue;
+    pending.set(rect.join(","),()=>appearanceInput(cropPixels(source,...rect)));
+  }
+  const entries=[...pending];
+  for(let i=0;i<entries.length;i+=batchLimit) {
+    if(await interrupted()) return;
+    const part=entries.slice(i,i+batchLimit);
+    const outputs=await verifier.runMany(part.map(([,build])=>build));
+    part.forEach(([key],j)=>cache.set(key,checkedScores(outputs[j])));
+  }
+}
+function detectorInput(pixels,exposure) {
+  // Both tables contain the exact float32 values used by scalar conversion.
+  const levels=exposure ? bright : normalized;
+  for(let i=0,j=0;i<area;i++,j+=4) {
+    rgb[i]=levels[pixels[j]];
+    rgb[area+i]=levels[pixels[j+1]];
+    rgb[2*area+i]=levels[pixels[j+2]];
+  }
+  return new ort.Tensor("float32",rgb,[1,3,416,416]);
+}
+function detections(output,layout) {
+  if(ort!==cpu && !output.data.every(Number.isFinite)) throw Error("GPU output invalid");
+  return decode(output,layout,.11);
 }
 async function detect(net,pixels,layout,exposure=false) {
   if(await interrupted()) return [];
-  if (exposure) {
-    for(let i=0,j=0;i<area;i++,j+=4) {
-      rgb[i]=bright[pixels[j]];
-      rgb[area+i]=bright[pixels[j+1]];
-      rgb[2*area+i]=bright[pixels[j+2]];
-    }
-  } else planar(pixels,rgb,area,255);
-  const outputs=await net.run({[net.inputNames[0]]:new ort.Tensor("float32",rgb,[1,3,416,416])});
-  const output=outputs[net.outputNames[0]];
-  if(ort!==cpu && !output.data.every(Number.isFinite)) throw Error("GPU output invalid");
-  return decode(output,layout,.11);
+  const outputs=await net.run({[net.inputNames[0]]:detectorInput(pixels,exposure)});
+  return detections(outputs[net.outputNames[0]],layout);
 }
 function mean(group,power) {
   const result={score:group[0].score,egg:group[0].egg};
@@ -308,25 +351,39 @@ function tiles(w,h,scale) {
   const side=Math.max(1,Math.floor(Math.min(w,h)*scale));
   return positions(h,side).flatMap(y=>positions(w,side).map(x=>[x,y,side,side]));
 }
-async function localViews(source,nets,scale,flip,rows,start=0,end=Infinity) {
+async function localViews(source,net,scale,flips,rows,start=0,end=Infinity) {
   const sw=source.width,sh=source.height;
-  let tile=0;
-  for (const [x,y,w,h] of tiles(sw,sh,scale)) {
-    if(cancelled) return;
-    tile++;
-    if(tile<=start) continue;
-    if(tile>end) break;
-    const ratio=416/Math.max(w,h),width=Math.round(w*ratio),height=Math.round(h*ratio);
-    const left=Math.floor((416-width)/2),top=Math.floor((416-height)/2);
-    drawing.resetTransform();
-    drawing.fillStyle="#727272";
-    drawing.fillRect(0,0,416,416);
-    if(flip){drawing.translate(2*left+width,0);drawing.scale(-1,1);}
-    drawing.drawImage(source,x,y,w,h,left,top,width,height);
-    const pixels=drawing.getImageData(0,0,416,416).data;
-    for (const [key,net] of nets) {
+  const key=net===cage ? "cage" : "model1";
+  const grid=tiles(sw,sh,scale).slice(start,end);
+  const views=[];
+  for(const flip of Array.isArray(flips)?flips:[flips]) {
+    for(const [i,[x,y,w,h]] of grid.entries()) {
+      const ratio=size/Math.max(w,h),width=Math.round(w*ratio),height=Math.round(h*ratio);
+      const left=Math.floor((size-width)/2),top=Math.floor((size-height)/2);
+      const pixels=()=>{
+        drawing.resetTransform();
+        drawing.fillStyle="#727272";
+        drawing.fillRect(0,0,size,size);
+        if(flip){drawing.translate(2*left+width,0);drawing.scale(-1,1);}
+        drawing.drawImage(source,x,y,w,h,left,top,width,height);
+        return drawing.getImageData(0,0,size,size).data;
+      };
+      views.push({pixels,layout:{width,height,left,top},x,y,w,h,flip,tile:start+i+1});
+    }
+  }
+  // Two adjacent views can be in the queue before a camera cut. Larger
+  // batches delay cancellation on phones with slow GPU drivers.
+  const step=net.runMany ? 2 : 1;
+  for(let i=0;i<views.length;i+=step) {
+    if(await interrupted()) return;
+    const part=views.slice(i,i+step);
+    const outputs=part.length>1 ?
+      await net.runMany(part.map(v=>()=>detectorInput(v.pixels(),v.flip))) : null;
+    for (const [j,v] of part.entries()) {
+      const {x,y,w,h,flip,tile,layout}=v;
+      const boxes=outputs ? detections(outputs[j],layout) : await detect(net,v.pixels(),layout,flip);
       const tag=[key,scale,flip].join("-");
-      for(const b of await detect(net,pixels,{width,height,left,top},flip)) {
+      for(const b of boxes) {
         if (b.egg && key==="cage") continue;
         if (flip) b.x=1-b.x-b.w;
         if((x && b.x<.012)||(y && b.y<.012)||(x+w<sw && b.x+b.w>.988)||(y+h<sh && b.y+b.h>.988)) continue;
@@ -347,13 +404,13 @@ async function pairedViews(source,scale,rows,withCage=false) {
   }
   const job=helper && offload({op:"tiles",bitmap:source,scale,split});
   const extra=[];
-  await localViews(source,[["model1",base]],scale,false,rows,0,split);
-  if(withCage) await localViews(source,[["cage",cage]],.82,false,extra);
+  await localViews(source,base,scale,false,rows,0,split);
+  if(withCage) await localViews(source,cage,.82,false,extra);
   const other=await job;
   if(other) rows.push(...other);
   else {
-    if(split!=null) await localViews(source,[["model1",base]],scale,false,rows,split);
-    await localViews(source,[["model1",base]],scale,true,rows);
+    if(split!=null) await localViews(source,base,scale,false,rows,split);
+    await localViews(source,base,scale,true,rows);
   }
   // Preserve original tile IDs and merge order, including on helper failure.
   rows.push(...extra);
@@ -405,9 +462,10 @@ async function nearEggs(source,clusters,aug) {
 }
 async function verifyEggs(source,clusters,{many,large,present,bird}) {
   const eggs=[];
-  for (const {box:b,g,votes} of clusters) {
+  const eligible=clusters.filter(({box,votes})=>box.score>=.25 && votes(.2)>=2);
+  await primeChecks(source,eligible);
+  for (const {box:b,g,votes} of eligible) {
     if(await interrupted()) return [];
-    if(b.score<.25 || votes(.2)<2)continue;
     const v=await inspect(b,source);
     const both=g.some(x=>x.tag==="model1" && x.score>=.2) && g.some(x=>x.tag==="model3" && x.score>=.2);
     const known=v.object>.20 && ((both && v.egg>(bird>0?.5:.3)) ||
@@ -511,7 +569,7 @@ async function live(data,source,present,bird) {
         proposals:potential.map(({box})=>({box}))});
       const views=[];
       for(const [scale,flip] of [[0,true],[1,false]]) {
-        await localViews(source,[["model1",base]],scale,flip,views);
+        await localViews(source,base,scale,flip,views);
       }
       const extra=await near;
       if(extra) aug.push(...extra);
@@ -554,17 +612,17 @@ async function live(data,source,present,bird) {
         if(score>best) {best=score;tile=j;}
       }
       const mirror=helper && offload({op:"mirror",bitmap:source,scale:.64,split:tile});
-      await localViews(source,[["model1",base]],.64,false,views,tile,tile+1);
+      await localViews(source,base,.64,mirror ? false : [false,true],views,tile,tile+1);
       const mirrored=await mirror;
       if(mirrored) views.push(...mirrored);
-      else await localViews(source,[["model1",base]],.64,true,views,tile,tile+1);
+      else if(mirror) await localViews(source,base,.64,true,views,tile,tile+1);
       const n=tiles(source.width,source.height,.82).length;
       const index=(data.frame-1)%n;
-      await localViews(source,[["cage",cage]],.82,false,views,index,index+1);
+      await localViews(source,cage,.82,false,views,index,index+1);
     } else await pairedViews(source,.64,views,true);
     flock.push(...views.filter(x=>!x.egg));
   }
-  const strong=[];
+  const strong=[],eligible=[];
   if (bird>=0) for (const {box:b,g,votes} of groups(flock)) {
     if(await interrupted()) return [];
     if(b.score<.36 || eggs.some(e=>overlap(b,e)>.3))continue;
@@ -575,6 +633,11 @@ async function live(data,source,present,bird) {
     const possibleZoom=crowded && b.w*b.h<.08 && b.score>.55 && votes(.32)>=2 &&
       (votes(.32)>=3 || count(.32)>0);
     if(count(.2)<2 && !possibleExtra && !possibleZoom)continue;
+    eligible.push({box:b,g,votes,count,possibleExtra,possibleZoom});
+  }
+  await primeChecks(source,eligible);
+  for(const {box:b,g,votes,count,possibleExtra,possibleZoom} of eligible) {
+    if(await interrupted()) return [];
     const v=await inspect(b,source);
     const normal=v.egg<.35 && v.object>.15 && (present>=.4 || count(.36)>=3) && count(.2)>=2;
     if(normal) {
