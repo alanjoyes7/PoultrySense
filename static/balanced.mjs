@@ -3,8 +3,8 @@
 import * as cpu from "./ort/ort.wasm.min.mjs";
 import {createFusion} from "./model5_fusion.mjs";
 let ort=cpu;
-function configure() {
-  ort.env.wasm.numThreads = 1;
+function configure(threads=1) {
+  ort.env.wasm.numThreads = threads;
   ort.env.wasm.wasmPaths = new URL("./ort/", self.location.href).href;
 }
 configure();
@@ -23,8 +23,9 @@ let frame, cancelled=false, lastYield=0;
 // interrupt a long scan between tiles, without issuing overlapping jobs.
 async function interrupted() {
   if (!frame) return false;
-  if (performance.now()-lastYield>160) {
-    await new Promise(done=>setTimeout(done,0));
+  if (performance.now()-lastYield>65) {
+    if(self.scheduler?.yield) await self.scheduler.yield();
+    else await new Promise(done=>setTimeout(done,0));
     lastYield=performance.now();
   }
   return cancelled;
@@ -50,10 +51,11 @@ function offload(job) {
     try { worker.postMessage({job,frame}); } catch { fail(); }
   });
 }
-async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,proposals,rules}) {
+async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,proposals,rules,threads}) {
   const result=[];
   try {
     if(op==="load") {
+      configure(threads);
       specialist=await openModel("model3",model3);
       base=await openModel("model1",model);
       verifier=await openModel("check",check);
@@ -62,7 +64,8 @@ async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,pr
     if(op==="eggs") return await verifyEggs(bitmap,groups(proposals).slice(split),rules);
     if(op==="primary") return detect(base,pixels,layout);
     if(op==="specialist") return detect(specialist,pixels,layout);
-    if(op==="mirror") await localViews(bitmap,[["model1",base]],scale,true,result,split,split+1);
+    if(op==="near") await nearEggs(bitmap,proposals,result);
+    else if(op==="mirror") await localViews(bitmap,[["model1",base]],scale,true,result,split,split+1);
     else if(op==="pad") await padded(bitmap,.53,false,true,result);
     else if(op==="tiles") {
       if(split!=null) await localViews(bitmap,[["model1",base]],scale,false,result,split);
@@ -73,6 +76,8 @@ async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,pr
   } finally { bitmap?.close(); }
 }
 async function initialize(data) {
+  const threads=data.threads===2 && data.parallel && !data.gpu && self.crossOriginIsolated ? 2 : 1;
+  configure(threads);
   if(data.gpu) {
     // Only calibration and selected GPU sessions load the GPU runtime. One worker owns
     // the device. The page restarts with the same weights on CPU on error.
@@ -86,7 +91,7 @@ async function initialize(data) {
     try { helper=new Worker(self.location.href,{type:"module"}); }
     catch { helper=null; }
   }
-  const ready=helper && offload({op:"load",model:data.model,model3:data.model3,check:data.check});
+  const ready=helper && offload({op:"load",model:data.model,model3:data.model3,check:data.check,threads});
   base=await openModel("model1",data.model);
   verifier=await openModel("check",data.check);
   cage=await openModel("cage",data.cage);
@@ -152,10 +157,68 @@ const hashes = {
   cage:"165729d636ad3b2c7746dcecded62fa6798715b6041c691566dd4a27dc2e85e5",
   check:"6fce4d386ed95613504dd55ef704054f38f39373cddaa8cbc784aa9518e2c62f",
 };
-async function openModel(key,bytes) {
+// Fixed-shape networks can reuse a WebGPU command graph and its IO buffers.
+// One frame is in flight per worker. Copy each result out before reusing IO.
+async function captureModel(key,bytes) {
+  const session=await ort.InferenceSession.create(new Uint8Array(bytes),{
+    executionProviders:["webgpu"], enableGraphCapture:true
+  });
+  const device=ort.env.webgpu.device;
+  const buffers=[];
+  function allocate(size,usage=GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST) {
+    const b=device.createBuffer({size:Math.ceil(size/16)*16,usage});
+    buffers.push(b);
+    return b;
+  }
+  const input=session.inputNames[0],output=session.outputNames[0];
+  const side=key==="check"?224:416;
+  const dims=key==="check"?[1,8]:[1,6,3549];
+  const length=dims.reduce((n,x)=>n*x)*4;
+  let fallback;
+  async function release() {
+    try {await session.release();} catch {}
+    for(const buffer of buffers) buffer.destroy();
+  }
+  try {
+    const src=allocate(3*side*side*4),dst=allocate(length);
+    const read=allocate(length,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ);
+    const feeds={[input]:ort.Tensor.fromGpuBuffer(src,{dataType:"float32",dims:[1,3,side,side]})};
+    const targets={[output]:ort.Tensor.fromGpuBuffer(dst,{dataType:"float32",dims})};
+    return {inputNames:[input],outputNames:[output],async run(values) {
+      if(fallback) return fallback.run(values);
+      try {
+        device.queue.writeBuffer(src,0,values[input].data);
+        await session.run(feeds,targets);
+        const commands=device.createCommandEncoder();
+        commands.copyBufferToBuffer(dst,0,read,0,length);
+        device.queue.submit([commands.finish()]);
+        await read.mapAsync(GPUMapMode.READ);
+        const data=new Float32Array(read.getMappedRange(0,length).slice(0));
+        read.unmap();
+        return {[output]:{data,dims}};
+      } catch {
+        // A driver may accept session creation but reject capture on run.
+        // Retry this exact input using the regular session, once.
+        await release();
+        fallback=await openModel(key,bytes,false);
+        return fallback.run(values);
+      }
+    }};
+  } catch(error) {
+    await release();
+    throw error;
+  }
+}
+async function openModel(key,bytes,capture=true) {
   const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
   if (Array.from(sha,v=>v.toString(16).padStart(2,"0")).join("")!==hashes[key])
     throw Error("Detector mismatch");
+  if(capture && ort!==cpu && ["check","model1","cage"].includes(key) &&
+     typeof ort.Tensor.fromGpuBuffer==="function" && typeof GPUBufferUsage!=="undefined") {
+    // The preview worker may take ownership of the original weight buffer.
+    try {return await captureModel(key,bytes.slice(0));}
+    catch { /* Non-capturable graphs keep normal WebGPU inference. */ }
+  }
   return ort.InferenceSession.create(new Uint8Array(bytes),{
     executionProviders:[ort===cpu ? "wasm" : "webgpu"]
   });
@@ -172,14 +235,26 @@ async function appearance(pixels) {
   if(scores.data.length!==8 || !scores.data.every(Number.isFinite)) throw Error("Check failed");
   return scores.data;
 }
+// Hints and final verification sometimes ask for exactly the same pixels.
+// Scope reuse to this bitmap and this frame, never to a similar-looking crop.
+let cropScores=new WeakMap();
+async function classifyCrop(source,x,y,right,bottom) {
+  let cache=cropScores.get(source);
+  if(!cache) cropScores.set(source,cache=new Map());
+  const key=[x,y,right,bottom].join(",");
+  if(!cache.has(key)) {
+    crop.drawImage(source,x,y,right-x,bottom-y,0,0,224,224);
+    cache.set(key,await appearance(crop.getImageData(0,0,224,224).data));
+  }
+  return cache.get(key);
+}
 async function inspect(b,source) {
   const w=source.width,h=source.height;
   const r=.75*Math.max(12,b.w*w,b.h*h);
   const x=Math.max(0,Math.floor(b.cx*w-r)),y=Math.max(0,Math.floor(b.cy*h-r));
   const right=Math.min(w,Math.floor(b.cx*w+r+1)),bottom=Math.min(h,Math.floor(b.cy*h+r+1));
   if (x>=right || y>=bottom) return false;
-  crop.drawImage(source,x,y,right-x,bottom-y,0,0,224,224);
-  const [, ,egg,object,margin]=await appearance(crop.getImageData(0,0,224,224).data);
+  const [, ,egg,object,margin]=await classifyCrop(source,x,y,right,bottom);
   return {egg,object,margin};
 }
 async function detect(net,pixels,layout,exposure=false) {
@@ -287,8 +362,7 @@ async function closeup(b,source) {
   const w=source.width,h=source.height,r=.56*Math.max(12,b.w*w,b.h*h);
   const x=Math.max(0,Math.floor(b.cx*w-r)),y=Math.max(0,Math.floor(b.cy*h-r));
   const right=Math.min(w,Math.floor(b.cx*w+r+1)),bottom=Math.min(h,Math.floor(b.cy*h+r+1));
-  crop.drawImage(source,x,y,right-x,bottom-y,0,0,224,224);
-  const [, , , , ,a,e,z]=await appearance(crop.getImageData(0,0,224,224).data);
+  const [, , , , ,a,e,z]=await classifyCrop(source,x,y,right,bottom);
   return {eggGap:e-Math.max(a,z),birdGap:a-Math.max(e,z)};
 }
 async function padded(source,scale,flip,exposure,rows,net=base) {
@@ -431,10 +505,18 @@ async function live(data,source,present,bird) {
       else await padded(source,.53,false,true,aug);
       await padded(source,.82,false,false,aug);
     } else {
-      if(many)await nearEggs(source,potential,aug);
+      // These crops and the standard views are independent. Merge in the
+      // original vote order, even if the helper exits during this frame.
+      const near=many && helper && offload({op:"near",bitmap:source,
+        proposals:potential.map(({box})=>({box}))});
+      const views=[];
       for(const [scale,flip] of [[0,true],[1,false]]) {
-        await localViews(source,[["model1",base]],scale,flip,aug);
+        await localViews(source,[["model1",base]],scale,flip,views);
       }
+      const extra=await near;
+      if(extra) aug.push(...extra);
+      else if(many) await nearEggs(source,potential,aug);
+      aug.push(...views);
       const paired=clusters.filter(({box,votes})=>box.score>=.60 && votes(.2)>=2);
       if (paired.length < potential.length) {
         await pairedViews(source,.63,aug);
@@ -527,6 +609,7 @@ async function live(data,source,present,bird) {
 // canvas readbacks off the UI thread and take every view from the same frame.
 function prepare(data) {
   const {bitmap,left,top,width,height}=data;
+  cropScores.delete(bitmap);
   drawing.resetTransform();
   drawing.fillStyle="#727272";
   drawing.fillRect(0,0,size,size);
@@ -760,6 +843,7 @@ self.onmessage=async ({data})=>{
     return;
   }
   frame=data.frame;
+  cropScores=new WeakMap();
   cancelled=false;
   lastYield=performance.now();
   try {

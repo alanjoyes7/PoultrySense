@@ -714,6 +714,13 @@ function browserCamera(panel, canvas, status, button) {
     function tick(now) {
       if(current!==run) return;
       run.motionFrame=video.requestVideoFrameCallback(tick);
+      run.freshFrame=true;
+      // A fast check can finish before the next decoded camera frame.
+      // Wake it here instead of polling past that frame.
+      if(run.waitingFrame && video.currentTime*1000!==run.frameTime && !video.paused) {
+        clearTimeout(run.timer);
+        void capture(run);
+      }
       if(now<next) return;
       const active=(run.layer?.items.length || 0)+(run.outlines?.items.length || 0);
       const start=performance.now();
@@ -779,6 +786,7 @@ function browserCamera(panel, canvas, status, button) {
     if(moved) paint(run);
   }
   async function capture(run) {
+    run.waitingFrame=false;
     if (current !== run || run.busy || run.seeking || !run.worker) return;
     const { video } = run;
     if (document.hidden && !run.photo) {
@@ -789,6 +797,7 @@ function browserCamera(panel, canvas, status, button) {
     if (!run.photo && run.width && !run.refresh && run.file && video.paused) return;
     if (!run.photo && !run.refresh && run.frameTime === video.currentTime * 1000) {
       clearTimeout(run.watchdog);
+      run.waitingFrame=true;
       schedule(run,32);
       return;
     }
@@ -797,6 +806,7 @@ function browserCamera(panel, canvas, status, button) {
       return;
     }
     run.frameTime = run.photo ? 0 : video.currentTime * 1000;
+    run.freshFrame=false;
     run.started = performance.now();
     run.busy=true;
     run.frame++;
@@ -1227,6 +1237,7 @@ function browserCamera(panel, canvas, status, button) {
           clearTimeout(run.watchdog);
           clearTimeout(run.advance);
           run.width = 0;
+          run.waitingFrame=false;
           run.frameTime = null;
           run.reference=null;
           run.turn=0;
@@ -1241,6 +1252,13 @@ function browserCamera(panel, canvas, status, button) {
           resetBirds();
           reset();
           run.worker = null;
+          if(threads>1) {
+            // Restart the same detector if the browser cannot start WASM threads.
+            run.singleThread=true;
+            run.watchdog=setTimeout(fail,120000);
+            void loadCombined(false);
+            return;
+          }
           if(gpu || sample) {
             run.plan=cameraProcessor.failed();
             status.textContent="Starting CPU detector…";
@@ -1354,7 +1372,12 @@ function browserCamera(panel, canvas, status, button) {
             (gpu ? " · GPU" : " · CPU");
           if(timing.textContent!==message) timing.textContent=message;
           if(run.reviewing) nextCheck(run);
-          else if(!run.file || !run.video.paused) schedule(run,Math.max(0,100-ms));
+          else if(!run.file || !run.video.paused) {
+            // Consume the latest decoded frame immediately, or let tick()
+            // wake us. Retain a timer for browsers that stop callbacks.
+            run.waitingFrame=run.motionFrame!=null && !run.freshFrame;
+            schedule(run,run.waitingFrame ? 80 : run.motionFrame!=null ? 0 : Math.max(0,40-ms));
+          }
         };
         clearTimeout(run.watchdog);
         run.watchdog = setTimeout(unavailable,60000);
@@ -1363,9 +1386,11 @@ function browserCamera(panel, canvas, status, button) {
         const allowPreview=capable && !run.photo && typeof createImageBitmap==="function" &&
           !navigator.connection?.saveData;
         const parallel=capable && !gpu;
+        const threads=parallel && !run.singleThread && self.crossOriginIsolated &&
+          typeof SharedArrayBuffer!=="undefined" && navigator.hardwareConcurrency>=6 ? 2 : 1;
         const enableFusion=combined && !navigator.connection?.saveData &&
           (navigator.deviceMemory==null || navigator.deviceMemory>=4);
-        worker.postMessage({...buffers,parallel,gpu,sample,allowPreview,enableFusion},Object.values(buffers));
+        worker.postMessage({...buffers,parallel,threads,gpu,sample,allowPreview,enableFusion},Object.values(buffers));
       }
       await loadCombined(true);
     } catch (error) {

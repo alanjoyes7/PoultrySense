@@ -32,6 +32,16 @@ SCENARIOS = """() => {
   merge.link(1,a);
   merge.update([{...box(.36),x:.14,w:.44}],500,hens);
   if (!merge.tracks[0].blocked || merge.tracks[0].tag) throw Error("merged boxes retained identity");
+  const split = new BirdTracker();
+  split.update([box(.5)],0,hens);
+  split.link(1,a);
+  split.update([box(.42),box(.58)],100,hens);
+  if (split.tracks.some(t=>!t.blocked || t.tag)) throw Error("split boxes retained identity");
+  const tie = new BirdTracker();
+  tie.update([box(.38),box(.62)],0,hens);
+  tie.link(1,a);
+  tie.update([box(.5)],100,hens);
+  if (tie.tracks[0].id<=2 || tie.tracks[0].tag) throw Error("tied detection inherited identity");
   // A crossing between frames can leave two boxes at the same positions.
   // Approaching birds could have stopped or exchanged places. Neither is safe to infer.
   const pair = new BirdTracker(), c={tag:"C"};

@@ -138,7 +138,12 @@ async def headers(request, call_next):
     )
     if request.url.path in ("/dashboard", "/static/index.html"):
         response.headers["Content-Security-Policy"] += "; media-src 'self' blob:; img-src 'self' blob:"
-    if request.url.path in ("/static/detector.mjs", "/static/combined.mjs", "/static/balanced.mjs"):
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    if path in ("/dashboard", "/static/index.html") or path.endswith(".mjs"):
+        # Camera workers can share WASM memory only in an isolated context.
+        response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+    if path in ("/static/detector.mjs", "/static/combined.mjs", "/static/balanced.mjs",
+                "/static/ort/ort-wasm-simd-threaded.mjs"):
         response.headers["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'"
     if request.url.path.startswith("/static/ort/"):
         response.headers["Cache-Control"] = "public, max-age=86400"

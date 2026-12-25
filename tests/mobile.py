@@ -43,6 +43,7 @@ try:
           return window.stream;
         }""")
         page.goto(url+"/dashboard")
+        assert page.evaluate("self.crossOriginIsolated && typeof SharedArrayBuffer==='function'")
         automatic = os.environ.get("TEST_WEBGPU") == "1"
         if not automatic:
             page.evaluate("Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true})")
@@ -291,6 +292,32 @@ try:
             assert page.evaluate("JSON.parse(localStorage.getItem('poultrysense.camera.speed.v1')).failed")
             page.unroute("**/ort.webgpu.min.mjs")
         page.locator("#camera-toggle").click()
+        # A device can expose shared memory but fail to start a thread.
+        # Retry the same combined models once on a single thread.
+        if balanced:
+            page.evaluate("""() => {
+              window.attempts=[];
+              Object.defineProperty(navigator,'hardwareConcurrency',{value:8,configurable:true});
+              Object.defineProperty(navigator,'deviceMemory',{value:8,configurable:true});
+              Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});
+              window.savedWorker=Worker;
+              window.Worker=class extends Worker {
+                postMessage(data,...rest) {
+                  if(data.model3) attempts.push(data.threads);
+                  if(data.threads===2) {
+                    queueMicrotask(()=>this.onmessage({data:{error:true}}));
+                    return;
+                  }
+                  return super.postMessage(data,...rest);
+                }
+              };
+            }""")
+            page.locator("#camera-toggle").click()
+            live()
+            assert page.evaluate("attempts")==[2,1]
+            assert page.locator("#camera").get_attribute("data-engine")=="balanced"
+            page.locator("#camera-toggle").click()
+            page.evaluate("() => {window.Worker=savedWorker;}")
         # A low-memory/low-core phone must keep the same model in serial mode.
         page.evaluate("""Object.defineProperty(navigator,'hardwareConcurrency',
             {value:2,configurable:true})""")

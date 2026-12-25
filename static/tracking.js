@@ -49,7 +49,7 @@ function trackingCost(a, b) {
 // A pair can exchange places between checks without overlapping in either
 // frame. Use one motion step only to reject a doubtful match, never to assign
 // an identity. A bird stopping at the crossing can look identical to a swap.
-function possibleCrossings(boxes, prev, costs, now) {
+function possibleCrossings(boxes, prev, costs, nearest, now) {
   const blocked = new Set();
   if (prev.length < 2 || boxes.length < 2) return blocked;
   const projected = prev.map(t => {
@@ -59,7 +59,6 @@ function possibleCrossings(boxes, prev, costs, now) {
     const b = t.box;
     return {...b, cx:b.cx + dt * (b.cx - last.cx), cy:b.cy + dt * (b.cy - last.cy)};
   });
-  const nearest = costs.map(row => row.indexOf(Math.min(...row)));
   for (let i=0; i<boxes.length; i++) {
     const a = nearest[i];
     if (!projected[a] || costs[i][a] >= .7) continue;
@@ -78,6 +77,17 @@ function possibleCrossings(boxes, prev, costs, now) {
     }
   }
   return blocked;
+}
+
+// Only the second match matters for a possible merge or split.
+function multipleMatches(values, predicate) {
+  let found = false;
+  for (const value of values) {
+    if (!predicate(value)) continue;
+    if (found) return true;
+    found = true;
+  }
+  return false;
 }
 
 class BirdTracker {
@@ -103,10 +113,11 @@ class BirdTracker {
     const matches = markerMatches(boxes, markers || []);
     const centres = prev.map(t => ({x: t.box.cx, y: t.box.cy}));
     const costs = boxes.map(b => prev.map(t => trackingCost(t.box, b)));
-    const crossings = possibleCrossings(boxes, prev, costs, now);
+    const nearest = costs.map(row => row.indexOf(Math.min(...row)));
+    const crossings = possibleCrossings(boxes, prev, costs, nearest, now);
     const tracks = boxes.map((b, i) => {
-      const distance = Math.min(...costs[i]);
-      const j = costs[i].indexOf(distance);
+      const j = nearest[i];
+      const distance = costs[i][j] ?? Infinity;
       // Discard both sides of a close crossing. Avoid transferring histories.
       const crowded = boxes.some(other => other !== b &&
         (containsPoint(other, {x: b.cx, y: b.cy}) ||
@@ -114,11 +125,11 @@ class BirdTracker {
       // A merged detection can be closest to one bird while covering both.
       // A split can similarly place the old centre inside two new boxes.
       const ambiguous = crowded || crossings.has(i) ||
-        centres.filter(point => containsPoint(b, point)).length > 1 ||
-        (distance < 0.7 && boxes.filter(other => containsPoint(other, centres[j])).length > 1);
-      const unique = distance < 0.7 &&
-        costs[i].filter(d => d <= distance + 0.16).length === 1 &&
-        costs.filter(row => row[j] <= distance + 0.16).length === 1;
+        multipleMatches(centres, point => containsPoint(b, point)) ||
+        (distance < 0.7 && multipleMatches(boxes, other => containsPoint(other, centres[j])));
+      const unique = !ambiguous && distance < 0.7 &&
+        !costs[i].some((d,k) => k !== j && d <= distance + 0.16) &&
+        !costs.some((row,k) => k !== i && row[j] <= distance + 0.16);
       const t = unique && !ambiguous && !prev[j].blocked ? prev[j] :
         {id: this.next++, trail: []};
       t.prior = t.box && {cx:t.box.cx, cy:t.box.cy, time:t.time};
