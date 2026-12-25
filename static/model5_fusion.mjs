@@ -1,6 +1,6 @@
 // Optional specialist for Balanced. Use one backend, one frame at a time.
 export function createFusion({load, prepare, appearance, recoverBirds, live, primary, primaryAhead,
-                              detect, overlap, contained, interrupted}) {
+                              detect, overlap, contained, interrupted, outline}) {
   let pending, model;
   function preload() {
     // Share one download. Live frames continue through Balanced while it loads.
@@ -67,17 +67,26 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
     // For a clear bird scene with medium detail, run Model5 in the existing
     // specialist slot. A WASM helper can run the primary view in parallel.
     const switchBird=!wire && texture>=7 && present>=.90 && bird>.45;
-    const job=switchBird && model ? primaryAhead?.(data) : null;
+    const job=(switchBird || wire) && model ? primaryAhead?.(data) : null;
     const rows=wire || switchBird ? await propose(data) : null;
-    const primaryRows=await job;
+    let primaryRows=await job;
     if (wire && rows && rows.some(b=>b.score>=.60) && !await interrupted()) {
-      const direct=wireResult(data,rows,await primary(data));
+      // The full check uses this exact image and model too. Reuse even an
+      // empty result. Never reuse predictions across frames.
+      primaryRows??=await primary(data);
+      const direct=wireResult(data,rows,primaryRows);
       if (direct) return result(direct,"sparse");
+      if(data.moving && outline && present>=.4 && bird>=0 && !await interrupted()) {
+        const agreed=primaryRows.filter(b=>!b.egg && b.score>=.5 &&
+          rows.some(t=>!t.egg && t.score>=.5 && overlap(t,b)>.5) &&
+          !rows.some(t=>t.egg && t.score>=.45 && overlap(t,b)>.3));
+        if(agreed.length) outline(agreed);
+      }
     }
     if (await interrupted()) return result([],"cancelled");
     // Do not display provisional bird boxes until the wire check is complete.
     const input=switchBird ? {...data,primaryRows,specialistRows:rows} :
-      wire && rows ? {...data,moving:false} : data;
+      wire ? {...data,primaryRows,moving:rows ? false : data.moving} : data;
     let boxes=await live(input,data.bitmap,present,bird);
     if (switchBird) return result(boxes,rows ? "bird-slot" : "fallback");
     if (wire) {

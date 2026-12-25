@@ -62,7 +62,8 @@ async function assist({op,model,model3,check,pixels,layout,bitmap,scale,split,pr
     if(op==="eggs") return await verifyEggs(bitmap,groups(proposals).slice(split),rules);
     if(op==="primary") return detect(base,pixels,layout);
     if(op==="specialist") return detect(specialist,pixels,layout);
-    if(op==="pad") await padded(bitmap,.53,false,true,result);
+    if(op==="mirror") await localViews(bitmap,[["model1",base]],scale,true,result,split,split+1);
+    else if(op==="pad") await padded(bitmap,.53,false,true,result);
     else if(op==="tiles") {
       if(split!=null) await localViews(bitmap,[["model1",base]],scale,false,result,split);
       await localViews(bitmap,[["model1",base]],scale,true,result);
@@ -453,7 +454,30 @@ async function live(data,source,present,bird) {
   if(crowded){
     // Small birds need independent checks at a closer scale.
     const views=[];
-    await pairedViews(source,.64,views,true);
+    if(data.quickCrowd) {
+      // Slow preview only. Prioritize the patch covering the most small
+      // candidates. Rotate ties and the independent cage search.
+      const grid=tiles(source.width,source.height,.64);
+      let tile=0,best=-1;
+      for(let i=0;i<grid.length;i++) {
+        const j=(data.frame-1+i)%grid.length;
+        const [x,y,w,h]=grid[j];
+        let score=0;
+        for(const {box:b} of small) {
+          const u=(b.cx*source.width-x)/w,v=(b.cy*source.height-y)/h;
+          if(u>.08 && u<.92 && v>.08 && v<.92) score++;
+        }
+        if(score>best) {best=score;tile=j;}
+      }
+      const mirror=helper && offload({op:"mirror",bitmap:source,scale:.64,split:tile});
+      await localViews(source,[["model1",base]],.64,false,views,tile,tile+1);
+      const mirrored=await mirror;
+      if(mirrored) views.push(...mirrored);
+      else await localViews(source,[["model1",base]],.64,true,views,tile,tile+1);
+      const n=tiles(source.width,source.height,.82).length;
+      const index=(data.frame-1)%n;
+      await localViews(source,[["cage",cage]],.82,false,views,index,index+1);
+    } else await pairedViews(source,.64,views,true);
     flock.push(...views.filter(x=>!x.egg));
   }
   const strong=[];
@@ -643,6 +667,7 @@ function setupFusion(bytes) {
     prepare,appearance,recoverBirds,live,primary:d=>detect(base,d.pixels,d),
     primaryAhead:({pixels,left,top,width,height})=>helper &&
       offload({op:"primary",pixels,layout:{left,top,width,height}}),
+    outline:preview=>{if(frame && !cancelled) self.postMessage({preview,frame});},
     detect,overlap,contained,interrupted
   });
 }

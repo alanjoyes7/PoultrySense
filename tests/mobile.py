@@ -376,7 +376,11 @@ try:
                 window.firstDone=()=>send({boxes:[]});
               } else if(packet.frame===2) {
                 window.secondDone=()=>send({boxes:[]});
-              } else window.nextStarted=true;
+              } else if(packet.frame===3) {
+                window.nextStarted=true;
+                window.lateBird=()=>send({boxes:[
+                  {x:.1,y:.1,cx:.2,cy:.2,w:.2,h:.2,score:.99,egg:false}]});
+              } else window.fastFrame=packet.quickCrowd;
             }
             terminate(){if(this.quick) window.quickStopped=true;}
           };
@@ -410,6 +414,21 @@ try:
           return lateDraws===0;
         }""")
         assert "Eggs 0" in page.locator("#camera-status").inner_text()
+        # A delayed result can report the historical count, but must never
+        # paint a solid bird on changed pixels or block the next frame.
+        page.evaluate("window.shade='rgb(55,55,55)'")
+        page.wait_for_timeout(1450)
+        assert page.evaluate("""() => {
+          const ctx=document.querySelector('#preview').getContext('2d');
+          let draws=0;
+          ctx.strokeRect=()=>draws++;
+          lateBird();
+          delete ctx.strokeRect;
+          return draws===0;
+        }""")
+        last = page.locator("#camera-status").inner_text()
+        assert "Last check · Birds 1" in last, last
+        page.wait_for_function("()=>window.fastFrame===true")
         page.locator("#camera-toggle").click()
         assert page.evaluate("window.quickStopped===true")
         # Camera zones remain fixed when only detector input is rotated.

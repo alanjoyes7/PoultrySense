@@ -71,6 +71,38 @@ test("full grid for grouped birds and normal scene fallback on Model5 error",asy
   for(const frame of [input(true,10),input(true)]) assert.deepEqual((await broken.evaluate(frame)).boxes,[bird(.3)]);
 });
 
+test("wire checks reuse primary votes and show only agreed provisional birds",async()=>{
+  const birds=[bird(.1),bird(.4),bird(.7)];
+  const hints=[];
+  let calls=0;
+  const trial=setup({
+    detect:async()=>[...birds,egg(.1),bird(.9)],
+    primary:async()=>{calls++;return birds;},
+    outline:boxes=>hints.push(boxes),
+    live:async data=>{
+      assert.equal(data.primaryRows,birds);
+      assert.equal(data.moving,false);
+      return [bird(.7)];
+    }
+  });
+  await trial.preload();
+  assert.deepEqual((await trial.evaluate(input(true))).boxes,[bird(.7)]);
+  await trial.evaluate({...input(true),moving:false});
+  assert.equal(calls,2);
+  assert.deepEqual(hints,[[bird(.4),bird(.7)]]);
+});
+
+test("empty parallel primary results are reused on wire without a repeat pass",async()=>{
+  const trial=setup({
+    primaryAhead:async()=>[],
+    primary:()=>assert.fail("redundant primary"),
+    detect:async()=>[bird(.7,.62)],
+    live:async data=>{assert.deepEqual(data.primaryRows,[]);return [];}
+  });
+  await trial.preload();
+  assert.deepEqual((await trial.evaluate(input(true))).boxes,[]);
+});
+
 test("confirm only existing weak eggs with support",async()=>{
   const trial=setup({detect:async()=>[bird(.1),bird(.2),egg(.3),egg(.9)],
     live:async()=>[bird(.1),egg(.3,.25),egg(.5),egg(.7)]});

@@ -667,6 +667,32 @@ function browserCamera(panel, canvas, status, button) {
       if(follow(layer.items[i],layer.ref,now)) moved=true;
     return moved;
   }
+  // Age from capture, including worker latency. Patch matching can follow
+  // the background long after a small bird has walked away.
+  function expireBirds(run,layer,at,preview,now) {
+    if(run.photo || run.video.paused || at-layer.at<1250) return false;
+    const before=layer.items.length;
+    // A fixed camera can still have a usable result on a slow processor.
+    // Require the original, unshifted bird patch to be nearly unchanged.
+    layer.items=layer.items.filter(({box:b})=>{
+      if(b.egg) return true;
+      if(at-layer.at>=3000 || run.video.readyState<2) return false;
+      now??=snapshot(run.video);
+      let diff=0,n=0;
+      for(let y=Math.max(0,Math.floor(b.y*side));y<Math.min(side,(b.y+b.h)*side);y++)
+        for(let x=Math.max(0,Math.floor(b.x*side));x<Math.min(side,(b.x+b.w)*side);x++) {
+          const i=y*side+x;
+          diff+=Math.abs(layer.ref[i]-now[i]);
+          n++;
+        }
+      return diff<6*n;
+    });
+    const removed=before!==layer.items.length;
+    if(removed) layer.overlap=false;
+    if(!preview && (removed || !before))
+      status.textContent=status.textContent.replace(/^(Live|Video) · /,"Last check · ");
+    return removed;
+  }
   function motion(run) {
     const video=run.video;
     if(current!==run || !run.worker || document.hidden || video.paused || video.readyState<2 ||
@@ -680,13 +706,16 @@ function browserCamera(panel, canvas, status, button) {
       return;
     }
     const at=performance.now();
+    if(run.busy && at-run.started>1000) run.slowPreview=true;
     run.history.push({at,now});
     if(run.history.length>6) run.history.shift();
     void refreshPreview(run,now,at);
     let moved=false;
     for(const key of ["layer","outlines"]) {
       const layer=run[key];
-      if(!layer?.items.length) continue;
+      if(!layer) continue;
+      if(expireBirds(run,layer,at,key==="outlines",now)) moved=true;
+      if(!layer.items.length) continue;
       const liveHint=key==="outlines" && layer.mixed && run.busy && layer.at>=run.started;
       const arrangement=layer.mixed ? trayShift(layer.ref,now,56) : undefined;
       if(changed(layer.ref,now) || (layer.mixed && !arrangement) ||
@@ -787,6 +816,9 @@ function browserCamera(panel, canvas, status, button) {
       if (!run.photo) {
         packet.frame=run.frame;
         packet.moving=!video.paused;
+        const responsive=run.slowPreview || matchMedia("(pointer: coarse)").matches;
+        run.quickCrowd=packet.quickCrowd=!!(packet.moving && responsive &&
+          !run.reviewing && !monitoring.checked && !sync.checked);
       }
       const worker = run.worker;
       try {
@@ -957,11 +989,16 @@ function browserCamera(panel, canvas, status, button) {
       run.layer=layer;
       if(run.outlines?.at<=at) run.outlines=null;
     }
-    paint(run);
-    if(preview) return;
+    if(preview) {
+      expireBirds(run,layer,performance.now(),true);
+      paint(run);
+      return;
+    }
     const source = run.photo ? "Photo" : run.file ? "Video" : "Live";
     status.textContent = source + " · Birds " + birds + " · Eggs " + eggs +
       (run.combined ? "" : " · Basic fallback");
+    expireBirds(run,layer,performance.now(),false);
+    paint(run);
     if (!run.file && monitoring.checked && !gesture) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
       if (tag) {
@@ -1211,7 +1248,9 @@ function browserCamera(panel, canvas, status, button) {
             return capture(run);
           }
           run.busy=false;
-          if (run.stale || data.skipped) {
+          if (run.stale || data.skipped || (run.quickCrowd &&
+              (monitoring.checked || sync.checked || run.video.paused || run.reviewing))) {
+            if(run.quickCrowd && !run.stale && !data.skipped) run.refresh=true;
             if (run.reviewing && !run.refresh) return advance(run);
             return schedule(run,0);
           }
