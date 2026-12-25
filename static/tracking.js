@@ -46,6 +46,40 @@ function trackingCost(a, b) {
                     (a.cy - b.cy) / Math.max(a.h, b.h));
 }
 
+// A pair can exchange places between checks without overlapping in either
+// frame. Use one motion step only to reject a doubtful match, never to assign
+// an identity. A bird stopping at the crossing can look identical to a swap.
+function possibleCrossings(boxes, prev, costs, now) {
+  const blocked = new Set();
+  if (prev.length < 2 || boxes.length < 2) return blocked;
+  const projected = prev.map(t => {
+    const last = t.prior;
+    if (!last || t.blocked || now <= t.time || t.time <= last.time) return null;
+    const dt = Math.min(1.25, (now - t.time) / (t.time - last.time));
+    const b = t.box;
+    return {...b, cx:b.cx + dt * (b.cx - last.cx), cy:b.cy + dt * (b.cy - last.cy)};
+  });
+  const nearest = costs.map(row => row.indexOf(Math.min(...row)));
+  for (let i=0; i<boxes.length; i++) {
+    const a = nearest[i];
+    if (!projected[a] || costs[i][a] >= .7) continue;
+    for (let j=i+1; j<boxes.length; j++) {
+      const b = nearest[j];
+      if (a === b || !projected[b] || costs[j][b] >= .7) continue;
+      if (costs[i][b] >= .85 || costs[j][a] >= .85) continue;
+      const swappedA = trackingCost(projected[a], boxes[j]);
+      const swappedB = trackingCost(projected[b], boxes[i]);
+      if (swappedA < .45 && swappedB < .45 &&
+          swappedA + .16 < trackingCost(projected[a], boxes[i]) &&
+          swappedB + .16 < trackingCost(projected[b], boxes[j])) {
+        blocked.add(i);
+        blocked.add(j);
+      }
+    }
+  }
+  return blocked;
+}
+
 class BirdTracker {
   constructor() {
     this.next = 1;
@@ -69,6 +103,7 @@ class BirdTracker {
     const matches = markerMatches(boxes, markers || []);
     const centres = prev.map(t => ({x: t.box.cx, y: t.box.cy}));
     const costs = boxes.map(b => prev.map(t => trackingCost(t.box, b)));
+    const crossings = possibleCrossings(boxes, prev, costs, now);
     const tracks = boxes.map((b, i) => {
       const distance = Math.min(...costs[i]);
       const j = costs[i].indexOf(distance);
@@ -78,7 +113,7 @@ class BirdTracker {
          containsPoint(b, {x: other.cx, y: other.cy})));
       // A merged detection can be closest to one bird while covering both.
       // A split can similarly place the old centre inside two new boxes.
-      const ambiguous = crowded ||
+      const ambiguous = crowded || crossings.has(i) ||
         centres.filter(point => containsPoint(b, point)).length > 1 ||
         (distance < 0.7 && boxes.filter(other => containsPoint(other, centres[j])).length > 1);
       const unique = distance < 0.7 &&
@@ -86,6 +121,7 @@ class BirdTracker {
         costs.filter(row => row[j] <= distance + 0.16).length === 1;
       const t = unique && !ambiguous && !prev[j].blocked ? prev[j] :
         {id: this.next++, trail: []};
+      t.prior = t.box && {cx:t.box.cx, cy:t.box.cy, time:t.time};
       t.time = now;
       t.box = b;
       t.blocked = ambiguous;
@@ -152,14 +188,14 @@ class NestVisit {
     const [l, top, r, bottom] = region;
     const inside = tracks.filter(({box:b}) =>
       b.cx >= l && b.cx <= r && b.cy >= top && b.cy <= bottom);
-    if (this.time != null && now - this.time > 2000) {
+    if (this.time != null && (now - this.time >= 1500 || now < this.time)) {
       this.previous = this.count = this.visit = null;
     }
     this.time = now;
     if (this.visit && now - this.visit.last > 15000) this.visit = null;
     if (inside.length) {
       const tag = inside.length === 1 && inside[0].tag;
-      if (!this.visit) this.visit = {tag, first: now};
+      if (!this.visit) this.visit = {tag, first: now, baseline: this.previous};
       if (!tag || tag !== this.visit.tag) this.visit.tag = null;
       this.visit.last = now;
     }
@@ -173,7 +209,11 @@ class NestVisit {
     this.previous = count;
     if (old == null) return;
     const visit = this.visit;
+    // The visitor can hide existing eggs. A drop and recovery cannot
+    // establish a new egg, even when both counts lasted several seconds.
+    if (visit && count <= visit.baseline) return;
     this.visit = null;
-    if (count === old + 1 && visit?.tag && visit.last - visit.first >= 3000) return visit.tag;
+    if (visit?.tag && visit.baseline != null && count === visit.baseline + 1 &&
+        visit.last - visit.first >= 3000) return visit.tag;
   }
 }

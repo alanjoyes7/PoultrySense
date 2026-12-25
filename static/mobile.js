@@ -164,7 +164,15 @@ function browserCamera(panel, canvas, status, button) {
   const results = panel.querySelector("#track-results");
   const suggestion = panel.querySelector("#laying-suggestion");
   let tracker = new BirdTracker(), nestVisit = new NestVisit(), scanned = -Infinity;
+  function showLinks(count) {
+    if (!current || current.file) return;
+    const heading = summary.querySelector("summary");
+    const text = "Camera tools" + (!monitoring.checked ? "" :
+      count ? " · " + count + " linked" : " · No birds linked");
+    if (heading.textContent !== text) heading.textContent = text;
+  }
   function resetBirds() {
+    showLinks(0);
     tracker = new BirdTracker();
     watch.segment++;
     nestVisit = new NestVisit();
@@ -231,6 +239,7 @@ function browserCamera(panel, canvas, status, button) {
     watch.update(tracker.tracks,now,run.width,run.height);
     if (!save) return;
     const tracked = tracker.tracks.filter(t => t.tag);
+    showLinks(tracked.length);
     const lost = previous.filter(tag => !tracked.some(t => t.tag === tag));
     if (lost.length) feedback.textContent = "Link lost · " + lost.join(", ") +
       ". Saving paused for these birds. Show the marker again or relink a clear track.";
@@ -289,7 +298,7 @@ function browserCamera(panel, canvas, status, button) {
       farm?.guest ? "Camera pass · Private preview only" :
       sync.checked && monitoring.checked ? "Nest counts and linked activity enabled" :
       sync.checked ? "Saving stable nest counts" :
-      monitoring.checked ? "Saving linked bird activity" : "Preview only · Farm saving is off";
+      monitoring.checked ? "Only linked birds save activity" : "Preview only · Farm saving is off";
   }
   sync.onchange = reset;
   function stop(message = "Camera off") {

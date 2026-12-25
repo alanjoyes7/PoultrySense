@@ -32,6 +32,23 @@ SCENARIOS = """() => {
   merge.link(1,a);
   merge.update([{...box(.36),x:.14,w:.44}],500,hens);
   if (!merge.tracks[0].blocked || merge.tracks[0].tag) throw Error("merged boxes retained identity");
+  // A crossing between frames can leave two boxes at the same positions.
+  // Approaching birds could have stopped or exchanged places. Neither is safe to infer.
+  const pair = new BirdTracker(), c={tag:"C"};
+  pair.update([box(.32),box(.68)],0,[a,c]);
+  pair.link(1,a); pair.link(2,c);
+  pair.update([box(.44),box(.56)],500,[a,c]);
+  if(pair.tracks.some(t=>!t.tag)) throw Error("clear approach lost identity");
+  pair.update([box(.56),box(.44)],1000,[a,c]);
+  if(pair.tracks.some(t=>t.tag || !t.blocked)) throw Error("skipped crossing retained identity");
+  pair.update([box(.3),box(.7)],1500,[a,c]);
+  if(pair.tracks.some(t=>t.tag)) throw Error("unverified tag after separation");
+  const parallel = new BirdTracker();
+  parallel.update([box(.2),box(.4)],0,[a,c]);
+  parallel.link(1,a); parallel.link(2,c);
+  parallel.update([box(.26),box(.46)],500,[a,c]);
+  parallel.update([box(.52),box(.32)],1000,[a,c]);
+  if(parallel.tracks.map(t=>t.tag).join()!=="C,A") throw Error("parallel birds lost identity");
   const reports=[];
   for(let i=1;i<65;i++){
     const x=i%2 ? .23 : .2;
@@ -71,6 +88,21 @@ SCENARIOS = """() => {
     if(t.estimate!=="Uncertain") throw Error("gap");
   }
   const area=[.3,.2,.7,.8];
+  const covered = new NestVisit();
+  for (let i=0;i<32;i++) {
+    const present = i>=6 && i<=20;
+    const result = covered.update(present ? [{...a,box:box(.5)}] : [], area, present ? 0 : 1, i*500);
+    if (result) throw Error("covered egg attributed to visitor");
+  }
+  for (const gap of [1500, 2500]) {
+    const session = new NestVisit();
+    for (let i=0;i<25;i++) {
+      const present = i>=6 && i<=14;
+      const now = i*500 + (i>14 ? gap-500 : 0);
+      const result = session.update(present ? [{...a,box:box(.5)}] : [],area,i>14 ? 1:0,now);
+      if(result) throw Error("attributed across an observation gap");
+    }
+  }
   for (const count of [1,2]) {
     const history=new NestVisit(), hits=[];
     for(let i=0;i<=24;i++){

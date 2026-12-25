@@ -99,6 +99,24 @@ def test_stillness_missing_data_and_laying_change():
     assert app.describe({"tag":"A"}, now, hours, now, [])["status"] == "Watch"
 
 
+def test_observation_gaps_preserve_earlier_warnings():
+    now = 1800000000
+    for visits, expected in [(2, "Watch"), (0, "Inspect")]:
+        hours = [dict(d=d, activity=25 if d == 0 else 70, visits=visits if d == 0 else 2)
+                 for d in range(4) for _ in range(4)]
+        bird = app.describe({"tag": "Q1"}, now, hours, now - 1000, [])
+        assert bird["status"] == expected
+        assert "15 minutes" in bird["reason"] and "Activity" in bird["reason"]
+        assert bird["recent_activity"] is None and bird["still_seconds"] == 0
+    # Missing one 30-second browser report must break a continuous stillness alert.
+    records = [dict(id=f"M_run_{i}", kind="activity", t=now-i*30, value=0)
+               for i in range(12) if i != 2]
+    bird = app.describe({"tag": "Q1"}, now, [], now, records)
+    assert bird["still_seconds"] == 30 and bird["status"] == "Learning"
+    records[1]["id"] = "M_other_1"
+    assert app.describe({"tag": "Q1"}, now, [], now, records)["still_seconds"] == 0
+
+
 def test_events(client):
     hen = dict(tag="AB12", name="Ruby")
     event = dict(id="visit1", tag="AB12", kind="visit")

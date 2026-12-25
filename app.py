@@ -725,10 +725,13 @@ def describe(hen, now, hours, last_seen, observations):
         recent = activity[0]["value"]
         previous = activity[0]["t"]
         session = activity[0]["id"].rpartition("_")[0]
+        # Browser sessions report every 30s. Allow modest delivery jitter,
+        # but a missing report cannot count towards five continuous minutes.
+        max_gap = 45 if session.startswith("M_") else 75
         for point in activity:
             if point["id"].rpartition("_")[0] != session:
                 break
-            if point["value"] != 0 or previous - point["t"] > 75:
+            if point["value"] != 0 or previous - point["t"] > max_gap:
                 break
             previous = point["t"]
             still = activity[0]["t"] - previous
@@ -761,10 +764,11 @@ def describe(hen, now, hours, last_seen, observations):
     movement_status = status
     movement_reason = reason
     if last_seen and now - last_seen > 900:
-        status, reason = (
-            "Unseen",
-            "No confirmed activity samples in the last 15 minutes",
-        )
+        gap = "No confirmed activity samples in the last 15 minutes"
+        if status in ("Watch", "Inspect"):
+            reason += " · " + gap
+        else:
+            status, reason = "Unseen", gap
     # Compare rolling 24h windows only with observations spanning at least six hours.
     def covered(group):
         return len(group) >= 2 and group[0]["t"] - group[-1]["t"] >= 6 * 3600
