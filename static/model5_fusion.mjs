@@ -80,7 +80,9 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
       await firstLook(data,early,present,bird);
       if(await interrupted()) return result([],"cancelled");
     }
-    if(!job && wire && model && data.quickCrowd && data.moving && !data.waitForModel5 &&
+    // Fixed view never draws a guessed position. Let the direct wire check
+    // finish before paying for a cage view that only the fallback may need.
+    if(!data.confirmOnly && !job && wire && model && data.quickCrowd && data.moving && !data.waitForModel5 &&
         present>=.4 && bird>=.25 && cageView && outline) {
       early??=await primary(data);
       if(await interrupted()) return result([],"cancelled");
@@ -102,7 +104,7 @@ export function createFusion({load, prepare, appearance, recoverBirds, live, pri
       primaryRows??=await primary(data);
       const direct=wireResult(data,rows,primaryRows);
       if (direct) return result(direct,"sparse");
-      if(data.moving && outline && present>=.4 && bird>=0 && !await interrupted()) {
+      if(!data.confirmOnly && data.moving && outline && present>=.4 && bird>=0 && !await interrupted()) {
         const agreed=primaryRows.filter(b=>!b.egg && b.score>=.5 &&
           rows.some(t=>!t.egg && t.score>=.5 && overlap(t,b)>.5) &&
           !rows.some(t=>t.egg && t.score>=.45 && overlap(t,b)>.3));

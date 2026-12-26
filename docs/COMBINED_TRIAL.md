@@ -9,7 +9,9 @@ Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your 
 
 ## Camera tools
 
-Leave the menu closed for automatic detection. Solid boxes count. Dashed boxes are tentative. A number such as #2 identifies a temporary track.
+**Fixed camera** starts on for live use. The display advances when a check finishes. Each box stays on the frame the detector checked, even when a hen moves during processing. The display can step or trail a fast bird. Look at **Camera tools → Setup** for the latest time and the median of recent checks. Keep the camera still and the dashboard in view.
+
+For a smoother handheld view, turn off **Fixed camera** under **Setup**. The camera then estimates box positions between checks. Only solid detections count. Dashed boxes are tentative. A number such as #2 identifies a temporary track. Switching views clears temporary links. Check the bird and link it again before logging movement. File playback has separate controls.
 
 | Tool | When to open it |
 | --- | --- |

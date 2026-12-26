@@ -15,6 +15,16 @@ function browserCamera(panel, canvas, status, button) {
   const angle = panel.querySelector("#view-angle");
   const turn = panel.querySelector("#detection-turn");
   const turnNote = panel.querySelector("#turn-note");
+  const fixedView = panel.querySelector("#fixed-view");
+  fixedView.onchange=()=>{
+    const run=current;
+    if(!run || run.file) return;
+    run.fixed=fixedView.checked;
+    invalidate(run);
+    run.refresh=true;
+    outlineHelp.hidden=!run.combined || run.fixed;
+    if(!run.busy) schedule(run,0);
+  };
   const scanState = panel.querySelector("#scan-state");
   turn.onchange=()=>{
     const run=current;
@@ -305,6 +315,7 @@ function browserCamera(panel, canvas, status, button) {
     const run = current;
     if (!run) return;
     current = null;
+    releaseFrames(run);
     run.controller.abort();
     if (!run.photo) {
       run.video.srcObject?.getTracks().forEach((track) => track.stop());
@@ -456,6 +467,7 @@ function browserCamera(panel, canvas, status, button) {
     if (run.busy && !run.stale && run.combined)
       run.worker?.postMessage({cancel:run.frame});
     run.stale=true;
+    releaseFrames(run);
     run.nextForeground=0;
     run.estimate=0;
     run.layer=run.outlines=null;
@@ -536,7 +548,7 @@ function browserCamera(panel, canvas, status, button) {
   function scanFeedback(run) {
     if(run.photo || !run.combined) return;
     const elapsed=performance.now()-run.started;
-    let msg=run.lastTime ? "Only solid boxes count" : "Checking";
+    let msg=run.lastTime ? (run.fixed ? "Fixed · "+run.lastTime+" per check" : "Only solid boxes count") : "Checking";
     if(run.stale) msg="View changed";
     else if(run.layer?.overlap) msg="Check overlapping birds";
     else if(run.outlines?.foreground && run.outlines.items.some(i=>!i.hidden))
@@ -593,7 +605,7 @@ function browserCamera(panel, canvas, status, button) {
     run.quick=run.previewWeights=run.outlines=null;
   }
   function canPreview(run) {
-    return current===run && !document.hidden && !run.video.paused &&
+    return current===run && !run.fixed && !document.hidden && !run.video.paused &&
       !run.stale && run.busy && !run.reviewing && run.video.readyState>=2;
   }
   function previewChanged(a,b) {
@@ -726,7 +738,7 @@ function browserCamera(panel, canvas, status, button) {
       const start=performance.now();
       motion(run);
       cost=.75*cost+.25*(performance.now()-start);
-      next=now+(active<=8 && cost<5 && !run.dense ? 30 : 75);
+      next=now+(run.fixed ? 100 : active<=8 && cost<5 && !run.dense ? 30 : 75);
     }
     run.motionFrame=video.requestVideoFrameCallback(tick);
   }
@@ -743,6 +755,7 @@ function browserCamera(panel, canvas, status, button) {
       if(!run.busy && !run.seeking) schedule(run,0);
       return;
     }
+    if(run.fixed) return;
     const at=performance.now();
     if(run.busy && at-run.started>1000) run.slowPreview=true;
     run.history.push({at,now});
@@ -785,6 +798,20 @@ function browserCamera(panel, canvas, status, button) {
     }
     if(moved) paint(run);
   }
+  function releaseFrames(run) {
+    run.shown?.close?.();
+    run.scanSurface?.close?.();
+    run.scanSurface=run.shown=null;
+  }
+  function freezeCameraFrame(run,video) {
+    // Compatibility path for basic and older workers without bitmap return.
+    const surface=run.spareCanvas ?? document.createElement("canvas");
+    run.spareCanvas=null;
+    if(surface.width!==video.videoWidth) surface.width=video.videoWidth;
+    if(surface.height!==video.videoHeight) surface.height=video.videoHeight;
+    surface.getContext("2d",{alpha:false}).drawImage(video,0,0);
+    return surface;
+  }
   async function capture(run) {
     run.waitingFrame=false;
     if (current !== run || run.busy || run.seeking || !run.worker) return;
@@ -813,8 +840,14 @@ function browserCamera(panel, canvas, status, button) {
     run.estimate=0;
     run.dense=run.mixed=false;
     run.stale=run.refresh=run.zoom=false;
+    // The combined worker returns the very bitmap used for inference.
+    // Only pin a separate frame for workers without that capability.
+    let source=video;
+    if(run.fixed && !run.returnsFrame) {
+      run.scanSurface=source=freezeCameraFrame(run,video);
+    }
     if(!run.photo) {
-      run.reference=snapshot(video);
+      run.reference=snapshot(source);
       run.history=[];
       startMotion(run);
     }
@@ -831,7 +864,10 @@ function browserCamera(panel, canvas, status, button) {
     const left = Math.floor((416 - width) / 2),
       top = Math.floor((416 - height) / 2);
     if (run.width && (run.width !== width || run.height !== height)) {
+      run.shown?.close?.();
+      run.shown=null;
       run.layer=run.outlines=null;
+      canvas.hidden=true;
       select([]);
       watch.zones = {};
       clearStations.hidden = true;
@@ -851,12 +887,12 @@ function browserCamera(panel, canvas, status, button) {
     if (prepareHere) {
       ctx.fillStyle = "#727272";
       ctx.fillRect(0, 0, 416, 416);
-      ctx.drawImage(video, left, top, width, height);
+      ctx.drawImage(source, left, top, width, height);
       packet.pixels = ctx.getImageData(0, 0, 416, 416).data;
       transfer.push(packet.pixels.buffer);
     }
     if (run.combined && prepareHere) {
-      sceneContext.drawImage(video,0,0,224,224);
+      sceneContext.drawImage(source,0,0,224,224);
       packet.scene = sceneContext.getImageData(0,0,224,224).data;
       transfer.push(packet.scene.buffer);
     }
@@ -865,13 +901,15 @@ function browserCamera(panel, canvas, status, button) {
       if (!run.photo) {
         packet.frame=run.frame;
         packet.moving=!video.paused;
-        packet.fastHints=packet.moving && !run.reviewing;
+        packet.confirmOnly=run.fixed;
+        packet.returnFrame=run.fixed && run.returnsFrame;
+        packet.fastHints=packet.moving && !run.reviewing && !run.fixed;
         if(packet.fastHints && !run.quick && run.previewWeights)
           void refreshPreview(run,run.reference,run.started);
         const responsive=run.slowPreview || matchMedia("(pointer: coarse)").matches;
         run.quickCrowd=packet.quickCrowd=!!(packet.moving && responsive &&
           !run.reviewing && !monitoring.checked && !sync.checked);
-        packet.foreground=run.quickCrowd && run.started>=(run.nextForeground || 0);
+        packet.foreground=!run.fixed && run.quickCrowd && run.started>=(run.nextForeground || 0);
         if(packet.foreground) run.nextForeground=run.started+350;
       }
       const worker = run.worker;
@@ -881,15 +919,30 @@ function browserCamera(panel, canvas, status, button) {
         // Some mobile browsers support bitmap transfers but cannot resize a video directly.
         let bitmap;
         if (!run.bitmapCanvas && typeof createImageBitmap==="function") {
-          try { bitmap = resize===1 && !prepareHere ? await createImageBitmap(video) :
-            await createImageBitmap(video,{resizeWidth,resizeHeight,resizeQuality:"low"}); }
-          catch { /* Retry through a reusable canvas below. */ }
+          try { bitmap = resize===1 && !prepareHere ? await createImageBitmap(source) :
+            await createImageBitmap(source,{resizeWidth,resizeHeight,resizeQuality:"low"}); }
+          catch {
+            // A decoder may reject bitmap resizing asynchronously. If the
+            // camera advanced, rebuild all inputs from one new frame.
+            if(current!==run || run.worker!==worker) return;
+            if(run.fixed && video.currentTime*1000!==run.frameTime) {
+              run.bitmapCanvas=new OffscreenCanvas(resizeWidth,resizeHeight);
+              clearTimeout(run.watchdog);
+              run.busy=false;
+              return schedule(run,0);
+            }
+          }
         }
         if (!bitmap) {
           if (current!==run || run.worker!==worker) return;
+          if (run.stale) {
+            clearTimeout(run.watchdog);
+            run.busy=false;
+            return schedule(run,0);
+          }
           if (run.bitmapCanvas?.width!==resizeWidth || run.bitmapCanvas.height!==resizeHeight)
             run.bitmapCanvas = new OffscreenCanvas(resizeWidth,resizeHeight);
-          run.bitmapCanvas.getContext("2d").drawImage(video,0,0,resizeWidth,resizeHeight);
+          run.bitmapCanvas.getContext("2d").drawImage(source,0,0,resizeWidth,resizeHeight);
           bitmap=run.bitmapCanvas.transferToImageBitmap();
         }
         if (current!==run || run.worker!==worker) { bitmap.close(); return; }
@@ -932,11 +985,13 @@ function browserCamera(panel, canvas, status, button) {
   }
   function paint(run) {
     const { width, height } = run;
-    // Video playback is independent of the worker. Only redraw the transparent overlay.
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    } else context.clearRect(0,0,width,height);
+    const shown=run.fixed && run.shown;
+    const cw=shown?.width || width, ch=shown?.height || height;
+    if(canvas.width!==cw) canvas.width=cw;
+    if(canvas.height!==ch) canvas.height=ch;
+    context.setTransform(cw/width,0,0,ch/height,0,0);
+    if(shown) context.drawImage(shown,0,0,width,height);
+    else context.clearRect(0,0,width,height);
     canvas.hidden = false;
     context.lineWidth = 2;
     context.font = "bold 15px sans-serif";
@@ -1048,7 +1103,7 @@ function browserCamera(panel, canvas, status, button) {
       overlap:!preview && birds>1 && overlappingBirds(items)};
     // Catch up before the first paint. Each match still compares with the
     // detector's original pixels. Tracker inputs never use visual offsets.
-    if(!run.photo && !run.video.paused && items.length) {
+    if(!run.fixed && !run.photo && !run.video.paused && items.length) {
       if(!layer.compact) for(const sample of run.history) if(sample.at>at) align(layer,sample.now);
       if(run.video.readyState>=2) align(layer,snapshot(run.video));
     }
@@ -1071,7 +1126,14 @@ function browserCamera(panel, canvas, status, button) {
     const source = run.photo ? "Photo" : run.file ? "Video" : "Live";
     status.textContent = source + " · Birds " + birds + " · Eggs " + eggs +
       (run.combined ? "" : " · Basic fallback");
-    expireBirds(run,layer,performance.now(),false);
+    if(run.fixed) {
+      // Double buffer so zone edits during the next scan still redraw the
+      // last confirmed pixels. No projected movement enters this view.
+      if(run.shown?.close) run.shown.close();
+      else run.spareCanvas=run.shown;
+      run.shown=run.scanSurface;
+      run.scanSurface=null;
+    } else expireBirds(run,layer,performance.now(),false);
     paint(run);
     if (!run.file && monitoring.checked && !gesture) {
       const tag = nestVisit.update(tracker.tracks, region, eggs, performance.now());
@@ -1121,6 +1183,8 @@ function browserCamera(panel, canvas, status, button) {
     turn.disabled=false;
     turn.value="0";
     const run = (current = { video, photo:isPhoto, frame:0, turn:0, controller: new AbortController() });
+    run.fixed=!file && fixedView.checked;
+    panel.querySelector("#fixed-options").hidden=!!file;
     summary.querySelector("summary").textContent = file ? "Video tools" : "Camera tools";
     button.textContent = "Stop camera";
     status.textContent = "Allow camera access on this device…";
@@ -1240,6 +1304,7 @@ function browserCamera(panel, canvas, status, button) {
           run.waitingFrame=false;
           run.frameTime = null;
           run.reference=null;
+          releaseFrames(run);
           run.turn=0;
           turn.value="0";
           scanState.hidden=angle.hidden=turnNote.hidden=true;
@@ -1270,7 +1335,7 @@ function browserCamera(panel, canvas, status, button) {
         };
         worker.onerror = unavailable;
         worker.onmessage = ({data}) => {
-          if (current !== run || run.worker !== worker) return;
+          if (current !== run || run.worker !== worker) {data.checkedFrame?.close(); return;}
           if (data.requestModel5) {
             // Keep live playback on Balanced during the one optional download.
             // A stopped camera or replaced worker must not receive the reply.
@@ -1295,13 +1360,14 @@ function browserCamera(panel, canvas, status, button) {
               status.textContent="Checking new view…";
               return;
             }
-            if(!data.preview.length) return;
+            if(run.fixed || !data.preview.length) return;
             display(run,data.preview,true,run.reference,run.started,data);
             if (!run.showing) status.textContent="Checking outlines…";
             return;
           }
           clearTimeout(run.watchdog);
           if (data.ready) {
+            run.returnsFrame=combined && !!data.returnsFrame;
             if(gpu && !data.gpu) return unavailable();
             if(sample) {
               if(!data.timing || !data.buffers) return unavailable();
@@ -1323,7 +1389,7 @@ function browserCamera(panel, canvas, status, button) {
             if(combined) processorNote.textContent=cameraProcessor.describe(run.plan);
             if (run.photo) status.textContent = "Checking photo…";
             else status.textContent="Checking first frame…";
-            outlineHelp.hidden=!combined;
+            outlineHelp.hidden=!combined || run.fixed;
             angle.hidden=turnNote.hidden=scanState.hidden=!combined || run.photo;
             scanState.textContent=combined ? "Checking" : "";
             resetTiming(run);
@@ -1332,6 +1398,7 @@ function browserCamera(panel, canvas, status, button) {
           run.busy=false;
           if (run.stale || data.skipped || (run.quickCrowd &&
               (monitoring.checked || sync.checked || run.video.paused || run.reviewing))) {
+            data.checkedFrame?.close();
             if(run.quickCrowd && !run.stale && !data.skipped) run.refresh=true;
             if (run.reviewing && !run.refresh) return advance(run);
             return schedule(run,0);
@@ -1339,6 +1406,7 @@ function browserCamera(panel, canvas, status, button) {
           if (!run.photo && !run.video.paused && run.video.readyState>=2) {
             const latest=snapshot(run.video);
             if(lostView(run,latest)) {
+              data.checkedFrame?.close();
               recordCheck(run,null);
               invalidate(run);
               status.textContent="Checking new view…";
@@ -1358,6 +1426,10 @@ function browserCamera(panel, canvas, status, button) {
             }
             reset();
           }
+          if(run.fixed && run.returnsFrame) {
+            if(!data.checkedFrame) return unavailable();
+            run.scanSurface=data.checkedFrame;
+          }
           display(run,data.boxes);
           if (run.photo) {
             worker.terminate();
@@ -1373,6 +1445,10 @@ function browserCamera(panel, canvas, status, button) {
           if(timing.textContent!==message) timing.textContent=message;
           if(run.reviewing) nextCheck(run);
           else if(!run.file || !run.video.paused) {
+            // A decoded frame is already waiting. Skip the timeout without
+            // scheduling any inference against duplicate camera pixels.
+            if(run.fixed && !document.hidden && video.currentTime*1000!==run.frameTime)
+              return void capture(run);
             // Consume the latest decoded frame immediately, or let tick()
             // wake us. Retain a timer for browsers that stop callbacks.
             run.waitingFrame=run.motionFrame!=null && !run.freshFrame;

@@ -495,14 +495,14 @@ async function live(data,source,present,bird) {
   const first=data.primaryRows ?? await detect(base,pixels,data);
   if(data.fastHints && data.moving && !data.primaryRows)
     await firstLook(data,first,present,bird);
-  if(data.moving && frame && !cancelled && bird<0 && present>.4) {
+  if(!data.confirmOnly && data.moving && frame && !cancelled && bird<0 && present>.4) {
     const preview=first.filter(b=>b.egg && b.score>=.72);
     if(preview.length>=10) self.postMessage({preview,frame,dense:true});
   }
   const third=bird<0 ? [] : data.cageRows ?? await detect(cage,pixels,data);
   // The larger specialist can still be computing. Only draw a provisional
   // outline where the two smaller bird detectors already agree.
-  if(data.moving && frame && !cancelled && present>=.4 && third.length) {
+  if(!data.confirmOnly && data.moving && frame && !cancelled && present>=.4 && third.length) {
     const preview=first.filter(b=>!b.egg && b.score>=.5 &&
       third.some(t=>!t.egg && t.score>=.5 && overlap(t,b)>.5));
     if(preview.length) self.postMessage({preview,frame});
@@ -693,7 +693,7 @@ function orient(data) {
   else ctx.setTransform(0,-1,1,0,0,h);
   ctx.drawImage(source,0,0);
   data.bitmap=turned.transferToImageBitmap();
-  source.close();
+  if(!data.returnFrame) source.close();
   [data.width,data.height]=[data.height,data.width];
   [data.left,data.top]=[data.top,data.left];
   data.pixels=data.scene=null;
@@ -906,6 +906,9 @@ self.onmessage=async ({data})=>{
     return;
   }
   frame=data.frame;
+  // Preserve the camera orientation for the UI even when the inference
+  // bitmap is rotated. Transfer ownership back only on a completed check.
+  const checkedFrame=data.returnFrame ? data.bitmap : null;
   cropScores=new WeakMap();
   cancelled=false;
   lastYield=performance.now();
@@ -923,7 +926,7 @@ self.onmessage=async ({data})=>{
       await initialize(data);
       if(data.enableFusion || data.model5) fusion=setupFusion(data.model5);
       if(data.model5 && !await fusion.preload()) throw Error("Invalid specialist");
-      const ready={ready:true,parallel:!!helper,gpu:ort!==cpu};
+      const ready={ready:true,parallel:!!helper,gpu:ort!==cpu,returnsFrame:true};
       if(data.sample) {
         const {model,model3,check,cage}=data;
         const buffers={model,model3,check,cage};
@@ -945,11 +948,14 @@ self.onmessage=async ({data})=>{
         }
       }
       const boxes=fusion ? (await fusion.evaluate(data)).boxes : await evaluate(data);
-      self.postMessage(cancelled ? {skipped:true} : {boxes});
+      if(cancelled) self.postMessage({skipped:true});
+      else if(checkedFrame) self.postMessage({boxes,checkedFrame},[checkedFrame]);
+      else self.postMessage({boxes});
     }
   }catch{
     self.postMessage({error:true});
   }finally{
+    if(checkedFrame!==data.bitmap) checkedFrame?.close();
     data.bitmap?.close();
   }
 };

@@ -123,6 +123,20 @@ test("phone outlines reuse both compact passes and cannot become confirmed count
   assert.deepEqual(events,["first","cage","hint","specialist"]);
 });
 
+test("fixed cameras skip preview-only cage work and still confirm the bird",async()=>{
+  const trial=setup({
+    primary:async()=>[bird(.2)],
+    cageView:async()=>assert.fail("redundant cage preview"),
+    outline:()=>assert.fail("unexpected hint"),
+    detect:async()=>[bird(.2)],
+    live:async()=>[bird(.2)]
+  });
+  await trial.preload();
+  const result=await trial.evaluate({...input(true),quickCrowd:true,confirmOnly:true});
+  assert.equal(result.boxes.length,1);
+  assert.equal(result.boxes[0].egg,false);
+});
+
 test("no early phone hints for egg candidates, paused views, saving or ambiguous votes",async()=>{
   for(const mode of ["egg","paused","save","weak","parallel"]) {
     const frame={...input(true),quickCrowd:mode!=="save",moving:mode!=="paused"};

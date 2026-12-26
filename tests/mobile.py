@@ -239,6 +239,8 @@ try:
         page.locator("#preview").drag_to(page.locator("#preview"),
             source_position={"x":12,"y":12},target_position={"x":90,"y":90})
         page.locator('button[data-tool="setup"]').click()
+        assert page.locator("#fixed-view").is_checked()
+        assert page.locator("#outline-help").is_hidden()
         if balanced:
             if automatic:
                 result=page.evaluate("JSON.parse(localStorage.getItem('poultrysense.camera.speed.v1'))")
@@ -253,6 +255,20 @@ try:
                 assert "WebGPU is unavailable" in page.locator("#processor-note").inner_text()
                 assert page.evaluate("benchmarks") == []
                 assert not any("jsep" in url for url in runtime_requests)
+            # A rotated detector must still return the unrotated camera frame.
+            if not os.environ.get("EGG_FRAME"):
+                for turn in ("1","0"):
+                    page.locator("#detection-turn").select_option(turn)
+                    page.wait_for_function("""() => {
+                      const c=document.querySelector('#preview');
+                      return document.querySelector("#camera-status").textContent.startsWith("Live") &&
+                        c.width===960 && c.height===720 &&
+                        c.getContext("2d").getImageData(20,20,1,1).data[3]===255;
+                    }""")
+                page.locator("#fixed-view").uncheck()
+                assert page.locator("#outline-help").is_visible()
+                page.locator("#fixed-view").check()
+                page.wait_for_function("()=>document.querySelector('#preview').width===960")
         page.locator('button[data-tool="areas"]').click()
         assert page.locator("#full-frame").is_hidden()
         page.locator("#preview").drag_to(page.locator("#preview"),
@@ -363,6 +379,42 @@ try:
             terminate() {}
           };
         }""")
+        # A delayed confirmation must be painted over its captured pixels.
+        # The live feed changes during inference and the next scan starts.
+        page.evaluate("""() => {
+          window.hintWorker=Worker;
+          window.corner=true;
+          window.Worker=class {
+            postMessage(packet) {
+              const send=data=>this.onmessage({data});
+              if(packet.model) return send({ready:true,returnsFrame:true});
+              if(!packet.returnFrame) throw Error('missing checked pixels');
+              if(packet.fastHints || packet.foreground) throw Error('unused preview work');
+              if(packet.frame===1) window.accept=()=>send({checkedFrame:packet.bitmap,boxes:[
+                {x:.916,y:.91,w:.078,h:.08,cx:.955,cy:.95,score:.99,egg:true}
+              ]});
+              else {packet.bitmap.close(); window.checkingAgain=true;}
+            }
+            terminate() {}
+          };
+        }""")
+        page.wait_for_function("()=>testFeed.getContext('2d').getImageData(305,228,1,1).data[0]>240")
+        page.locator("#camera-toggle").click()
+        page.wait_for_function("()=>!!window.accept")
+        page.evaluate("window.corner=false")
+        page.wait_for_function("()=>testFeed.getContext('2d').getImageData(305,228,1,1).data[0]<10")
+        page.wait_for_timeout(180)
+        page.evaluate("accept()")
+        page.wait_for_function("()=>window.checkingAgain")
+        assert page.evaluate("""() => {
+          const c=document.querySelector('#preview'),ctx=c.getContext('2d');
+          const pixel=(x,y)=>ctx.getImageData(x,y,1,1).data;
+          return c.width===320 && c.height===240 && pixel(305,228)[0]>230 &&
+            pixel(293,228)[0]>200 && pixel(293,228)[2]<175 && pixel(270,228)[0]<20;
+        }""")
+        print("Delayed detection matched captured frame during next check")
+        page.locator("#camera-toggle").click()
+        page.evaluate("window.Worker=hintWorker; document.querySelector('#fixed-view').checked=false")
         page.locator("#camera-toggle").click()
         page.get_by_text("Checking outlines…",exact=True).wait_for()
         assert page.evaluate("window.parallel===false")
