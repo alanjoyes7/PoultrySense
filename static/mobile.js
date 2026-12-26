@@ -20,6 +20,7 @@ function browserCamera(panel, canvas, status, button) {
     const run=current;
     if(!run || run.file) return;
     run.fixed=fixedView.checked;
+    resetTiming(run);
     invalidate(run);
     run.refresh=true;
     outlineHelp.hidden=!run.combined || run.fixed;
@@ -195,6 +196,7 @@ function browserCamera(panel, canvas, status, button) {
     bird.replaceChildren();
   }
   monitoring.onchange = () => {
+    if(current) resetTiming(current);
     resetBirds();
     reset();
   };
@@ -310,7 +312,10 @@ function browserCamera(panel, canvas, status, button) {
       sync.checked ? "Saving stable nest counts" :
       monitoring.checked ? "Only linked birds save activity" : "Preview only · Farm saving is off";
   }
-  sync.onchange = reset;
+  sync.onchange = () => {
+    if(current) resetTiming(current);
+    reset();
+  };
   function stop(message = "Camera off") {
     const run = current;
     if (!run) return;
@@ -453,12 +458,19 @@ function browserCamera(panel, canvas, status, button) {
   // nor a completed check. Ignore warm-up, preview, pause and manual controls.
   function recordCheck(run,ms) {
     const samples=run.samples;
-    samples.push(ms);
+    samples.push({ms,at:performance.now()});
     if(samples.length>10) samples.shift();
-    const valid=samples.filter(t=>t!==null).sort((a,b)=>a-b);
+    const completed=samples.filter(sample=>sample.ms!==null);
+    const valid=completed.map(s=>s.ms).sort((a,b)=>a-b);
     const n=valid.length;
     const median=n ? duration((valid[Math.floor((n-1)/2)]+valid[Math.floor(n/2)])/2) : "—";
-    const text="Last "+samples.length+" · Median "+median+" · "+(samples.length-n)+" discarded";
+    let text="Last "+samples.length+" · Median "+median+" · "+(samples.length-n)+" discarded";
+    // Confirmation cadence includes time waiting for decoded camera frames
+    // and intervening discarded work. Preview outlines never enter the rate.
+    if(!run.file && n>=3) {
+      const span=completed[n-1].at-completed[0].at;
+      if(span>0) text+="\n"+((n-1)*1000/span).toFixed(1)+" checks/s · Slowest "+duration(valid[n-1]);
+    }
     if(scanSummary.textContent!==text) scanSummary.textContent=text;
     scanSummary.hidden=false;
   }

@@ -95,20 +95,22 @@ def test_stillness_missing_data_and_laying_change():
     assert describe([], usual)["status"] == "Learning"
     missing = describe([], usual + [(1, "no_egg"), (2, "no_egg")])
     assert missing["status"] == "Inspect" and "without an egg" in missing["reason"]
-    hours = [dict(d=d, activity=20 if d == 0 else 70, visits=1)
-             for d in range(4) for _ in range(4)]
+    hours = [dict(d=d, h=h, activity=20 if d == 0 else 70, visits=1)
+             for d in range(4) for h in range(4)]
     assert app.describe({"tag":"A"}, now, hours, now, [])["status"] == "Watch"
 
 
 def test_observation_gaps_preserve_earlier_warnings():
     now = 1800000000
-    for visits, expected in [(2, "Watch"), (0, "Inspect")]:
-        hours = [dict(d=d, activity=25 if d == 0 else 70, visits=visits if d == 0 else 2)
-                 for d in range(4) for _ in range(4)]
+    for visits, expected in [(2, "Watch"), (1, "Inspect"), (0, "Watch")]:
+        hours = [dict(d=d, h=h, activity=25 if d == 0 else 70, visits=visits if d == 0 else 2)
+                 for d in range(4) for h in range(4)]
         bird = app.describe({"tag": "Q1"}, now, hours, now - 1000, [])
         assert bird["status"] == expected
         assert "15 minutes" in bird["reason"] and "Activity" in bird["reason"]
         assert bird["recent_activity"] is None and bird["still_seconds"] == 0
+        if not visits:
+            assert "Check station coverage" in bird["reason"]
     # Missing one 30-second browser report must break a continuous stillness alert.
     records = [dict(id=f"M_run_{i}", kind="activity", t=now-i*30, value=0)
                for i in range(12) if i != 2]
@@ -116,6 +118,27 @@ def test_observation_gaps_preserve_earlier_warnings():
     assert bird["still_seconds"] == 30 and bird["status"] == "Learning"
     records[1]["id"] = "M_other_1"
     assert app.describe({"tag": "Q1"}, now, [], now, records)["still_seconds"] == 0
+
+
+def test_compare_same_hours_only():
+    now = 1800000000
+    def check(rows):
+        return app.describe({"tag": "Q1"}, now, rows, now, [])
+    today = [dict(d=0,h=h,activity=20,visits=0) for h in range(4)]
+    # Ten observations in four hours each day still give only two
+    # comparable hours. An afternoon gap must not create a warning.
+    partial = [dict(d=d,h=h,activity=80,visits=3) for d in range(1,5) for h in range(2,6)]
+    insufficient = check(today + partial)
+    assert insufficient["status"] == "Learning" and insufficient["baseline"] is None
+    # The two extra active hours on previous days must not inflate the baseline.
+    reference = [dict(d=d,h=h,activity=100 if h>3 else 20,visits=1)
+                 for d in range(1,5) for h in range(6)]
+    result = check(list(reversed(today + reference)))
+    assert result["status"] == "Normal" and result["baseline"] == 20
+    assert result["matched_hours"] == [0,1,2,3] and result["baseline_days"] == 4
+    assert result["history"][1]["matched_activity"] == 20
+    assert result["history"][5]["matched_activity"] is None
+    assert check(today + reference + [dict(d=0,h=4,activity=20,visits=0)])["baseline"] == 36
 
 
 def test_events(client):

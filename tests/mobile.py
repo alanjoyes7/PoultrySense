@@ -242,6 +242,8 @@ try:
         assert page.locator("#fixed-view").is_checked()
         assert page.locator("#outline-help").is_hidden()
         if balanced:
+            page.wait_for_function("()=>document.querySelector('#scan-summary').textContent.includes('checks/s')")
+            assert "Slowest" in page.locator("#scan-summary").text_content()
             if automatic:
                 result=page.evaluate("JSON.parse(localStorage.getItem('poultrysense.camera.speed.v1'))")
                 assert result and not result["failed"],result

@@ -178,17 +178,88 @@ async function captureModel(key,bytes) {
     const read=allocate(length*batchLimit,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ);
     const feeds={[input]:ort.Tensor.fromGpuBuffer(src,{dataType:"float32",dims:[1,3,side,side]})};
     const targets={[output]:ort.Tensor.fromGpuBuffer(dst,{dataType:"float32",dims})};
+    async function enqueue(build,buffer,offset) {
+      device.queue.writeBuffer(src,0,build().data);
+      await session.run(feeds,targets);
+      const commands=device.createCommandEncoder();
+      commands.copyBufferToBuffer(dst,0,buffer,offset,length);
+      device.queue.submit([commands.finish()]);
+    }
+    let second;
+    async function readView(buffer) {
+      try {
+        await buffer.mapAsync(GPUMapMode.READ,0,length);
+        const copy=buffer.getMappedRange(0,length).slice(0);
+        buffer.unmap();
+        return {data:new Float32Array(copy),dims};
+      } catch {
+        // A pending read can fail while the next view is being submitted.
+        // Report it in order, even if a later submission also fails.
+        return null;
+      }
+    }
+    async function runViews(builds) {
+      if(fallback) return null;
+      let pending;
+      const results=[];
+      try {
+        second??=allocate(length,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ);
+        // Overlap preparation of one tile with readback of its predecessor.
+        // Reuse a slot only after unmapping. Never queue a third pending view.
+        for(let i=0;i<builds.length;i++) {
+          if(await interrupted()) {
+            await pending;
+            return [];
+          }
+          const buffer=i%2 ? second : read;
+          await enqueue(builds[i],buffer,0);
+          const previous=pending;
+          pending=readView(buffer);
+          if(previous) {
+            const result=await previous;
+            if(!result) throw Error("Tile read failed");
+            results.push(result);
+          }
+        }
+        const last=await pending;
+        if(!last) throw Error("Tile read failed");
+        results.push(last);
+        return results;
+      } catch {
+        await pending;
+        await release();
+        fallback=await openModel(key,bytes,false);
+        return null;
+      }
+    }
+    // Two different sessions can inspect the same tensor. Submit in order
+    // without waiting for the first session's readback to reach JavaScript.
+    async function stage(tensor) {
+      if(!fallback) {
+        try {
+          await enqueue(()=>tensor,read,0);
+          const pending=readView(read);
+          return async()=>{
+            const result=await pending;
+            if(result) return result;
+            await release();
+            fallback=await openModel(key,bytes,false);
+            return (await fallback.run({[input]:tensor}))[output];
+          };
+        } catch {
+          await release();
+          fallback=await openModel(key,bytes,false);
+        }
+      }
+      return async()=>(await fallback.run({[input]:tensor}))[output];
+    }
     async function runMany(inputs) {
       if(!inputs.length || inputs.length>batchLimit) throw Error("Invalid view count");
       if(!fallback) try {
         // The queue orders writes, inference and copies. Store each output
         // before reusing the same input/output buffers for the next view.
         for(let i=0;i<inputs.length;i++) {
-          device.queue.writeBuffer(src,0,inputs[i]().data);
-          await session.run(feeds,targets);
-          const commands=device.createCommandEncoder();
-          commands.copyBufferToBuffer(dst,0,read,i*length,length);
-          device.queue.submit([commands.finish()]);
+          await enqueue(inputs[i],read,i*length);
         }
         const bytesRead=length*inputs.length;
         await read.mapAsync(GPUMapMode.READ,0,bytesRead);
@@ -205,7 +276,7 @@ async function captureModel(key,bytes) {
       for(const build of inputs) results.push((await fallback.run({[input]:build()}))[output]);
       return results;
     }
-    return {inputNames:[input],outputNames:[output],runMany,
+    return {inputNames:[input],outputNames:[output],runMany,runViews,stage,
       async run(values) {return {[output]:(await runMany([()=>values[input]]))[0]};}};
   } catch(error) {
     await release();
@@ -373,12 +444,15 @@ async function localViews(source,net,scale,flips,rows,start=0,end=Infinity) {
   }
   // Two adjacent views can be in the queue before a camera cut. Larger
   // batches delay cancellation on phones with slow GPU drivers.
-  const step=net.runMany ? 2 : 1;
+  const stream=net.runViews && views.length>2 ?
+    await net.runViews(views.map(v=>()=>detectorInput(v.pixels(),v.flip))) : null;
+  if(cancelled) return;
+  const step=stream ? views.length : net.runMany ? 2 : 1;
   for(let i=0;i<views.length;i+=step) {
     if(await interrupted()) return;
     const part=views.slice(i,i+step);
-    const outputs=part.length>1 ?
-      await net.runMany(part.map(v=>()=>detectorInput(v.pixels(),v.flip))) : null;
+    const outputs=stream || (part.length>1 ?
+      await net.runMany(part.map(v=>()=>detectorInput(v.pixels(),v.flip))) : null);
     for (const [j,v] of part.entries()) {
       const {x,y,w,h,flip,tile,layout}=v;
       const boxes=outputs ? detections(outputs[j],layout) : await detect(net,v.pixels(),layout,flip);
@@ -492,14 +566,26 @@ async function live(data,source,present,bird) {
   const rows=[];
   const {left,top,width,height,pixels}=data;
   const task=data.specialistRows ?? (helper && offload({op:"specialist",pixels,layout:{left,top,width,height}}));
-  const first=data.primaryRows ?? await detect(base,pixels,data);
+  let stagedCage;
+  let first=data.primaryRows;
+  if(data.confirmOnly && !first && !data.cageRows && bird>=0 && base.stage && cage.stage) {
+    if(await interrupted()) return [];
+    // Keep the shared input unchanged until both reads (including retries)
+    // finish. These are exactly the two views the serial route would run.
+    const tensor=detectorInput(pixels,false);
+    const primaryRead=await base.stage(tensor);
+    const cageRead=await cage.stage(tensor);
+    first=detections(await primaryRead(),data);
+    stagedCage=detections(await cageRead(),data);
+  }
+  first??=await detect(base,pixels,data);
   if(data.fastHints && data.moving && !data.primaryRows)
     await firstLook(data,first,present,bird);
   if(!data.confirmOnly && data.moving && frame && !cancelled && bird<0 && present>.4) {
     const preview=first.filter(b=>b.egg && b.score>=.72);
     if(preview.length>=10) self.postMessage({preview,frame,dense:true});
   }
-  const third=bird<0 ? [] : data.cageRows ?? await detect(cage,pixels,data);
+  const third=bird<0 ? [] : data.cageRows ?? stagedCage ?? await detect(cage,pixels,data);
   // The larger specialist can still be computing. Only draw a provisional
   // outline where the two smaller bird detectors already agree.
   if(!data.confirmOnly && data.moving && frame && !cancelled && present>=.4 && third.length) {

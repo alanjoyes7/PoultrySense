@@ -1,5 +1,6 @@
 """Run the actual dashboard in a throwaway Chrome session with simulated observations."""
 
+import csv
 import os
 import secrets
 import socket
@@ -125,6 +126,19 @@ def practice(app, check):
                     page.locator("[data-filter=check]").click()
                     assert page.locator(".daily-review [data-hen]").count() == 1
                     assert page.locator("[data-hen=Q01]").is_visible()
+                    with page.expect_download() as saved:
+                        page.locator("[data-download-review]").click()
+                    with saved.value.path().open(encoding="utf-8-sig", newline="") as raw:
+                        rows = {row["bird_tag"]: row for row in csv.DictReader(raw)}
+                    assert set(rows) == {"Q01", "Q02", "Q03"}
+                    assert rows["Q01"]["review"] == "Inspect"
+                    assert rows["Q01"]["recent_movement_pct"] in ("0", "0.0")
+                    assert rows["Q02"]["matched_hours"] == "5"
+                    assert rows["Q03"]["recent_movement_pct"] == ""
+                    assert rows["Q03"]["confirmed_eggs_24h"] == ""
+                    assert rows["Q03"]["feed_removed_g_24h"] == ""
+                    assert rows["Q03"]["laying_days_previous_7"] == ""
+                    assert all(r["keeper_findings"] == "" for r in rows.values())
                     page.locator("[data-filter=gaps]").click()
                     assert page.locator("[data-hen=Q03]").is_visible()
                     page.locator("[data-filter=all]").click()

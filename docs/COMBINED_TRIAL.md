@@ -1,4 +1,4 @@
-# Balanced camera trial · 25 December 2026
+# Balanced camera trial · 26 December 2026
 
 Sign in to the [dashboard](https://poultrysense.onrender.com/dashboard) on your phone. Tap **Start camera** and allow access. Wait for **Live · Birds … · Eggs …**. Keep the tab visible. The first load downloads about 63 MB. Some scenes request another 38 MB once for Model5. **Basic fallback** means the trial could not start. Check connectivity and restart the camera.
 
@@ -20,7 +20,17 @@ For a smoother handheld view, turn off **Fixed camera** under **Setup**. The cam
 | Activity | Review estimated movement or visits. Download the CSV before starting another session. After stopping, find it under Last session. |
 | Setup | Correct sideways footage or check detection speed. For a recorded clip, pause first to enable half-second review. |
 
+**Setup** shows the median and slowest completed check in the last ten attempts. After three successful checks, **checks/s** measures how often the camera returns a checked result, including time waiting for frames. A frame with no bird still counts as a check. Changing the display or saving options starts a new sample. A discarded view never counts as a confirmed absence.
+
+### Reviewing individual birds
+
 Open **My flock → Check now** to see birds flagged for review. **Missing data** highlights gaps in movement, measured feed or laying observations. A bird can appear in both lists. Unknown values stay separate from confirmed zeros.
+
+Open a bird and expand **Activity compared with earlier days**. The movement column covers all sufficiently sampled hours. The matched column compares the same hours within the last six hours and on at least three of the five preceding days. Each hour needs ten samples. Without four common hours the comparison stays in learning. A reduction in feeder visits can reinforce a movement warning only with actual reads in the matched period and three comparable earlier periods. A silent reader cannot establish that a bird stopped eating.
+
+**Download whole flock review (CSV)** saves one snapshot of every registered bird, even with a filter selected. Keep it private. It contains tags, reasons for review, coverage and measured values. A blank measurement means unknown. A zero in a checked egg record is a confirmed zero. The timestamp is the server snapshot time in UTC. Record independent inspection times and findings in the empty keeper columns. To measure warning lead time, separately record the first warning time for each episode. The snapshot cannot reconstruct it later.
+
+For a hardware-free check from the project root, run `.\.venv\Scripts\python -B tests/quail_practice.py`. This opens a local practice farm with synthetic observations. Close its Chrome window to discard the session. Add `--check` for the automatic browser and CSV test.
 
 ## A fixed camera in a shed
 

@@ -257,7 +257,7 @@ class Farm:
             key = row["_id"]
             if key["hour"] % 24 < 6:
                 summaries[key["tag"]].append(dict(
-                    d=key["hour"] // 24, visits=row["visits"],
+                    d=key["hour"] // 24, h=key["hour"] % 24, visits=row["visits"],
                     activity=row["activity"] if row["count"] >= 10 else None,
                 ))
         observations = defaultdict(list)
@@ -267,7 +267,7 @@ class Farm:
         ]}, fields).sort(desc):
             observations[item["tag"]].append(item)
         seen = {row["_id"]: row["t"] for row in db.events.aggregate([
-            {"$match": {"kind": "activity"}},
+            {"$match": {"kind": "activity", "t": {"$lte": now}}},
             {"$group": {"_id": "$tag", "t": {"$max": "$t"}}},
         ])}
         hens = []

@@ -7,6 +7,7 @@ import time
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
+from itertools import combinations
 from statistics import mean
 from typing import Literal
 
@@ -717,11 +718,11 @@ def profile(db, hen, now):
         """SELECT (? - t)/86400 AS d, ((? - t)%86400)/3600 AS h,
         CASE WHEN sum(kind='activity')>=10 THEN avg(CASE WHEN kind='activity' THEN value END)
         END AS activity, sum(kind IN ('visit','intake')) AS visits FROM events
-        WHERE tag=? AND t>? AND (? - t)%86400 < 21600 GROUP BY d,h""",
-        (now, now, hen["tag"], now - 6 * DAY, now),
+        WHERE tag=? AND t>? AND t<=? AND (? - t)%86400 < 21600 GROUP BY d,h""",
+        (now, now, hen["tag"], now - 6 * DAY, now, now),
     ).fetchall()
     last_seen = db.execute(
-        "SELECT max(t) FROM events WHERE tag=? AND kind='activity'", (hen["tag"],)
+        "SELECT max(t) FROM events WHERE tag=? AND kind='activity' AND t<=?", (hen["tag"], now)
     ).fetchone()[0]
     observations = db.execute(
         """SELECT id,kind,t,value FROM events WHERE tag=? AND t>? AND t<=?
@@ -730,6 +731,22 @@ def profile(db, hen, now):
         (hen["tag"], now - 8 * DAY, now, now - 3600),
     ).fetchall()
     return describe(hen, now, hours, last_seen, observations)
+
+
+def comparable_hours(windows):
+    """Choose by coverage alone. Never select hours based on movement values."""
+    # Each index is an hour before the end of the same daily window. Prefer
+    # more matched hours, then more days, then the most recent hours on ties.
+    current = sorted(windows[0])
+    for n in range(len(current), 3, -1):
+        best = (), []
+        for slots in combinations(current, n):
+            days = [d for d in range(1, len(windows)) if all(h in windows[d] for h in slots)]
+            if len(days) >= 3 and len(days) > len(best[1]):
+                best = slots, days
+        if best[1]:
+            return best
+    return (), []
 
 
 def describe(hen, now, hours, last_seen, observations):
@@ -781,10 +798,12 @@ def describe(hen, now, hours, last_seen, observations):
                 break
             previous = point["t"]
             still = activity[0]["t"] - previous
-    samples = []
+    samples, windows = [], []
     for day in range(6):
         rows = [r for r in hours if r["d"] == day]
-        moving = [r["activity"] for r in rows if r["activity"] is not None]
+        window = {r["h"]: r for r in rows if r["activity"] is not None}
+        windows.append(window)
+        moving = [r["activity"] for r in window.values()]
         samples.append(
             dict(
                 covered_hours=len(moving),
@@ -793,20 +812,35 @@ def describe(hen, now, hours, last_seen, observations):
             )
         )
     current = samples[0]
-    prior = [s for s in samples[1:] if s["activity"] is not None]
+    slots, prior = comparable_hours(windows)
+    matched = None
+    for d, sample in enumerate(samples):
+        sample["matched"] = bool(slots) and (d == 0 or d in prior)
+        sample["matched_activity"] = (
+            round(mean(windows[d][h]["activity"] for h in slots), 1)
+            if sample["matched"] else None
+        )
     status, reason, baseline = (
         "Learning",
-        "Learning this bird’s routine. We need 10 samples per hour in four hours and three earlier days with similar coverage.",
+        "Learning this bird’s routine. We need 10 samples in each of four matching hours today and on three earlier days.",
         None,
     )
-    if len(prior) >= 3 and current["activity"] is not None:
-        baseline = round(mean(s["activity"] for s in prior), 1)
-        low = current["activity"] < baseline * 0.6
-        fewer = current["visits"] < mean(s["visits"] for s in prior) * 0.6
+    if slots:
+        matched = current["matched_activity"]
+        baseline = round(mean(windows[d][h]["activity"] for d in prior for h in slots), 1)
+        low = matched < baseline * 0.6
+        # No station contact could mean an offline reader. Preserve the
+        # activity warning, but do not use missing reads to escalate it.
+        visits = sum(windows[0][h]["visits"] for h in slots)
+        historical = [sum(windows[d][h]["visits"] for h in slots) for d in prior]
+        observed = [n for n in historical if n > 0]
+        fewer = len(observed) >= 3 and 0 < visits < mean(observed) * 0.6
         status = ("Inspect" if fewer else "Watch") if low else "Normal"
-        reason = f"Activity {current['activity']}% vs usual {baseline}%"
+        reason = f"Activity {matched}% vs usual {baseline}% · {len(slots)} matching hours on {len(prior)} prior days"
         if low and fewer:
-            reason += f" · {current['visits']} feeder reads vs usual {mean(s['visits'] for s in prior):.1f}"
+            reason += f" · {visits} feeder reads vs usual {mean(observed):.1f}"
+        elif low and not visits:
+            reason += " · No feeder records in these hours. Check station coverage."
     movement_status = status
     movement_reason = reason
     if last_seen and now - last_seen > 900:
@@ -846,8 +880,8 @@ def describe(hen, now, hours, last_seen, observations):
         dict(label="Activity over 6 hours",
              state="In range" if movement_status == "Normal" else movement_status,
              detail=(movement_reason if baseline is not None else
-                     f"{current['covered_hours']} sampled hours (need 4) · {len(prior)} prior windows (need 3). "
-                     "Each hour needs 10 samples.")),
+                     f"{current['covered_hours']} sampled hours. Need 4 matching hours with 10 samples each "
+                     "on this day and 3 prior days.")),
         dict(label="Measured feed",
              state="Inspect" if feed_drop else "In range" if comparable else "Learning",
              detail=(f"{totals[0]:g} g in 24h vs usual {usual:g} g" if comparable else
@@ -874,6 +908,8 @@ def describe(hen, now, hours, last_seen, observations):
         recent_activity=recent,
         still_seconds=still,
         baseline=baseline,
+        matched_hours=list(slots),
+        baseline_days=len(prior),
         status=status,
         reason=reason,
         history=samples,
@@ -953,6 +989,7 @@ def state():
         if h["status"] in ("Inspect", "Watch")
     )
     return dict(
+        observed_at=now,
         sharing_available=hasattr(app.state, "sharing") or mongo is not None,
         cloud=mongo is not None,
         local_camera=hasattr(app.state, "camera"),

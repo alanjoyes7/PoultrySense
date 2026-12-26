@@ -1,6 +1,7 @@
 r"""Compare two camera workers on the same crowded validation frames in local Chrome.
 
-From the project root run .edge\Scripts\python -B tests/gpu_crowds.py --baseline 27b5e19
+From the project root run .edge\Scripts\python -B tests/gpu_crowds.py --baseline 853496d --fixed
+Add --validation --mode full to include mixed scenes and all validation negatives.
 Only the worker changes. Both use the current weights, fusion rules and tracker.
 Timing starts after image decode and ends after a final response and ID update.
 Preview messages, cold start, camera exposure and UI painting are excluded.
@@ -16,12 +17,12 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vision.browser_score import ASSETS, ORIGIN
+from vision.browser_score import ASSETS, LIMITS, ORIGIN, match
 from vision.compare_model5 import GPU_ASSETS, MODELS, START_PAIR, WORKER
 from vision.detector_gate import ROOT, Frames
 
 SCRIPTS = ("aruco/cv.js", "aruco/aruco.js", "aruco/aruco_4x4_1000.js", "tracking.js")
-PAIR = """async ({frame, quick, reverse, reset}) => {
+PAIR = """async ({frame, quick, reverse, reset, fixed}) => {
   const raw=await (await fetch('/frame')).blob();
   if(reset) window.trackers=[new BirdTracker(),new BirdTracker()];
   const results=[];
@@ -32,7 +33,10 @@ PAIR = """async ({frame, quick, reverse, reset}) => {
     const left=Math.floor((416-width)/2),top=Math.floor((416-height)/2);
     const start=performance.now();
     const response=await workers[index]({frame,bitmap,width,height,left,top,
-      moving:true,fastHints:true,quickCrowd:quick,foreground:quick},[bitmap]);
+      moving:true,fastHints:!fixed,quickCrowd:quick,foreground:quick && !fixed,
+      confirmOnly:fixed,returnFrame:fixed},[bitmap]);
+    if(fixed && !response.checkedFrame) throw Error("Missing checked camera frame");
+    response.checkedFrame?.close();
     if (!response.boxes) throw Error("Missing final result");
     const tracker=trackers[index], at=performance.now();
     tracker.update(response.boxes.filter(b=>!b.egg),frame*300,[]);
@@ -45,12 +49,12 @@ PAIR = """async ({frame, quick, reverse, reset}) => {
 }"""
 
 
-def compare(revision, repeats, modes):
+def compare(revision, repeats, modes, fixed=False, validation=False):
     frames = Frames("val")
     keys = sorted(
         k
         for k, labels in frames.labels.items()
-        if frames.sources[k] == "shed" and sum(row[0] == 0 for row in labels) >= 4
+        if validation or (frames.sources[k] == "shed" and sum(row[0] == 0 for row in labels) >= 4)
     )
     if not keys:
         raise ValueError("No reviewed crowded validation images")
@@ -115,7 +119,7 @@ def compare(revision, repeats, modes):
             quick = mode == "moving"
             for i in (1, 2):
                 page.evaluate(
-                    PAIR, {"frame": i, "quick": quick, "reverse": i == 2, "reset": True}
+                    PAIR, {"frame": i, "quick": quick, "reverse": i == 2, "reset": True, "fixed": fixed}
                 )
             results = []
             previous = None
@@ -129,6 +133,7 @@ def compare(revision, repeats, modes):
                     {
                         "frame": i + 1,
                         "quick": quick,
+                        "fixed": fixed,
                         "reverse": bool(i % 2),
                         "reset": reset,
                     },
@@ -139,7 +144,20 @@ def compare(revision, repeats, modes):
                             f"Changed {field} on {mode} sample {i + 1}"
                         )
                 results.append(pair)
+                if validation and (i + 1) % 50 == 0:
+                    print(f"{i + 1} frames checked", flush=True)
             print(f"{mode} | {len(results)} identical final box and ID lists")
+            for cls, (name, cutoff) in enumerate(LIMITS.items()):
+                hits, extras, misses = map(sum, zip(*(
+                    match(pair[1]["boxes"], frames.labels[key], cls, cutoff)
+                    for key, pair in zip(keys, results)
+                )))
+                print(f"{name}: {hits} matched, {extras} extra, {misses} missed (first pass)")
+            negatives = [pair[1]["boxes"] for key, pair in zip(keys, results) if not frames.labels[key]]
+            if negatives:
+                false = sum(b["score"] >= LIMITS["egg" if b["egg"] else "bird"]
+                            for boxes in negatives for b in boxes)
+                print(f"{false} false boxes on {len(negatives)} negative images")
             for name, runs in zip(("baseline", "current"), zip(*results)):
                 ms = sorted(row["total"] for row in runs)
                 tracking = statistics.median(row["tracking"] for row in runs)
@@ -158,6 +176,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, help="Trusted local Git revision")
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--fixed", action="store_true", help="Replay fixed-camera confirmation and bitmap return")
+    parser.add_argument("--validation", action="store_true", help="Use every validation image")
     parser.add_argument("--mode", choices=("moving", "full", "both"), default="both")
     args = parser.parse_args()
     if args.repeats < 1:
@@ -166,4 +186,6 @@ if __name__ == "__main__":
         args.baseline,
         args.repeats,
         ["moving", "full"] if args.mode == "both" else [args.mode],
+        fixed=args.fixed,
+        validation=args.validation,
     )

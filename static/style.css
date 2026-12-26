@@ -1188,6 +1188,7 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
 #camera[data-browser="true"]:not([data-tool="areas"]) #preview { touch-action:pan-y; cursor:default; }
 #camera #scan-summary:not([hidden]) {
   display:block; font-size:12px; font-variant-numeric:tabular-nums; line-height:1.5;
+  white-space:pre-line; min-height:3em;
 }
 #camera #scan-state:not([hidden]) {
   display:block; margin:8px 0 0; line-height:1.5; min-height:1.5em;

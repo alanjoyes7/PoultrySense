@@ -194,9 +194,11 @@ function birdDetails(h) {
     '<button class="link" value="no_egg" ' + (h.laying[0].eggs != null ? 'disabled' : '') +
     '>Confirm no egg today</button></div>' +
     '<details><summary>Activity compared with earlier days</summary>' +
-    table(["Window", "Movement", "Feeder reads"], h.history.map((s, i) => [
+    '<small>Movement shows all sampled hours. Matched uses the same hours on each day. Feeder reads cover the full window. A dash means no reading.</small>' +
+    table(["Window", "Movement", "Matched", "Feeder reads"], h.history.map((s, i) => [
       i ? i + (i === 1 ? " day ago" : " days ago") : "Last 6h",
-      s.activity == null ? "—" : s.activity + "%", s.visits,
+      (s.activity == null ? "—" : s.activity + "%") + " · " + s.covered_hours + "/6 h",
+      s.matched_activity == null ? "—" : s.matched_activity + "%", s.visits || "—",
     ])) + '</details>' +
     markerField(h.marker) + '<div class="bird-actions"><button value="marker" class="link">Save marker</button>' +
     markerDownload(h.marker) + '</div>' +
@@ -211,6 +213,36 @@ function observationGaps(h) {
   if (h.intake_g == null) gaps.push("weighed feed in 24 hours");
   if (!h.laying_checked_24h) gaps.push("a laying check in 24 hours");
   return gaps;
+}
+function downloadReview() {
+  if(!farm || farm.guest || !farm.hens?.length || !farm.observed_at) return;
+  // This is the timestamp of the dashboard snapshot, not the first alert.
+  const at=new Date(farm.observed_at*1000).toISOString();
+  const rows=[["snapshot_utc","bird_tag","review","reason","recent_movement_pct",
+    "still_seconds","matched_movement_pct","usual_movement_pct","matched_hours",
+    "baseline_days","feed_removed_g_24h","confirmed_eggs_24h","checked_days_previous_7",
+    "laying_days_previous_7","missing_observations","keeper_observed_utc","keeper_findings"]];
+  for(const h of farm.hens) {
+    const checked=h.laying.slice(1,8).filter(day=>day.eggs!=null);
+    rows.push([at,h.tag,h.status,h.reason,h.recent_activity,
+      h.recent_activity==null ? null : h.still_seconds,h.matched_activity,h.baseline,
+      h.matched_hours.length,h.baseline_days,h.intake_g,h.laying_checked_24h ? h.eggs : null,
+      checked.length,checked.length ? checked.filter(day=>day.eggs>0).length : null,
+      observationGaps(h).join(" / "),"",""]);
+  }
+  const field=value=>{
+    const s=String(value??"");
+    return '"' + (/^\s*[=+@-]/.test(s) ? "'" : "") + s.replaceAll('"','""') + '"';
+  };
+  const csv=rows.map(row=>row.map(field).join(",")).join("\r\n");
+  const url=URL.createObjectURL(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="PoultrySense-review-"+at.slice(0,19).replaceAll(":","-")+"Z.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 function dailyReview() {
   const rank = {Inspect:0, Watch:1, Unseen:2, Learning:3, Normal:4};
@@ -254,7 +286,7 @@ function dailyReview() {
 function flock() {
   if (page === "Flock" && farm.hens.length)
     return '<section class="panel section"><div class="row"><h2>Daily review</h2><button class="link" data-add>+ Register bird</button></div>' +
-      dailyReview() + '</section>';
+      dailyReview() + '<button type="button" class="link" data-download-review>Download whole flock review (CSV)</button></section>';
   return (
     '<section class="panel section"><div class="row"><h2>Individual birds</h2><button class="link" data-add>+ Register bird</button></div><p>Feeder reads over 6 hours · Measured feed and confirmed eggs over 24 hours · — means unmeasured</p>' +
     (farm.hens.length
@@ -532,6 +564,7 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if ("downloadReview" in d && page === "Flock") return downloadReview();
   if (d.remove || "reset" in d) {
     const hen = farm.hens.find(h => h.tag === d.remove);
     if (d.remove && !hen) return;

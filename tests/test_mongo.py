@@ -32,6 +32,34 @@ admin = {"Authorization": "Bearer " + "a" * 32}
 device = {"Authorization": "Bearer " + "d" * 32}
 
 
+def test_activity_windows_match_across_databases(cloud):
+    import sqlite3
+    import time
+
+    app = sys.modules["cloud_test_app"]
+    now = int(time.time())
+    hen = {"tag": "A", "name": "Ruby"}
+    events = [
+        dict(id=f"M_bird_{d}_{h}_{i}", tag="A", kind="activity",
+             t=now - 86400*d - 3600*h - 120 - 30*i, value=20 if h < 4 else 90)
+        for d in range(4) for h in range(4 if d == 0 else 6) for i in range(10)
+    ]
+    events.append(dict(id="future", tag="A", kind="activity", t=now+3600, value=100))
+    app.mongo.db.hens.insert_one(hen.copy())
+    app.mongo.db.events.insert_many(events)
+    remote = cloud.get("/api/state", headers=admin).json()["hens"][0]
+    with sqlite3.connect(":memory:") as db:
+        db.row_factory = sqlite3.Row
+        db.execute("CREATE TABLE events (id TEXT, tag TEXT, kind TEXT, t INTEGER, value REAL)")
+        db.executemany("INSERT INTO events VALUES (:id,:tag,:kind,:t,:value)", events)
+        local = app.profile(db, hen, now)
+    for field in ("last_seen", "matched_activity", "matched_hours", "baseline", "status", "history"):
+        assert local[field] == remote[field]
+    assert remote["matched_hours"] == [0,1,2,3]
+    assert remote["baseline"] == 20 and remote["status"] == "Normal"
+    assert remote["last_seen"] == now - 120
+
+
 def test_mongo_cloud(cloud):
     assert cloud.get("/health").json()["storage"] == "mongodb"
     assert cloud.get("/api/state").status_code == 401
