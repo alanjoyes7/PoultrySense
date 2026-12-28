@@ -65,7 +65,7 @@ def main():
     if count or any((ROOT / "videos/train").glob("phone_*.jpg")):
         subprocess.run([sys.executable, "-B", "vision/update_dataset.py", "--prepare-only"],
                        cwd=ROOT, check=True)
-        print("Review with: python vision/annotate.py dataset/sources/shed")
+        print("Review with: python vision/annotate.py --dataset dataset/sources/shed")
 
 
 if __name__ == "__main__":

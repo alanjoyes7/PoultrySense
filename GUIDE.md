@@ -410,7 +410,7 @@ From the project root in PowerShell, with the matching owner key in the private 
 
 ```powershell
 .\.edge\Scripts\python -B vision/pull_samples.py
-.\.edge\Scripts\python -B vision/annotate.py dataset/sources/shed
+.\.edge\Scripts\python -B vision/annotate.py --dataset dataset/sources/shed
 ```
 
 Use --local on the first command for localhost port 8000. Sync verifies each file under videos/train before deleting its server copy. It then runs the normal importer with --prepare-only on all pending media. Repeat after an interruption. Review every proposed box and missed animal or egg before training. A wrong detection can still contain real birds. Save an empty label only on a verified negative. No training, ZIP rebuild or model replacement happens during sync.
