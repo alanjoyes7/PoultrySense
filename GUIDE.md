@@ -404,6 +404,8 @@ Check the licence and annotation format before use. Keep source and attribution 
 
 On **Start camera**, open **Training samples**. Tap **Save missed detection** for a missing box or **Save wrong detection** for a false box. In smooth video mode the saved moment can differ slightly from the last detection. Keep the camera steady. Only photograph scenes you intend to store.
 
+The editor freezes a clean photo and suggests boxes. Check alignment, especially for moving birds. Tap Remove, then tap inside a false box. For a missed object choose Bird or Egg and drag corner to corner. To change a class, remove the wrong box and draw the right one. Undo reverses your last edit. Confirm only after checking every object. Zero boxes means a verified empty scene. Review later sends just the photo for fresh desktop suggestions.
+
 Automatic selection is off at every start. Turn it on for occasional clean photos when counts change, confidence is low or a minute passes. Selection attempts are at least 15 seconds apart. Similar frames may be skipped. Wait for confirmation before stopping. The private queue holds 80 stills until you collect them. A full queue pauses collection. Camera video and audio are never uploaded by this tool.
 
 From the project root in PowerShell, with the matching owner key in the private .env file, run
@@ -413,7 +415,7 @@ From the project root in PowerShell, with the matching owner key in the private 
 .\.edge\Scripts\python -B vision/annotate.py --dataset dataset/sources/shed
 ```
 
-Use --local on the first command for localhost port 8000. Sync verifies each file under videos/train before deleting its server copy. It then runs the normal importer with --prepare-only on all pending media. Repeat after an interruption. Review every proposed box and missed animal or egg before training. A wrong detection can still contain real birds. Save an empty label only on a verified negative. No training, ZIP rebuild or model replacement happens during sync.
+Use --local on the first command for localhost port 8000. Sync verifies each file under videos/train before deleting its server copy. Sync imports only phone photos into training, converts complete reviews to YOLO labels without replacing existing labels, and suggests boxes for unreviewed images. Repeat after an interruption. The desktop editor skips reviewed images. Review every proposed box and missed animal or egg before training. A wrong detection can still contain real birds. Save an empty label only on a verified negative. No training, ZIP rebuild or model replacement happens during sync.
 
 ## Local setup
 

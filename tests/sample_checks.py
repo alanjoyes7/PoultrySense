@@ -21,6 +21,12 @@ def check_queue(client, admin):
         assert client.post(url, headers=headers, content=buf.getvalue()).json() == dict(count=1, duplicate=duplicate)
     item, = client.get(path, headers=admin).json()
     assert item["reason"] == "wrong"
+    assert item["boxes"] is None
+    headers["X-Reviewed-Boxes"] = "[[1,2,3,1,4]]"
+    assert client.post(url, headers=headers, content=buf.getvalue()).status_code == 422
+    headers["X-Reviewed-Boxes"] = "[[1,2,3,500,600]]"
+    assert client.post(url, headers=headers, content=buf.getvalue()).is_success
+    assert client.get(path, headers=admin).json()[0]["boxes"] == [[1,2,3,500,600]]
     src = path + "/" + item["id"]
     assert client.get(src).status_code == 401
     assert sha256(client.get(src, headers=admin).content).hexdigest() == item["id"]

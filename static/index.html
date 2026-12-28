@@ -241,5 +241,23 @@
       <div id="content"></div>
     </main>
     <dialog><form id="modal"></form></dialog>
+    <dialog id="label-editor" aria-labelledby="editor-title">
+      <h3 id="editor-title">Check every bird and egg</h3>
+      <p>Choose Bird or Egg and drag a tight box. To delete a box, choose Remove and tap inside it.</p>
+      <canvas aria-label="Frozen camera photo with editable boxes"></canvas>
+      <div class="row">
+        <button type="button" data-mode="0">Bird</button>
+        <button type="button" data-mode="1">Egg</button>
+        <button type="button" data-mode="2">Remove</button>
+        <button type="button" id="undo-box">Undo</button>
+      </div>
+      <p id="editor-count" role="status"></p>
+      <label><input type="checkbox" id="all-reviewed"> I checked the whole photo, including the background</label>
+      <div class="row">
+        <button class="primary" id="save-labels" disabled>Save labels</button>
+        <button class="link" id="save-draft">Review later</button>
+        <button class="link" id="cancel-labels">Cancel</button>
+      </div>
+    </dialog>
   </body>
 </html>

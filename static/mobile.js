@@ -1247,7 +1247,10 @@ function browserCamera(panel, canvas, status, button) {
         });
         if (current !== run) return stream.getTracks().forEach((t) => t.stop());
         video.srcObject = stream;
-        window.trainingSamples?.start(() => run.fixed && run.shown || video);
+        window.trainingSamples?.start(() => run.fixed && run.shown || video, () =>
+          (run.layer?.items || []).filter(i => !i.hidden).map(({box:b,dx,dy}) => [
+            Number(!!b.egg), b.x+dx/side, b.y+dy/side, b.x+b.w+dx/side, b.y+b.h+dy/side
+          ]));
         stream.getVideoTracks()[0].onended = () => {
           if (current === run) stop("Camera disconnected. Start again.");
         };

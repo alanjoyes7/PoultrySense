@@ -1,4 +1,5 @@
 """Private, bounded review inbox for one farm, shared by SQLite and Atlas."""
+import json
 from hashlib import sha256
 from io import BytesIO
 from threading import Lock
@@ -28,6 +29,24 @@ def clean(raw):
     return out.getvalue()
 
 
+def parse_labels(raw):
+    if raw is None:
+        return None
+    try:
+        boxes = json.loads(raw) if len(raw) <= 4096 else None
+        if not isinstance(boxes, list) or len(boxes) > 100:
+            raise ValueError
+        for box in boxes:
+            if not isinstance(box, list) or len(box) != 5 or any(type(n) is not int for n in box):
+                raise ValueError
+            label, x, y, right, bottom = box
+            if label not in (0, 1) or not (0 <= x < right <= 10000 and 0 <= y < bottom <= 10000):
+                raise ValueError
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "Invalid reviewed boxes")
+    return boxes
+
+
 def install(app, admin, mongo, connect):
     auth = [Depends(admin)]
     lock = Lock()  # one uvicorn worker
@@ -35,31 +54,43 @@ def install(app, admin, mongo, connect):
 
     def table(db):
         db.execute("CREATE TABLE IF NOT EXISTS camera_samples "
-                   "(id TEXT PRIMARY KEY, reason TEXT, photo BLOB)")
+                   "(id TEXT PRIMARY KEY, reason TEXT, photo BLOB, boxes TEXT)")
+        if "boxes" not in {x[1] for x in db.execute("PRAGMA table_info(camera_samples)")}:
+            db.execute("ALTER TABLE camera_samples ADD COLUMN boxes TEXT")
 
     @app.get("/api/samples", dependencies=auth)
     def listing():
         if collection is not None:
-            return [{"id": x["_id"], "reason": x["reason"]}
-                    for x in collection.find({}, {"reason": 1})]
+            return [{"id": x["_id"], "reason": x["reason"], "boxes": x.get("boxes")}
+                    for x in collection.find({}, {"reason": 1, "boxes": 1})]
         with connect() as db:
             table(db)
-            return [dict(x) for x in db.execute("SELECT id,reason FROM camera_samples")]
+            return [dict(x, boxes=json.loads(x["boxes"] or "null"))
+                    for x in db.execute("SELECT id,reason,boxes FROM camera_samples")]
 
-    def save(raw, reason):
+    def save(raw, reason, boxes):
         with lock:
             photo = clean(raw)
             key = sha256(photo).hexdigest()
             items = listing()
-            if any(x["id"] == key for x in items):
+            existing = next((x for x in items if x["id"] == key), None)
+            if existing and boxes is not None:
+                if collection is not None:
+                    collection.update_one({"_id": key}, {"$set": {"boxes": boxes, "reason": reason}})
+                else:
+                    with connect() as db:
+                        db.execute("UPDATE camera_samples SET boxes=?,reason=? WHERE id=?",
+                                   (json.dumps(boxes), reason, key))
+                return {"count": len(items), "duplicate": False}
+            if existing:
                 return {"count": len(items), "duplicate": True}
             if len(items) >= LIMIT:
                 raise HTTPException(409, "Pull samples to your computer first")
             if collection is not None:
-                collection.insert_one({"_id": key, "reason": reason, "photo": photo})
+                collection.insert_one({"_id": key, "reason": reason, "photo": photo, "boxes": boxes})
             else:
                 with connect() as db:
-                    db.execute("INSERT INTO camera_samples VALUES (?,?,?)", (key, reason, photo))
+                    db.execute("INSERT INTO camera_samples VALUES (?,?,?,?)", (key, reason, photo, json.dumps(boxes)))
             return {"count": len(items) + 1, "duplicate": False}
 
     @app.post("/api/samples", dependencies=auth)
@@ -71,7 +102,10 @@ def install(app, admin, mongo, connect):
             if len(raw) + len(chunk) > SIZE:
                 raise HTTPException(413)
             raw.extend(chunk)
-        return await run_in_threadpool(save, raw, reason)
+        boxes = parse_labels(request.headers.get("x-reviewed-boxes"))
+        if reason == "auto" and boxes is not None:
+            raise HTTPException(422)
+        return await run_in_threadpool(save, raw, reason, boxes)
 
     @app.get("/api/samples/{key}", dependencies=auth)
     def download(key: str):

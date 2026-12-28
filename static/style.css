@@ -1216,3 +1216,12 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
 .daily-review button.link { text-align:left; padding:0; max-width:100%; min-height:38px; }
 .daily-review li p { margin:4px 0; }
 .daily-review small { display:block; line-height:1.6; }
+
+#label-editor {width:min(96vw,680px); max-height:94dvh; padding:16px; border:1px solid #789c92; border-radius:18px; background:#fffdf6; color:#123f3c}
+#label-editor::backdrop {background:rgb(0 20 18 / 70%)}
+#label-editor canvas {display:block; width:auto; max-width:100%; max-height:46dvh; margin:10px auto; touch-action:none; cursor:crosshair}
+#label-editor .row {display:flex; flex-wrap:wrap; gap:6px; margin-top:10px}
+#label-editor button {font-size:14px; padding:10px; min-height:40px}
+#label-editor button[aria-pressed=true], #label-editor .primary {background:#124b49; color:white}
+#label-editor p {font-size:14px; margin:6px 0}
+#label-editor input, #auto-samples {width:auto}
