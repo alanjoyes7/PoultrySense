@@ -47,7 +47,6 @@ async function api(path, body, method = "POST") {
     $("#nest-workspace").hidden = $("#egg-history").hidden = true;
     $("#login").hidden = false;
     $("#page-heading").hidden = true;
-    $("#guest-exit").hidden = true;
     content.innerHTML = "";
     $("nav").hidden = true;
     const expired = !!sessionStorage.farmTab;
@@ -215,7 +214,7 @@ function observationGaps(h) {
   return gaps;
 }
 function downloadReview() {
-  if(!farm || farm.guest || !farm.hens?.length || !farm.observed_at) return;
+  if(!farm || !farm.hens?.length || !farm.observed_at) return;
   // This is the timestamp of the dashboard snapshot, not the first alert.
   const at=new Date(farm.observed_at*1000).toISOString();
   const rows=[["snapshot_utc","bird_tag","review","reason","recent_movement_pct",
@@ -432,91 +431,13 @@ function render() {
         )
         .join("") +
       '<button class="primary">Save limits</button> <span id="saved"></span></form></section>' +
-      '<section class="panel section"><h2>Camera passes</h2><p>Give a friend seven days to try the camera, photos and videos. Farm records stay private.</p><form id="new-guest"><label>Friend or device name<input name="name" maxlength="80" required></label><button class="link">Add guest</button></form><div id="inbox">Loading…</div></section>' +
-      (farm.sharing_available ? '<section class="panel section" id="sharing"><h2>Photo and video contributions</h2><div id="share-controls">Checking link…</div></section>' : '') +
       '<section class="panel section"><h2>Reset farm</h2><p>Erase hens, events, readings, egg history and the nest balance. Restore default alert limits. Your login, models, videos and training dataset stay intact.</p><button class="remove" data-reset>Reset farm records</button></section>' +
       "<button data-logout>Sign out</button>";
   const focusFilter = document.activeElement.dataset.filter;
   content.innerHTML = html;
   if (focusFilter) $(".flock-filters [aria-pressed=true]")?.focus({preventScroll:true});
-  if ($("#sharing")) showSharing();
-  if ($("#inbox")) showInbox($("#inbox"));
 }
 
-async function showInbox(inbox) {
-  try {
-    const items = await api("guests");
-    inbox.textContent = items.length ? "" : "No guests yet.";
-    for (const item of items) {
-      const row = document.createElement("p");
-      row.style.overflowWrap = "anywhere";
-      row.textContent = [stamp(item.t), item.name].join(" · ") + " ";
-      const button = document.createElement("button");
-      button.textContent = "Remove guest";
-      button.onclick = async () => {
-        if (!confirm("Delete this contact and revoke any camera pass?")) return;
-        try {
-          await api("guests/" + item.id, null, "DELETE");
-          await showInbox(inbox);
-        } catch {
-          alert("Could not delete this guest.");
-        }
-      };
-      const path = "guests/" + item.id + "/pass";
-      const active = item.expires * 1000 > Date.now();
-      const grant = document.createElement("button");
-      grant.className = "primary";
-      grant.textContent = active ? "Replace camera pass" : "Grant camera access";
-      grant.onclick = async () => {
-        if (active && !confirm("Invalidate the previous camera pass?")) return;
-        grant.disabled = true;
-        try {
-          const pass = await api(path, {});
-          await showInbox(inbox);
-          const message = document.createElement("section");
-          const info = document.createElement("p");
-          info.textContent = "Camera preview only for 7 days. Verify " + item.name +
-            " and send this sign-in information privately. The pass is shown once.";
-          const text = document.createElement("textarea");
-          text.readOnly = true;
-          text.rows = 4;
-          text.value = location.origin + "/dashboard\nCamera pass: " + pass.key;
-          const copy = document.createElement("button");
-          copy.textContent = "Copy invitation";
-          copy.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(text.value);
-              copy.textContent = "Copied";
-            } catch {
-              text.select();
-              copy.textContent = "Select and copy the text";
-            }
-          };
-          message.append(info,text,copy);
-          inbox.prepend(message);
-        } catch {
-          alert("Could not create pass. Refresh and try again.");
-        } finally { grant.disabled = false; }
-      };
-      row.append(grant);
-      if (active) {
-        const revoke = document.createElement("button");
-        revoke.textContent = "Revoke access";
-        revoke.onclick = async () => {
-          try {
-            await api(path, null, "DELETE");
-            await showInbox(inbox);
-          } catch { alert("Unable to revoke access."); }
-        };
-        row.append(" Expires " + stamp(item.expires) + " ", revoke);
-      }
-      row.append(button);
-      inbox.append(row);
-    }
-  } catch {
-    inbox.textContent = "Could not load camera passes.";
-  }
-}
 async function refresh() {
   if (busy) return;
   busy = true;
@@ -525,20 +446,7 @@ async function refresh() {
       $("#login").hidden = false;
       return;
     }
-    if (sessionStorage.farmGuest === "yes") {
-      await api("mobile/session");
-      farm = {guest:true,cloud:true};
-      $("#login").hidden = $("nav").hidden = $("#production").hidden = $("#egg-history").hidden = true;
-      $("#error").textContent = "";
-      $("#mode").textContent = "Camera guest";
-      $("#camera").dataset.browser = "true";
-      $("#camera-model").textContent = "Detect birds and eggs on this device";
-      $("#guest-exit").hidden = $("#mobile-options").hidden = $("#nest-workspace").hidden = $("#camera").hidden = false;
-      content.innerHTML = "";
-      return;
-    }
     farm = await api("state");
-    $("#guest-exit").hidden = true;
     $("#production").hidden = false;
     $("#login").hidden = true;
     $("#page-heading").hidden = false;
@@ -647,14 +555,6 @@ document.addEventListener("submit", async (e) => {
     v = Object.fromEntries(new FormData(f));
   e.submitter.disabled = true;
   try {
-    if (f.id === "new-guest") {
-      try {
-        await api("guests", v);
-        f.reset();
-        await showInbox($("#inbox"));
-      } catch { alert("Could not add guest. Check the name and try again."); }
-      return;
-    }
     if (f.id === "login") {
       f.reset();
       const result = await fetch("/api/session", {
@@ -664,7 +564,6 @@ document.addEventListener("submit", async (e) => {
         "Too many attempts. Wait a minute before signing in." : "Invalid or expired access key");
       const session = await result.json();
       sessionStorage.farmTab = session.tab;
-      sessionStorage.farmGuest = session.guest ? "yes" : "no";
       page = "Overview";
     }
     if (f.id === "settings")

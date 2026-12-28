@@ -5,9 +5,7 @@
 !static/
 !static/**
 !mongo_store.py
-!cloud_media.py
-!media_types.py
-!PoultrySense_Colab.ipynb
+!sample_queue.py
 !models/
 models/**
 !models/packaged.onnx

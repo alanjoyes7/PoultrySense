@@ -223,7 +223,7 @@ function browserCamera(panel, canvas, status, button) {
     if (button) tracker.link(Number(button.dataset.unlink), null);
   };
   function trackBirds(run, boxes) {
-    const save = !run.file && monitoring.checked && !farm?.guest;
+    const save = !run.file && monitoring.checked;
     const hens = save ? farm.hens : [];
     const now = run.file ? run.frameTime : run.started;
     // A cut between checks (including paused, seeked frames) can otherwise
@@ -307,7 +307,6 @@ function browserCamera(panel, canvas, status, button) {
     note.hidden = !current;
     note.textContent = current?.photo ? "Photo preview · No farm updates" :
       current?.file ? "Video preview · No farm updates" :
-      farm?.guest ? "Camera pass · Private preview only" :
       sync.checked && monitoring.checked ? "Nest counts and linked activity enabled" :
       sync.checked ? "Saving stable nest counts" :
       monitoring.checked ? "Only linked birds save activity" : "Preview only · Farm saving is off";
@@ -319,6 +318,7 @@ function browserCamera(panel, canvas, status, button) {
   function stop(message = "Camera off") {
     const run = current;
     if (!run) return;
+    window.trainingSamples?.stop();
     current = null;
     releaseFrames(run);
     run.controller.abort();
@@ -1183,7 +1183,7 @@ function browserCamera(panel, canvas, status, button) {
     clearStations.hidden = true;
     zoneNote.textContent = "Drag around a nest to count eggs in that area.";
     sync.checked = monitoring.checked = false;
-    sync.disabled = monitoring.disabled = !!file || !!farm?.guest;
+    sync.disabled = monitoring.disabled = !!file;
     select([]);
     resetBirds();
     const video = document.createElement(isPhoto ? "img" : "video");
@@ -1247,6 +1247,7 @@ function browserCamera(panel, canvas, status, button) {
         });
         if (current !== run) return stream.getTracks().forEach((t) => t.stop());
         video.srcObject = stream;
+        window.trainingSamples?.start(() => run.fixed && run.shown || video);
         stream.getVideoTracks()[0].onended = () => {
           if (current === run) stop("Camera disconnected. Start again.");
         };
@@ -1428,7 +1429,7 @@ function browserCamera(panel, canvas, status, button) {
           if (!run.showing) {
             run.showing = true;
             summary.hidden = tools.hidden = run.photo;
-            const canSave = !farm?.guest && !run.file;
+            const canSave = !run.file;
             panel.querySelector('[data-tool="save"]').hidden = !canSave;
             selectTool(canSave ? "save" : run.file ? "setup" : "activity");
             flip.hidden = !!run.file;
@@ -1443,6 +1444,7 @@ function browserCamera(panel, canvas, status, button) {
             run.scanSurface=data.checkedFrame;
           }
           display(run,data.boxes);
+          if (!run.file) window.trainingSamples?.observe(data.boxes);
           if (run.photo) {
             worker.terminate();
             return;

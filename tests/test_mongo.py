@@ -6,7 +6,12 @@ import mongomock
 import pytest
 from mongomock.gridfs import enable_gridfs_integration
 from fastapi.testclient import TestClient
-from media_samples import movie, training_zip
+from sample_checks import check_queue
+
+
+def test_cloud_samples(cloud):
+    check_queue(cloud, admin)
+
 import mongo_store
 
 
@@ -111,36 +116,6 @@ def test_mongo_individual_birds(cloud):
     assert b["recent_activity"] is None and b["laying"][0]["eggs"] is None
     assert cloud.put("/api/hens/A/marker", headers=admin, json={"marker":None}).is_success
     assert cloud.post("/api/mobile/activity", headers=admin, json=sample).status_code == 409
-
-
-def test_media(cloud):
-    assert cloud.get("/contribute").is_success
-    assert cloud.get("/api/sharing").status_code == 401
-    video = movie()
-    share = cloud.post("/api/sharing/start", headers=admin).json()
-    code = {"Authorization": "Bearer " + share["upload"]}
-    assert cloud.post("/upload", content=video).status_code == 401
-    assert cloud.post("/upload", headers=code, content=video[:24]).status_code == 415
-    assert cloud.post("/api/dataset", headers=admin, content=training_zip()[:24]).status_code == 415
-    assert cloud.get("/api/sharing", headers=admin).json()["used"] == 0
-    assert cloud.post("/upload", headers=code, content=video).is_success
-    file = cloud.get("/api/sharing", headers=admin).json()["inbox"][0]
-    assert cloud.get("/api/inbox/" + file, headers=admin).content == video
-    assert cloud.get("/api/inbox/" + file, headers=code).status_code == 401
-    archive = training_zip()
-    assert cloud.post("/api/dataset", headers=admin, content=archive).is_success
-    access = cloud.post("/api/sharing/enable", headers=admin).json()
-    training = {"Authorization": "Bearer " + access["training"]}
-    assert cloud.get("/training/dataset", headers=code).status_code == 401
-    assert cloud.get("/training/dataset", headers=training).content == archive
-    assert cloud.post(
-        "/api/reset", headers=admin, json={"confirmation": "RESET"}
-    ).is_success
-    assert cloud.get("/api/inbox/" + file, headers=admin).content == video
-    assert cloud.delete("/api/inbox/" + file, headers=admin).is_success
-    assert cloud.post("/api/sharing/stop", headers=admin).is_success
-    assert cloud.post("/upload", headers=code, content=video).status_code == 401
-    assert cloud.get("/training/dataset", headers=training).status_code == 401
 
 
 def test_live_detector(cloud, tmp_path, monkeypatch):

@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/theme.css" />
     <script defer src="/static/app.js"></script>
-    <script defer src="/static/sharing.js"></script>
+    <script defer src="/static/samples.js"></script>
     <script defer src="/static/aruco/cv.js"></script>
     <script defer src="/static/aruco/aruco.js"></script>
     <script defer src="/static/aruco/aruco_4x4_1000.js"></script>
@@ -41,7 +41,6 @@
           ><button data-page="Settings">Settings</button>
         </nav>
         <div class="bar-tools">
-          <button data-logout id="guest-exit" hidden>Exit preview</button>
           <span id="mode"></span>
           <div class="appearance"></div>
         </div>
@@ -54,13 +53,12 @@
         <h1>Farm access</h1>
         <p>Monitor your flock or review a recording on this device.</p>
         <label
-          >Access key or camera pass<input
+          >Farm access key<input
             type="password"
             required
             autocomplete="current-password"
             name="key" /></label
         ><button class="primary">Sign in</button>
-        <p>Ask the farm owner for a seven-day camera pass.</p>
       </form>
       <div id="error" role="alert"></div>
       <div id="page-heading" hidden></div>
@@ -100,6 +98,16 @@
             </div>
           </div>
           <div id="mobile-options" hidden>
+            <details id="training-samples" hidden>
+              <summary>Training samples</summary>
+              <p>Save clean camera photos to your private review queue. No audio or video. Avoid people and private details.</p>
+              <label><input type="checkbox" id="auto-samples"> Select occasional photos automatically this session</label>
+              <div class="row">
+                <button type="button" class="link" data-sample="missed">Save missed detection</button>
+                <button type="button" class="link" data-sample="wrong">Save wrong detection</button>
+              </div>
+              <small role="status" id="sample-status">Manual saves only</small>
+            </details>
             <small id="scan-state" hidden></small>
             <div class="row clip-controls">
               <button type="button" class="link" id="open-clip">Open photo or video</button>

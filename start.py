@@ -46,10 +46,6 @@ if __name__ == "__main__":
         import uvicorn
         from app import app, admin, Event, add_event
 
-        from sharing import install_sharing
-
-        if not os.getenv("MONGODB_URI"):
-            install_sharing(app, admin)
         if args.camera:
             from vision.live import install
 

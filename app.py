@@ -102,8 +102,6 @@ async def lifespan(app):
             mongo.client.close()
         if hasattr(app.state, "camera"):
             app.state.camera.close()
-        if hasattr(app.state, "sharing"):
-            app.state.sharing.stop()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -125,7 +123,7 @@ async def headers(request, call_next):
     if hosted and mongo is None and path.startswith("/api/"):
         response = JSONResponse({"detail": "Cloud database setup is pending. Please try again later."}, status_code=503)
     elif (path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH")
-          and path not in ("/api/dataset", "/api/mobile/model")
+          and path not in ("/api/samples", "/api/mobile/model")
           and not small_request(request)):
         response = JSONResponse({"detail": "Use a small request with a known length."}, status_code=413)
     else:
@@ -236,89 +234,12 @@ def home():
     return FileResponse("static/landing.html")
 
 
-class CameraGuest(Model):
-    name: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f]+$")
-
-
-@app.post("/api/guests", status_code=201, dependencies=[Depends(admin)])
-def create_guest(contact: CameraGuest):
-    # Preserve existing passes and storage without accepting public submissions.
-    item = dict(id=secrets.token_hex(16), t=int(time.time()), name=contact.name, email="")
-    if mongo is not None:
-        mongo.db.demo_requests.insert_one(item)
-    else:
-        with connect() as db:
-            db.execute("INSERT INTO demo_requests VALUES(:id,:name,:email,:t)", item)
-    return {"saved": True}
-
-
-@app.get("/api/guests", dependencies=[Depends(admin)])
-def list_guests():
-    if mongo is not None:
-        return list(mongo.db.demo_requests.find({}, {"_id": 0, "digest": 0}).sort("t", -1))
-    with connect() as db:
-        return [dict(row) for row in db.execute("SELECT d.*,p.expires FROM demo_requests d LEFT JOIN camera_passes p ON d.id=p.request_id ORDER BY d.t DESC")]
-
-
-@app.post("/api/guests/{item_id}/pass", dependencies=[Depends(admin)])
-def issue_pass(item_id: str):
-    key = "cam_" + secrets.token_urlsafe(24)
-    digest = hashlib.sha256(key.encode()).hexdigest()
-    expires = int(time.time()) + 7 * DAY
-    if mongo is not None:
-        result = mongo.db.demo_requests.update_one(
-            {"id": item_id}, {"$set": {"digest": digest, "expires": expires}}
-        )
-        if not result.matched_count:
-            raise HTTPException(404, "Guest no longer exists")
-    else:
-        with connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if not db.execute("SELECT 1 FROM demo_requests WHERE id=?", (item_id,)).fetchone():
-                raise HTTPException(404, "Guest no longer exists")
-            db.execute("INSERT OR REPLACE INTO camera_passes VALUES(?,?,?)", (item_id, digest, expires))
-    return {"key": key, "expires": expires}
-
-
-@app.delete("/api/guests/{item_id}/pass", dependencies=[Depends(admin)])
-def revoke_pass(item_id: str):
-    if mongo is not None:
-        mongo.db.demo_requests.update_one(
-            {"id": item_id}, {"$unset": {"digest": "", "expires": ""}}
-        )
-    else:
-        with connect() as db:
-            db.execute("DELETE FROM camera_passes WHERE request_id=?", (item_id,))
-    return {"ok": True}
-
-
-def camera_access(request: Request, authorization: str = Header("")):
-    if not authorization:
-        digest = sessions.get(request).guest_digest
-        if digest is None:
-            return None
-    elif authorization.startswith("Bearer cam_"):
-        digest = hashlib.sha256(authorization[7:].encode()).hexdigest()
-    else:
-        admin(request, authorization)
-        return None
-    now = int(time.time())
-    if mongo is not None:
-        valid = mongo.db.demo_requests.find_one({"digest": digest, "expires": {"$gt": now}})
-    else:
-        with connect() as db:
-            valid = db.execute("SELECT 1 FROM camera_passes WHERE digest=? AND expires>?", (digest, now)).fetchone()
-    if not valid:
-        raise HTTPException(401, "Camera pass expired or revoked")
-    return digest
-
-
 @app.post("/api/session")
 def sign_in(request: Request, response: Response, authorization: str = Header("")):
     if not authorization or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
-        raise HTTPException(401, "Enter a valid farm access key or camera pass")
-    digest = camera_access(request, authorization)
-    return sessions.start(request, response, digest, secure=hosted or request.url.scheme == "https")
+        raise HTTPException(401, "Enter a valid farm access key")
+    admin(request, authorization)
+    return sessions.start(request, response, None, secure=hosted or request.url.scheme == "https")
 
 
 @app.delete("/api/session")
@@ -327,18 +248,8 @@ def sign_out(request: Request, response: Response):
     return {"ok": True}
 
 
-@app.get("/api/mobile/session", dependencies=[Depends(camera_access)])
+@app.get("/api/mobile/session", dependencies=[Depends(admin)])
 def camera_session():
-    return {"ok": True}
-
-
-@app.delete("/api/guests/{item_id}", dependencies=[Depends(admin)])
-def delete_guest(item_id: str):
-    if mongo is not None:
-        mongo.db.demo_requests.delete_one({"id": item_id})
-    else:
-        with connect() as db:
-            db.execute("DELETE FROM demo_requests WHERE id=?", (item_id,))
     return {"ok": True}
 
 
@@ -523,7 +434,7 @@ COMBINED = {
 }
 
 
-@app.get("/api/mobile/combined/{asset}", dependencies=[Depends(camera_access)])
+@app.get("/api/mobile/combined/{asset}", dependencies=[Depends(admin)])
 def combined_asset(asset: str, request: Request):
     sha = COMBINED.get(asset)
     if not sha or os.getenv("DISABLE_COMBINED") == "1":
@@ -541,7 +452,7 @@ def combined_asset(asset: str, request: Request):
     return FileResponse(path, headers=headers, media_type="application/octet-stream")
 
 
-@app.get("/api/mobile/model", dependencies=[Depends(camera_access)])
+@app.get("/api/mobile/model", dependencies=[Depends(admin)])
 def mobile_model():
     stored = mongo.db.detectors.find_one({"_id": "active"}) if mongo else None
     info = stored or (model_store.packaged() if mongo else model_store.local_info())
@@ -990,7 +901,6 @@ def state():
     )
     return dict(
         observed_at=now,
-        sharing_available=hasattr(app.state, "sharing") or mongo is not None,
         cloud=mongo is not None,
         local_camera=hasattr(app.state, "camera"),
         camera_model=getattr(getattr(app.state, "camera", None), "model_name", None),
@@ -1005,7 +915,6 @@ def state():
     )
 
 
-if mongo is not None:
-    from cloud_media import install
+from sample_queue import install as install_samples
 
-    install(app, admin, mongo)
+install_samples(app, admin, mongo, connect)

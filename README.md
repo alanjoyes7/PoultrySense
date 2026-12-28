@@ -2,13 +2,12 @@
 
 <p align="center">
   <a href="https://poultrysense.onrender.com/dashboard"><strong>Open dashboard</strong></a> &nbsp; · &nbsp;
-  <a href="https://poultrysense.onrender.com/contribute">Contribute footage</a> &nbsp; · &nbsp;
   <a href="GUIDE.md">Field guide</a> &nbsp; · &nbsp;
   <a href="PoultrySense_Colab.ipynb">Colab notebook</a> &nbsp; · &nbsp;
   <a href="docs/RECOVERY.md">Recovery</a>
 </p>
 
-**PoultrySense** uses a phone or laptop camera to detect birds and eggs, estimate daily production in one nest and log collections. Video stays on the device. Owners can link a bird to a visual marker and review movement, weighed food intake and confirmed laying changes. Alerts help prioritize inspection.
+**PoultrySense** uses a phone or laptop camera to detect birds and eggs, estimate daily production in one nest and log collections. Video stays on the device. [Save selected stills privately](GUIDE.md#private-training-samples) for training. Owners can link a bird to a visual marker and review movement, weighed food intake and confirmed laying changes. Alerts help prioritize inspection.
 
 ![PoultrySense dashboard showing two detected birds and the egg production ledger](docs/dashboard.jpg)
 

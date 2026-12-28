@@ -74,7 +74,6 @@ The local pilot used batch 8, 416-pixel inputs and a maximum of 22 epochs. Epoch
 | Browser preview, default | Birds ≥ 36%, eggs ≥ 60% | Nothing from the camera |
 | Owner with Save nest counts enabled | Normal detections and save status | Stable observations and eligible increases |
 | Owner with Save bird activity enabled | Numbered tracks, linked identities and movement summaries | Individual activity for linked birds only |
-| Camera pass | Private preview | No permission to write farm data |
 | Python server started with `--camera` | Local video with temporary bird IDs | Its own reporting logic saves stable counts automatically |
 | Standalone `vision/monitor.py` | Python preview | Only sends observations with `--publish` |
 
@@ -185,7 +184,7 @@ The temporary **Balanced** detector runs on this device for live cameras, videos
 | --- | --- |
 | **Start camera / Stop camera** | Start or release the camera on your current device. **Switch camera** changes between front and rear and starts a fresh preview. |
 | **Open photo or video** | Check a local JPG, PNG or WebP up to 24 MiB, or a playable video. Try H.264 MP4 for compatibility. Neither option uploads the file or updates the farm. Videos start paused. |
-| **Camera tools** | Leave closed for normal detection. **Setup** has sideways video correction and check times. **Video tools** also offers half-second review while paused. Files and camera passes have no farm saving controls. |
+| **Camera tools** | Leave closed for normal detection. **Setup** has sideways video correction and check times. **Video tools** also offers half-second review while paused. Files have no farm saving controls. |
 | **Areas → Mark area** | Choose Nest, Feeder or Water, then drag on the image. Nest limits egg counting. The other two areas help estimate visits. Keep the camera fixed. **Clear nest** and **Clear stations** appear after drawing. Redrawing or clearing the nest switches nest saving off. |
 | **Save → Save nest counts** | Record stable counts from one fixed nest camera. Leave off when testing. |
 | **Save → Save bird activity** | Log movement for registered birds after linking tracks or identifying their markers. [Identification steps](#track-individual-birds) |
@@ -229,7 +228,7 @@ Use the normal **browser camera** on the hosted site or the local `start.py` das
 2. **With a marker** choose a unique number from 0 to 49. Open the bird’s name and choose **Download marker**. The SVG uses OpenCV ArUco 4×4, with a white border. For an existing bird, enter a number and press **Save marker** first. To test, show the code inside one detected bird box on a printed photograph. Keep it clear, flat and large enough to read. Ask a qualified poultry professional about suitable identification for live birds before field use.
 3. **Without a marker** leave the field empty. In **Overview → Start camera** open **Camera tools → Save** and turn on **Save bird activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again. The Camera tools heading shows how many birds are linked, even while closed. If two approaching birds could have swapped positions between checks, the tracker can pause both links. Two birds stopping close together can also trigger this precaution.
 4. With saving enabled, automatic identification requires two matching marker scans in a single bird box. A duplicate marker, overlapping birds or a missing track can interrupt monitoring. The same visible marker can restore identity after re-entry. No appearance model has been trained to recognize an unmarked bird across sessions.
-5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends a movement summary to the owner’s farm. Frames and trajectories stay in the browser. **Save nest counts** controls the separate nest ledger. Opening a local file disables both kinds of saving. Guests cannot save.
+5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends a movement summary to the owner’s farm. Monitoring sends summaries only. **Save nest counts** controls the separate nest ledger. Opening a local file disables both kinds of saving.
 6. Tap the bird’s name for recent movement, comparable activity windows and eight dates of laying records in Indian Standard Time. **Record confirmed egg** adds one individual record. **Confirm no egg today** is for a checked day with no egg. A dash means unknown. If two birds share a nest, leave the layer unknown unless you can independently confirm it.
 
 Mark the nest and let the initial egg count settle before a visit. A prompt requires a single identified visitor for at least three seconds and one extra visible egg above the pre-visit count for at least four frames spanning two seconds. An egg hidden by that visitor and then uncovered does not count as an increase above the starting count. Gaps of 1.5 seconds or longer reset the visit. The prompt expires as a candidate if the visit ended more than 15 seconds before the increase. A newly visible egg might have been hidden. The app never credits an egg to a bird automatically.
@@ -372,7 +371,7 @@ Check the licence and annotation format before use. Keep source and attribution 
 ### Try a single egg
 
 1. Open the [dashboard](https://poultrysense.onrender.com/dashboard) directly in Chrome or Safari over HTTPS. The public homepage shows an illustrative image.
-2. Enter the farm owner's access key or a private camera pass. On your phone you can leave the laptop switched off.
+2. Enter the farm owner's access key. On your phone you can leave the laptop switched off.
 3. In **Overview**, tap **Start camera** and allow camera permission. Wait for the model and runtime to load (about 22 MB initially). Switch to the rear camera if needed.
 4. Leave saving off. Birds and eggs appear together. A score is a model output, not a measured probability of correctness.
 5. Put one egg on a dark, matte surface in diffuse light. Keep its whole outline visible, roughly one sixth of the picture height, away from glare and fingers. Move slowly, let focus settle and try a second distance. Compare an empty frame too.
@@ -385,26 +384,36 @@ Check the licence and annotation format before use. Keep source and attribution 
 - If the visible count goes from 0 to 2, the ledger adds 2. If one egg is covered and then reappears, the balance remains 2. A new high of 3 adds 1. An underestimated or inflated count can still make the ledger wrong.
 - Remove all the eggs and tap **Collect eggs**. The collection reduces the nest balance and keeps today's production. Leave the empty nest visible until counting resumes. **Undo last increase** corrects a false increase.
 - **Egg history** shows estimated production, collections and recent actions. Days use IST (UTC+05:30). Hosted summaries may take about 15 seconds to refresh.
-- **My flock** registers and removes tagged hens. **Event log** shows observations. **Settings** controls thresholds, camera passes, contributions and farm reset. Reset clears farm records and restores defaults. It leaves access keys, camera invitations, shared files, videos and training models intact. Revoke invitations separately.
+- **My flock** registers and removes tagged hens. **Event log** shows observations. **Settings** controls thresholds and farm reset. Reset clears farm records and restores defaults. It leaves access keys, private samples, videos and training models intact.
 
 ### Who gets access?
 
-**Dashboard sessions.** Enter your key or camera pass on the HTTPS dashboard or your own localhost. The browser exchanges it for an HttpOnly session cookie and a separate tab value. It no longer saves the farm key in web storage. Sign in again after eight hours, a server restart, or signing in from another tab of the same browser profile. Sign out on shared devices. The access key is still visible to the person entering it and to a compromised browser. Give friends individual camera passes.
+**Dashboard sessions.** Enter your key on the HTTPS dashboard or your own localhost. The browser exchanges it for an HttpOnly session cookie and a separate tab value. It no longer saves the farm key in web storage. Sign in again after eight hours, a server restart, or signing in from another tab of the same browser profile. Sign out on shared devices. The access key is still visible to the person entering it and to a compromised browser. Give friends individual camera passes.
 
 **Server safeguards.** Sign-in and direct key requests have a one-minute limit of 12 failed or simultaneous attempts per client address and channel. Clients behind the same proxy can share this limit. Sessions and throttling live in memory on the single web worker. A new worker starts with no sessions. External device and owner scripts still use their separate bearer credentials. Farm JSON requests need a known length of at most 64 KiB.
 
-**Uploads.** The server opens photos and checks the first decodable video frame before storing submissions. It accepts still photos up to 20 megapixels and video frames up to 9 megapixels, subject to the existing file size limits. Training ZIPs must be readable, unencrypted and within the archive limits. Review all files before training. These checks do not certify an entire video or the contents of a ZIP as safe.
 
 
 | Credential | Purpose |
 | --- | --- |
-| Owner access key, `ADMIN_TOKEN` | Manage the farm, invitations and reporting. Keep private. |
-| Camera pass | Preview detection on the guest's own device for seven days. No farm data or count writes. |
-| Upload code | Submit videos via the contributor page. |
-| Training code | Download the dataset and notebook when enabled by the owner. |
-| `DEVICE_TOKEN` | Authorize sensor or Python worker packets. Never send it to a browser guest. |
+| Owner access key, `ADMIN_TOKEN` | Manage the farm, samples and reporting. Keep private. |
+| `DEVICE_TOKEN` | Authorize sensor or Python worker packets. Never send it to the browser. |
 
-The owner opens **Settings → Camera passes**, enters a name, chooses **Add guest** and **Grant camera access**, then copies the invitation shown once. Send it privately. No email is sent automatically. Replacing or revoking a pass, or removing the guest, blocks future access. Active guest pages recheck periodically. Downloaded model copies cannot be recalled. Sign out on shared devices.
+
+### Private training samples
+
+On **Start camera**, open **Training samples**. Tap **Save missed detection** for a missing box or **Save wrong detection** for a false box. In smooth video mode the saved moment can differ slightly from the last detection. Keep the camera steady. Only photograph scenes you intend to store.
+
+Automatic selection is off at every start. Turn it on for occasional clean photos when counts change, confidence is low or a minute passes. Selection attempts are at least 15 seconds apart. Similar frames may be skipped. Wait for confirmation before stopping. The private queue holds 80 stills until you collect them. A full queue pauses collection. Camera video and audio are never uploaded by this tool.
+
+From the project root in PowerShell, with the matching owner key in the private .env file, run
+
+```powershell
+.\.edge\Scripts\python -B vision/pull_samples.py
+.\.edge\Scripts\python -B vision/annotate.py dataset/sources/shed
+```
+
+Use --local on the first command for localhost port 8000. Sync verifies each file under videos/train before deleting its server copy. It then runs the normal importer with --prepare-only on all pending media. Repeat after an interruption. Review every proposed box and missed animal or egg before training. A wrong detection can still contain real birds. Save an empty label only on a verified negative. No training, ZIP rebuild or model replacement happens during sync.
 
 ## Local setup
 
@@ -986,9 +995,6 @@ These are frame-level measurements against approximate labels. They do not measu
 
 The website, dashboard and API share one Docker image. The current hosted app uses MongoDB Atlas for farm data and GridFS for uploads. The local default uses SQLite. A free service can take time to wake after inactivity.
 
-- **Receive clips** · Settings → Photo and video contributions → Start sharing. Send the contributor link and upload code privately. Cloud uploads accept JPG, PNG, WebP, MP4 or MOV up to 24 MiB each. Refresh the inbox, download trusted clips, inspect and copy them to `videos\`. Keep a verified backup before deleting remote copies.
-- **Invite a trainer** · Upload the labelled ZIP under Settings, enable training downloads and send the separate training code. The hosted archive limit is 48 MiB and the app's combined media limit is 200 MiB. Stop sharing or disable downloads when done.
-- **Local sharing** · The optional local tunnel uses `cloudflared` on PATH or in `.local\cloudflared.exe`. The laptop must stay online. Only approve clips you trust.
 - **Deploy your own instance** · Connect the private repository to a Render Docker web service. Set distinct random alphanumeric `ADMIN_TOKEN` and `DEVICE_TOKEN` values of at least 32 characters. Set `MONGODB_URI` privately. Grant the app database user `readWrite` on `poultrysense` only, allow the service's outbound networks in Atlas and keep credentials out of Git. Use `/live` for liveness and `/health` for database connectivity.
 - **Local Docker** · With private keys in `.env`, run `docker compose up --build` and later `docker compose down`. The named volume keeps local farm records. Browser inference is available without exposing the laptop webcam to Docker.
 
@@ -1006,12 +1012,11 @@ Remove-Item Env:DEVICE_TOKEN, Env:FARM_URL
 | Path | Responsibility |
 | --- | --- |
 | `app.py`, `start.py` | FastAPI routes, authentication, local SQLite, counters and local startup |
-| `mongo_store.py`, `cloud_media.py`, `sharing.py` | Atlas persistence, cloud media, invitations and optional local sharing |
+| `mongo_store.py`, `sample_queue.py` | Farm storage and private camera samples. |
 | `static/landing.*`, `static/index.html`, `static/app.js`, `static/style.css` | Public site, sign-in, navigation, flock and settings |
 | `static/mobile.js`, `static/detector.mjs`, `static/ort/` | Browser camera, image padding, ONNX Runtime Web worker and duplicate-box suppression |
 | `static/tracking.js`, `static/aruco/` | Browser tracks, marker scans, movement windows and nest visit review. Includes [js-aruco2](https://www.npmjs.com/package/js-aruco2) 2.0.0 with its licence and OpenCV dictionary notice. |
 | `static/camera.js`, `static/production.js` | Python preview bridge, nest selection, totals, graphs and collection actions |
-| `static/contribute.*`, `static/sharing.js` | Guest uploads, training downloads and owner inbox |
 | `vision/update_dataset.py`, `extract.py`, `auto_label.py`, `annotate.py` | Recording fingerprints, frame sampling, draft boxes and review |
 | `vision/export_shed.py`, `train.py`, `evaluate.py`, `PoultrySense_Colab.ipynb` | Gallery, validation, ZIP packaging, training and evaluation |
 | `vision/update_model.py`, `vision/browser_score.py`, `model_store.py` | Numbered imports, browser comparison, activation, cloud publication and rollback |

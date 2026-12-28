@@ -11,7 +11,7 @@ Start at the top to follow one request through the app. Each heading names a fol
 | Improve the model | `videos/` → `vision/update_dataset.py` → review labels → T4 archive → notebook → `vision/update_model.py --dry-run` → combined validation |
 | Connect a feeder | `docs/HARDWARE.md` → `firmware/setup.py` → `firmware/src/main.cpp` → `app.py` |
 
-The browser runs detection on your device. The hosted server supplies weights and stores authorized summaries in MongoDB. Local mode uses SQLite by default. Opening a photo or clip never adds it to training. Sharing, importing and reviewing it are separate steps.
+The browser runs detection on your device. The hosted server supplies weights and stores authorized summaries in MongoDB. Local mode uses SQLite by default. Opening a photo or clip never adds it to training. Importing and reviewing it are separate steps.
 
 [1. Server](#1-server) · [2. Dashboard](#2-dashboard) · [3. Models](#3-models) · [4. Training](#4-training) · [5. Hardware](#5-hardware) · [6. Tests](#6-tests) · [7. Reference](#7-reference) · [8. Local files](#8-local-files)
 
@@ -26,8 +26,6 @@ Project root
 | [`app.py`](../app.py) | FastAPI entry point. Serves pages, checks roles, records observations, calculates egg totals and flags changes worth reviewing. |
 | [`mongo_store.py`](../mongo_store.py) | Implements hosted farm persistence, including operations that must stay consistent across updates. |
 | [`model_store.py`](../model_store.py) | Reads the active version and validates model hashes. The hosted base and local selection are separate. |
-| [`cloud_media.py`](../cloud_media.py) | Stores invited uploads and shared training archives in MongoDB GridFS. |
-| [`sharing.py`](../sharing.py) | Runs the local contribution inbox and controls access to shared training files. |
 | [`media_types.py`](../media_types.py) | Checks photo and video formats, decodes media and validates training ZIPs. |
 | [`requirements.txt`](../requirements.txt) | Runtime packages for the web service. |
 | [`requirements-dev.txt`](../requirements-dev.txt) | Additional test and development dependencies. |
@@ -50,7 +48,7 @@ Folder `static/`
 | [`landing.css`](../static/landing.css) | Homepage layout, spacing and responsive presentation. |
 | [`landing.js`](../static/landing.js) | Homepage interactions and preview controls. |
 | [`index.html`](../static/index.html) | Signed-in dashboard structure, login, camera, egg cards and dialogs. |
-| [`app.js`](../static/app.js) | Sign-in, navigation, refresh, settings, guest passes, bird profiles and activity forms. |
+| [`app.js`](../static/app.js) | Sign-in, navigation, refresh, settings, bird profiles and activity forms. |
 | [`camera.js`](../static/camera.js) | Starts and stops capture, routes between browser and local server, handles dragging zones. |
 | [`mobile.js`](../static/mobile.js) | Runs the browser camera and local file checks. Loads the combined detector automatically and controls saving. |
 | [`balanced.mjs`](../static/balanced.mjs) | Temporary camera, video and photo worker. Confirms close groups of eggs and zooms into crowded birds. |
@@ -60,9 +58,9 @@ Folder `static/`
 | [`tracking.js`](../static/tracking.js) | Matches detections over time, reads markers, manages identity and suggests nest visits. |
 | [`quail.js`](../static/quail.js) | Estimates movement, resting, separation and feeder or water visits for any flock size. Exports activity seconds. |
 | [`production.js`](../static/production.js) | Updates the egg ledger display, collections, corrections and history graphs. |
-| [`sharing.js`](../static/sharing.js) | Owner controls for invitations, approved files and training downloads. |
-| [`contribute.html`](../static/contribute.html) | Invite-only upload and training download form. |
-| [`contribute.js`](../static/contribute.js) | Converts pictures to JPEG for submission and sends authorized requests. |
+| `static/samples.js`, `static/sample-worker.mjs` | Session controls, scene filtering and private JPEG uploads. |
+| `sample_queue.py`, `tests/sample_checks.py` | Bounded owner queue and backend checks. |
+| `vision/pull_samples.py` | Verify saved photos and prepare draft labels. |
 | [`style.css`](../static/style.css) | Base dashboard layout, camera overlay sizing and mobile breakpoints. |
 | [`theme.css`](../static/theme.css) | Colour palettes, glass surfaces and theme controls. |
 | [`theme.js`](../static/theme.js) | Applies the chosen appearance and remembers it on the device. |
@@ -248,7 +246,6 @@ Folder `tests/`
 | --- | --- |
 | [`behaviour_model.py`](../tests/behaviour_model.py) | Compare PyTorch and the dashboard's WebAssembly runtime with local inputs. |
 | [`bird_tracking.py`](../tests/bird_tracking.py) | Browser integration with a controlled camera, known detections and real ArUco reads. |
-| [`browser.py`](../tests/browser.py) | Exercise the isolated contributor form in Chrome with a disposable inbox. |
 | [`cloud_browser.py`](../tests/cloud_browser.py) | Browser test of the hosted experience with no network database or real media. |
 | [`combined_validation.py`](../tests/combined_validation.py) | Run the temporary combined browser worker on validation images only. |
 | [`model5_fusion.test.mjs`](../tests/model5_fusion.test.mjs) | Checks slow loads, failure, duplicate boxes, cancellation and the faster cage path. |
@@ -270,7 +267,6 @@ Folder `tests/`
 | [`test_model_update.py`](../tests/test_model_update.py) | Checks acceptance and rejection of model imports using synthetic scores. |
 | [`test_mongo.py`](../tests/test_mongo.py) | Exercise the cloud API offline. Real Atlas transactions require a replica set. |
 | [`test_quail_study.py`](../tests/test_quail_study.py) | Regression checks for fold isolation without requiring the owner's private footage. |
-| [`test_sharing.py`](../tests/test_sharing.py) | Checks contribution access, file handling and review permissions. |
 | [`test_station.py`](../tests/test_station.py) | Tests station setup and sensor logic without physical hardware. |
 | [`test_view_study.py`](../tests/test_view_study.py) | Small regression checks for the validation-only model14 view study. |
 | [`webcam.py`](../tests/webcam.py) | Opt-in test using the real local webcam and a temporary database. |
@@ -307,7 +303,7 @@ These paths are specific to the development computer. Back up recordings, review
 | --- | --- |
 | `videos/` | Your input images and recordings. Loose photos go to training. Keep independent recording sessions together in `train/`, `val/` or reserved `test/`. |
 | `data/farm.db` | SQLite farm records for local mode. The hosted farm uses Atlas. |
-| `data/inbox/` | Pending local file contributions. Inspect before accepting. |
+| `data/inbox/` | Legacy inbox. No new public uploads. |
 | `dataset/sources/shed/images/` | Frames extracted from your recordings, grouped by split. |
 | `dataset/sources/shed/labels/` | Reviewed YOLO text boxes. Match file stems to images. Class 0 is bird and 1 is egg. |
 | `dataset/sources/shed/proposals/` | Automatic suggestions awaiting review. An empty proposal can still be a missed bird. |
