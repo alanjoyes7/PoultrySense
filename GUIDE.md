@@ -193,6 +193,35 @@ The temporary **Balanced** detector runs on this device for live cameras, videos
 
 [QuailWatch](static/quail.js) estimates walking from a shift of about a third of a box length over 0.8–1.8 seconds. Five seconds with little movement away from stations suggests resting. Small movements after at least two seconds near a marked station suggest eating or drinking. Approaching a tray, standing still or detector jitter can be misleading. “Apart” requires another visible track and more than three box lengths of separation for ten seconds. For two birds, both may be apart. This does not show which one withdrew. Separation seconds can overlap another action. Unknown intervals and gaps cannot be interpreted as disease. Compare manual observations with several minutes of steady footage before relying on any indication.
 
+### Individual routine monitoring
+
+Open **My flock → bird name**. The profile reports known observations, changes, charts and missing data. Select **Compare daily patterns** to see eight graphs. **Print or save PDF** prepares a snapshot for the browser print dialog. Whole-flock CSV includes the comparison scores and behaviour percentages. **Settings → Bird alerts** is optional on supported browsers. A visible, signed-in tab checks on dashboard refresh. It only notifies for new Watch or Inspect flags or an escalation. Reloading or signing out stops alerts. There is no background push or offline sync.
+
+For live samples turn on **Save bird activity** and keep each identity linked. Use a fixed camera. Mark Feeder and Water areas before comparing visits. Each continuous 30-second movement packet may include action durations. No images are needed. A lost link, blocked identity, zone edit or gap can discard partial samples. A human must verify identity after losing a manual link. The local Python webcam path can supply movement without the browser's extra behaviour fields.
+
+**Routine match** is the percentage of assessed areas without flags. At least two are needed. The five areas are movement, feed, water visits, separation and confirmed laying. Walking, resting, prolonged stillness and movement share one vote. Estimated feeding and measured feed share one vote. Missing evidence does not count as a good result. Scores with different coverage are not directly comparable. Even 100/100 cannot rule out illness. Inspect the underlying records and the bird.
+
+**Behaviour comparisons** use the last hour and the same hour on at least three of the previous five days. Each needs ten observed minutes. If more than half the action time is uncertain, walking, resting and station estimates are withheld. Separation only uses time with visible, unambiguous peers. All cutoffs are experimental. Each usual percentage is the median of eligible prior windows.
+
+| Check | Change that prompts review |
+| --- | --- |
+| Walking | Below half the usual share when usual is at least 15% |
+| Resting | At least 70% and 30 percentage points above usual |
+| Possible eating or drinking | Below 40% of the usual share when usual is at least 5% |
+| Apart | At least 50% and 30 percentage points above usual |
+
+A new behaviour flag gives Watch. Changes across multiple assessed areas with a behaviour flag give Inspect. Existing stillness, feed and laying alerts remain independent. The charts show observation windows, not a log of past diagnoses. Keep manually verified findings in the downloaded review sheet.
+
+**Replay without writing farm records** in PowerShell from the project root
+
+```powershell
+$env:HEALTH_REPLAY = ((Get-ChildItem videos -Filter 'V0*.mp4' | Where-Object Name -Match '^V(001|002|052|056|059)_').FullName -join ';')
+.\.venv\Scripts\python -B tests/mobile.py
+Remove-Item Env:HEALTH_REPLAY
+```
+
+The Chrome test samples up to 32 half-second checks per clip. Reported seconds sum across temporary tracks, including simultaneous birds. They cannot identify a specific animal. When no clear tracks exist there is no activity CSV.
+
 ### Practice quail monitoring without hardware
 
 On the project laptop, use Chrome and the existing edge environment with Playwright. Run this from PowerShell. The launcher starts the same dashboard on a temporary local port, signs in to a disposable farm and starts a simulated camera. No Render login, Colab, webcam or sensors are needed.
@@ -222,13 +251,18 @@ Use the automatic trial on the dashboard. Model1 remains the registered fallback
 
 ### Track individual birds
 
+**Reading the camera labels.** A number such as #3 is temporary. A question mark means the track is ambiguous. A close, unique match can recover a screen number after a brief gap under 1.5 seconds. Missing birds never appear in counts. Recovering a number does not restore a farm link, movement history or stillness timer. Recheck the tag before trusting an observation. During partial overlap, two already confirmed marker links can continue only when both markers remain uniquely visible and motion stays unambiguous. Otherwise show the markers again or confirm a new manual link.
+
+**Compare tracking locally.** Set `$env:TRACK_LOG = "crowd"` before running the private video replay above. Keep these detection logs in ignored `runs/tracking/`. Run `node tests/track_replay.mjs c75ebfb runs/tracking/crowd` from a checkout with that revision, then `Remove-Item Env:TRACK_LOG`. A reduction in temporary numbers measures fragmentation. It cannot prove an individual identity. Browser marker and crossing checks run with `.\.venv\Scripts\python -B tests/bird_tracking.py`.
+
+
 Use the normal **browser camera** on the hosted site or the local `start.py` dashboard. The separate `--camera` Python server uses ByteTrack and its own controls. Use one fixed view, stable lighting and a single device for recording. Moving the camera can make a stationary bird look active.
 
 1. In **My flock → Register bird**, give the bird a name and a unique tag such as `H01`. For a weighing station use the [RFID reader code](#measure-individual-food-intake). The tag is a database ID. It can be used without an RFID reader.
 2. **With a marker** choose a unique number from 0 to 49. Open the bird’s name and choose **Download marker**. The SVG uses OpenCV ArUco 4×4, with a white border. For an existing bird, enter a number and press **Save marker** first. To test, show the code inside one detected bird box on a printed photograph. Keep it clear, flat and large enough to read. Ask a qualified poultry professional about suitable identification for live birds before field use.
 3. **Without a marker** leave the field empty. In **Overview → Start camera** open **Camera tools → Save** and turn on **Save bird activity**. Choose the track number and the matching registered bird, then tap **Link**. A temporary number is valid only for that view. Use **Unlink** if the assignment looks wrong. A lost or ambiguous track needs linking again. The Camera tools heading shows how many birds are linked, even while closed. If two approaching birds could have swapped positions between checks, the tracker can pause both links. Two birds stopping close together can also trigger this precaution.
 4. With saving enabled, automatic identification requires two matching marker scans in a single bird box. A duplicate marker, overlapping birds or a missing track can interrupt monitoring. The same visible marker can restore identity after re-entry. No appearance model has been trained to recognize an unmarked bird across sessions.
-5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends a movement summary to the owner’s farm. Monitoring sends summaries only. **Save nest counts** controls the separate nest ledger. Opening a local file disables both kinds of saving.
+5. Watch the live movement percentage and still timer. After about 30 seconds of continuous identification, the browser sends movement and eligible behaviour summaries to the owner’s farm. Monitoring sends summaries only. **Save nest counts** controls the separate nest ledger. Opening a local file disables both kinds of saving.
 6. Tap the bird’s name for recent movement, comparable activity windows and eight dates of laying records in Indian Standard Time. **Record confirmed egg** adds one individual record. **Confirm no egg today** is for a checked day with no egg. A dash means unknown. If two birds share a nest, leave the layer unknown unless you can independently confirm it.
 
 Mark the nest and let the initial egg count settle before a visit. A prompt requires a single identified visitor for at least three seconds and one extra visible egg above the pre-visit count for at least four frames spanning two seconds. An egg hidden by that visitor and then uncovered does not count as an increase above the starting count. Gaps of 1.5 seconds or longer reset the visit. The prompt expires as a candidate if the visit ended more than 15 seconds before the increase. A newly visible egg might have been hidden. The app never credits an egg to a bird automatically.
@@ -388,7 +422,7 @@ Check the licence and annotation format before use. Keep source and attribution 
 
 ### Who gets access?
 
-**Dashboard sessions.** Enter your key on the HTTPS dashboard or your own localhost. The browser exchanges it for an HttpOnly session cookie and a separate tab value. It no longer saves the farm key in web storage. Sign in again after eight hours, a server restart, or signing in from another tab of the same browser profile. Sign out on shared devices. The access key is still visible to the person entering it and to a compromised browser. Give friends individual camera passes.
+**Dashboard sessions.** Enter your key on the HTTPS dashboard or your own localhost. The browser exchanges it for an HttpOnly session cookie and a separate tab value. It no longer saves the farm key in web storage. Sign in again after eight hours, a server restart, or signing in from another tab of the same browser profile. Sign out on shared devices. The access key is still visible to the person entering it and to a compromised browser. Only the owner can sign in. Guest passes and public uploads have been retired.
 
 **Server safeguards.** Sign-in and direct key requests have a one-minute limit of 12 failed or simultaneous attempts per client address and channel. Clients behind the same proxy can share this limit. Sessions and throttling live in memory on the single web worker. A new worker starts with no sessions. External device and owner scripts still use their separate bearer credentials. Farm JSON requests need a known length of at most 64 KiB.
 
@@ -717,6 +751,26 @@ The current detector training workflow includes the compatible labelled research
 
 ## Train on a GPU
 
+### Phone corrections on a T4
+
+**28 December 2026** · Use this workflow for the phone trial. If Colab is already training, let it finish. A running job uses the files uploaded at the start. Save its results before preparing the next pair.
+
+1. [Sync and review the photos](#private-training-samples). Only existing reviewed labels qualify, including confirmed empty scenes. A flagged mistake alone does not identify an object.
+2. From the project root on the owner laptop, run the private builder after collecting corrections.
+
+```powershell
+.\.edge\Scripts\python -B runs/phone/build.py
+```
+
+3. Run `.\.edge\Scripts\python -B vision/check_phone_bundle.py` to verify the matching ZIP without rebuilding anything. Check **Reviewed phone frames** in the output. Zero means that this run uses existing training examples only. If you expected more, check pending reviews and skipped duplicates before training.
+4. Open `runs/phone/PoultrySense-Phone.ipynb` in a fresh [Colab](https://colab.research.google.com/) T4 runtime. Select **Run all** and upload the exact ZIP printed by the builder. With reviewed phone photos it is `runs/phone/PoultrySense-T4.zip`. Otherwise use the root `PoultrySense-T4.zip`. The names match but their contents can differ. Restart in a fresh runtime if the hash check fails.
+5. Confirm the phone count and small egg repeats in the training output. The notebook repeats up to 64 existing small-egg examples. Phone corrections enter training only. Keep related footage out of validation and test, including different views of the same session.
+6. Download `PoultrySense-results.zip` to Downloads and [evaluate the candidate](#test-and-replace-the-detector) against the live camera. Keep the notebook, matching ZIP and results together privately.
+
+The builder needs the original teacher ZIP and the focused notebook under `runs/model7/`. A GitHub clone alone lacks those files. See [recovery](docs/RECOVERY.md). Avoid the ordinary dataset exporter while using this pair. For this workspace, keep V052–V055 as diagnostics and group V056–V061 by recording session before any loose video import.
+
+### Earlier training workflow
+
 Use [Google Colab](https://colab.research.google.com/) and the [project notebook](PoultrySense_Colab.ipynb). Both files for this run are in the project root. The dataset ZIP is intentionally excluded from Git.
 
 **No code changes are needed for ordinary training.** Leave `FINAL_TEST = False`. Both `candidate.pt` and `candidate.onnx` are included in the download either way. Set it to `True` only once after choosing the final model to include an extra evaluation on the test split. Changing the flag does not train for more epochs, improve the weights or deploy anything.
@@ -731,6 +785,16 @@ Use [Google Colab](https://colab.research.google.com/) and the [project notebook
 8. Download **PoultrySense-results.zip**. Keep it private and use the evaluation command below. The model15 run from `PoultrySense-results (9).zip` already completed. Further training is paused while gathering new footage.
 
 ## Test and replace the detector
+
+### Compare a numbered student with the camera
+
+After importing the candidate with the dry run below, substitute the actual imported model number for `model7` in this example. Run from the root on a machine with Chrome WebGPU and the reviewed validation files.
+
+```powershell
+.\.edge\Scripts\python -B tests/gpu_crowds.py --candidate model7 --fixed --mode full --validation
+```
+
+Omit `--validation` for crowded shed frames only. The replay uses local camera assets, checks the imported ONNX hash and never promotes weights. Check the live deployment still matches the local worker before using the results. Read `runs/model7/camera-val-full.json` for overall, positive and crowded results. Small eggs cover less than 1% of the image. Timing includes worker inference and tracker update after decode, excluding first load, exposure and drawing. Validate ID continuity on real clips separately. The student runs one detector pass, not a complete standalone mobile build.
 
 ### Model numbers
 

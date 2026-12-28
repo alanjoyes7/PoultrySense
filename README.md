@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://poultrysense.onrender.com/dashboard"><strong>Open dashboard</strong></a> &nbsp; · &nbsp;
   <a href="GUIDE.md">Field guide</a> &nbsp; · &nbsp;
-  <a href="PoultrySense_Colab.ipynb">Colab notebook</a> &nbsp; · &nbsp;
+  <a href="GUIDE.md#phone-corrections-on-a-t4">Colab training</a> &nbsp; · &nbsp;
   <a href="docs/RECOVERY.md">Recovery</a>
 </p>
 
@@ -25,7 +25,7 @@ For a crowded recording, pause it and choose **Video tools → Setup → Review 
 
 For a fixed nest, save counts on one device only. Use **Collect eggs** after emptying the nest. [See how counting works →](GUIDE.md#where-one-egg-goes)
 
-In **My flock**, use **Check now** to review unusual patterns and **Missing data** to find gaps in observations.
+Open a bird’s [routine report](GUIDE.md#individual-routine-monitoring) for behaviour changes, daily graphs and a printable summary. In **My flock**, use **Check now** to review unusual patterns and **Missing data** to find gaps in observations.
 
 ## Two workflows
 
@@ -38,6 +38,6 @@ In **My flock**, use **Check now** to review unusual patterns and **Missing data
 | **Improve detection** | [Add photos or videos](GUIDE.md#build-the-dataset) · [Review labels](GUIDE.md#review-boxes) · [Train in Colab](GUIDE.md#train-on-a-gpu) · [Compare models](GUIDE.md#test-and-replace-the-detector) |
 | **Understand the system** | [YOLO explained](GUIDE.md#what-yolo-predicts) · [Architecture](GUIDE.md#how-the-parts-fit) · [Deployment](GUIDE.md#hosting-and-collaboration) |
 
-**Train on a T4** · Open the [Colab notebook](PoultrySense_Colab.ipynb) and upload one private file, `PoultrySense-T4.zip`. [Build the training package →](GUIDE.md#rebuild-after-adding-videos)
+**Train on a T4** · [Correct boxes on your phone](GUIDE.md#private-training-samples), then [build the matching notebook and ZIP](GUIDE.md#phone-corrections-on-a-t4). The owner keeps these files private.
 
 **Camera validation** · Balanced with Model5 matched 214 of 367 bird labels and 132 of 154 eggs on development images. On separate test images it matched 78 of 95 birds and 44 of 83 eggs. Crowded birds and distant eggs remain difficult. [Full comparison](docs/COMBINED_TRIAL.md)

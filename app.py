@@ -1,4 +1,7 @@
 import hashlib
+import json
+
+from bird_health import Behaviour, behaviour_report, routine
 import mimetypes
 import os
 import secrets
@@ -92,7 +95,7 @@ async def lifespan(app):
                 db.execute("ALTER TABLE hens ADD COLUMN marker INTEGER")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS unique_marker ON hens(marker)")
             columns = {r["name"] for r in db.execute("PRAGMA table_info(events)")}
-            for column in ("before_g REAL", "after_g REAL", "spill_g REAL", "source TEXT"):
+            for column in ("before_g REAL", "after_g REAL", "spill_g REAL", "source TEXT", "behaviour TEXT"):
                 if column.split()[0] not in columns:
                     db.execute(f"ALTER TABLE events ADD COLUMN {column}")
     try:
@@ -393,9 +396,10 @@ def add_event(data, *, expected_marker=...):
         now = int(time.time())
         added = db.execute(
             """INSERT OR IGNORE INTO events
-            (id,t,kind,tag,value,before_g,after_g,spill_g,source) VALUES(?,?,?,?,?,?,?,?,?)""",
+            (id,t,kind,tag,value,before_g,after_g,spill_g,source,behaviour) VALUES(?,?,?,?,?,?,?,?,?,?)""",
             (data.id, now, data.kind, data.tag, data.value,
-             *(getattr(data, k, None) for k in ("before_g", "after_g", "spill_g", "source"))),
+             *(getattr(data, k, None) for k in ("before_g", "after_g", "spill_g", "source")),
+             data.behaviour.model_dump_json() if getattr(data, "behaviour", None) else None),
         ).rowcount
         if added and data.kind == "eggs_visible":
             observe_eggs(db, now, int(data.value))
@@ -604,7 +608,12 @@ def event(data: Event):
     return add_event(data)
 
 
+class LinkedActivity(Event):
+    behaviour: Behaviour | None = None
+
+
 class ActivitySample(Packet, Marker):
+    behaviour: Behaviour | None = None
     tag: str = Field(pattern=r"^[A-Z0-9_-]{1,32}$")
     value: float = Field(ge=0, le=100)
 
@@ -612,7 +621,8 @@ class ActivitySample(Packet, Marker):
 @app.post("/api/mobile/activity", dependencies=[Depends(admin)])
 def save_activity(sample: ActivitySample):
     return add_event(
-        Event(id=sample.id, kind="activity", tag=sample.tag, value=sample.value),
+        LinkedActivity(id=sample.id, kind="activity", tag=sample.tag, value=sample.value,
+                       behaviour=sample.behaviour),
         expected_marker=sample.marker,
     )
 
@@ -636,10 +646,10 @@ def profile(db, hen, now):
         "SELECT max(t) FROM events WHERE tag=? AND kind='activity' AND t<=?", (hen["tag"], now)
     ).fetchone()[0]
     observations = db.execute(
-        """SELECT id,kind,t,value FROM events WHERE tag=? AND t>? AND t<=?
-        AND (kind IN ('egg','no_egg','intake') OR (kind='activity' AND t>?))
+        """SELECT id,kind,t,value,behaviour FROM events WHERE tag=? AND t>? AND t<=?
+        AND (kind IN ('egg','no_egg','intake') OR (kind='activity' AND (t>? OR (behaviour IS NOT NULL AND t>? AND (? - t)%86400 < 3600))))
         ORDER BY t DESC,rowid DESC""",
-        (hen["tag"], now - 8 * DAY, now, now - 3600),
+        (hen["tag"], now - 8 * DAY, now, now - 3600, now - 6 * DAY, now),
     ).fetchall()
     return describe(hen, now, hours, last_seen, observations)
 
@@ -668,11 +678,16 @@ def describe(hen, now, hours, last_seen, observations):
         for n in range(8)
     ]
     activity = []
+    behaviours = []
     eggs = 0
     meals = [[] for _ in range(8)]
     for event in observations:
         if event["kind"] == "activity":
-            activity.append(event)
+            if now - event["t"] < 3600:
+                activity.append(event)
+            if "behaviour" in event.keys() and event["behaviour"]:
+                values = event["behaviour"]
+                behaviours.append((event["t"], json.loads(values) if isinstance(values, str) else values))
             continue
         if event["kind"] == "intake":
             age = (now - event["t"]) // DAY
@@ -803,8 +818,21 @@ def describe(hen, now, hours, last_seen, observations):
              detail=f"Laid on {laid_days} of {checked} checked days in the past 7 complete days."
                     + (" No eggs on both latest checked days." if laying_drop else "")),
     ]
+    patterns = behaviour_report(behaviours, now)
+    review = routine(patterns, bool(slots), movement_status in ("Watch", "Inspect"),
+                     still >= 300, comparable, feed_drop,
+                     checked == 7, laying_drop)
+    changes = [f"{p['label']} {p['current']:g}% vs usual {p['usual']:g}%"
+               for p in patterns if p["flag"]]
+    if changes:
+        if status in ("Inspect", "Watch", "Unseen"):
+            changes.append(reason)
+        status = "Inspect" if status == "Inspect" or len(review["changed"]) >= 2 else "Watch"
+        reason = " · ".join(changes)
     return dict(
         hen,
+        behaviour=patterns,
+        routine=review,
         signals=signals,
         laying_checked_24h=any(e["kind"] in ("egg", "no_egg") and now - e["t"] < DAY
                               for e in observations),

@@ -59,6 +59,34 @@ SCENARIOS = """() => {
   parallel.update([box(.26),box(.46)],500,[a,c]);
   parallel.update([box(.52),box(.32)],1000,[a,c]);
   if(parallel.tracks.map(t=>t.tag).join()!=="C,A") throw Error("parallel birds lost identity");
+  const gapTracker = new BirdTracker();
+  gapTracker.update([box(.35)],0,hens);
+  gapTracker.link(1,a);
+  gapTracker.update([box(.36)],500,hens);
+  gapTracker.update([],1000,hens);
+  if (gapTracker.tracks.length) throw Error("invisible bird counted");
+  gapTracker.update([box(.37)],1500,hens);
+  const recovered = gapTracker.tracks[0];
+  if (recovered.id!==1 || recovered.tag || recovered.motion || recovered.trail.length!==1)
+    throw Error("unsafe number recovery");
+  gapTracker.update([],2000,hens);
+  gapTracker.update([box(.37)],3000,hens);
+  if (gapTracker.tracks[0].id===1) throw Error("expired track recovered");
+  const rival = new BirdTracker();
+  rival.update([box(.4),box(.51)],0,hens);
+  rival.update([],500,hens);
+  rival.update([box(.45)],1000,hens);
+  if(rival.tracks[0].id<=2) throw Error("ambiguous return");
+  const tagged = new BirdTracker();
+  const flock=[{tag:'P',marker:1},{tag:'Q',marker:2}];
+  const scans=[{id:1,x:.39,y:.5},{id:2,x:.61,y:.5}];
+  for(const at of [0,500]) tagged.update([box(.425),box(.575)],at,flock,scans);
+  for(const at of [1000,1500]){
+    tagged.update([box(.545),box(.455)],at,flock,scans);
+    if(tagged.tracks.map(t=>t.tag).join()!=="Q,P") throw Error("lost distinct markers");
+  }
+  tagged.update([box(.545),box(.455)],2000,flock,[scans[0],{id:2,x:.50,y:.5}]);
+  if(tagged.tracks.some(t=>t.tag || !t.blocked)) throw Error("shared marker kept a link");
   const reports=[];
   for(let i=1;i<65;i++){
     const x=i%2 ? .23 : .2;
@@ -166,7 +194,7 @@ try:
         assert download.value.suggested_filename == "aruco-0.svg"
         assert page.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")
         page.locator("button[value=no_egg]").click()
-        page.locator("dialog").wait_for(state="hidden")
+        page.locator("dialog:has(#modal)").wait_for(state="hidden")
         page.locator("[data-page=Flock]").click()
         page.locator("[data-filter=gaps]").click()
         assert page.locator(".daily-review li").count() == 2
@@ -201,6 +229,7 @@ try:
         with app.connect() as db:
             tags = {r["tag"] for r in db.execute("SELECT tag FROM events WHERE kind='activity'")}
             assert tags == {"H01", "H02"}, tags
+            assert db.execute("SELECT COUNT(DISTINCT tag) FROM events WHERE behaviour IS NOT NULL").fetchone()[0] == 2
             assert db.execute("SELECT count(*) FROM egg_log").fetchone()[0] == 0
         page.locator("#camera-toggle").click()
         page.locator("#watch summary").click()

@@ -87,6 +87,67 @@ try:
             }""")
             page.locator("#camera-toggle").click()
             assert page.locator(".local-photo").count()==0
+        if os.environ.get("HEALTH_REPLAY"):
+            if os.environ.get("TRACK_LOG"):
+                import json
+                # No images. Replay identical final detections against two local trackers.
+                page.evaluate("""() => {
+                  const update = BirdTracker.prototype.update;
+                  BirdTracker.prototype.update = function(boxes, now, ...rest) {
+                    const result = update.call(this, boxes, now, ...rest);
+                    if(this !== window.lastTracker) window.batch++;
+                    window.lastTracker = this;
+                    window.framesLog.push({segment:window.batch, now, boxes:structuredClone(boxes)});
+                    return result;
+                  };
+                }""")
+            for clip in os.environ["HEALTH_REPLAY"].split(os.pathsep):
+                page.evaluate("window.framesLog=[];window.batch=0")
+                page.locator("#clip-file").set_input_files(clip)
+                page.locator("#watch").wait_for(timeout=60000)
+                page.locator("#watch summary").click()
+                assert page.locator("#monitor-birds").is_disabled()
+                page.locator('button[data-tool="setup"]').click()
+                page.locator("#step-review").check()
+                page.evaluate("""() => {
+                  window.checked=[];
+                  const status=document.querySelector("#camera-status");
+                  window.observer=new MutationObserver(()=>{
+                    if(status.textContent.startsWith("Video")) checked.push(status.textContent);
+                  });
+                  observer.observe(status,{childList:true});
+                }""")
+                page.locator("#pause-clip").click()
+                page.wait_for_function("""()=>checked.length>=32 ||
+                    document.querySelector("#pause-clip").textContent==="Replay" """,timeout=180000)
+                if page.locator("#pause-clip").inner_text()=="Pause":
+                    page.locator("#pause-clip").click()
+                page.evaluate("observer.disconnect()")
+                if os.environ.get("TRACK_LOG"):
+                    folder = Path("runs/tracking") / os.environ["TRACK_LOG"]
+                    folder.mkdir(parents=True, exist_ok=True)
+                    (folder / (Path(clip).stem + ".json")).write_text(
+                        json.dumps(page.evaluate("framesLog")),encoding="utf8")
+                print(Path(clip).name, page.evaluate("checked.length"),"checks",flush=True)
+                if page.locator("#actions-save").is_enabled():
+                    page.locator('button[data-tool="activity"]').click()
+                    with page.expect_download() as result:
+                        page.locator("#actions-save").click()
+                    import csv
+                    with open(result.value.path(),encoding="utf-8-sig") as stream:
+                        rows=list(csv.DictReader(stream))
+                    print(len(rows),"track segments",
+                          {k:round(sum(float(r[k]) for r in rows),1) for k in
+                           ["Walking","Resting","Uncertain","Isolation"]},flush=True)
+                else:
+                    print("No clear tracks",flush=True)
+                page.locator("#camera-toggle").click()
+                with app.connect() as db:
+                    assert not db.execute("SELECT count(*) FROM events").fetchone()[0]
+            assert not errors, errors
+            browser.close()
+            print("Private replay passed")
+            sys.exit(0)
         if os.environ.get("PRACTICE_VIDEO"):
             page.locator("#clip-file").set_input_files(os.environ["PRACTICE_VIDEO"])
             page.locator("#watch").wait_for()

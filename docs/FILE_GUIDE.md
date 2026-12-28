@@ -17,6 +17,16 @@ The browser runs detection on your device. The hosted server supplies weights an
 
 ## 1. Server
 
+| Individual monitoring | Purpose |
+| --- | --- |
+| [bird_health.py](../bird_health.py) | Validates linked durations, compares eligible hourly windows and groups related changes into a routine score. |
+| [health-notifications.js](../static/health-notifications.js) | Opens the dashboard from a notification. No camera access or background polling. |
+| [test_bird_health.py](../tests/test_bird_health.py) | Checks baseline coverage, uncertain intervals, duplicate reports and simulated device packets. |
+| [quail_practice.py](../tests/quail_practice.py) | Disposable three-bird dashboard with simulated signals, identity loss and report checks. |
+| [track_replay.mjs](../tests/track_replay.mjs) | Compare temporary numbers and ambiguity on identical private detection logs. |
+| [mobile.py](../tests/mobile.py) | Includes local video replay via HEALTH_REPLAY. No farm writes during replay. |
+
+
 Project root
 
 | File or folder | Purpose |
@@ -60,7 +70,7 @@ Folder `static/`
 | [`production.js`](../static/production.js) | Updates the egg ledger display, collections, corrections and history graphs. |
 | `static/samples.js`, `static/sample-worker.mjs` | Session controls, scene filtering and private JPEG uploads. |
 | `sample_queue.py`, `tests/sample_checks.py` | Bounded owner queue and backend checks. |
-| `vision/pull_samples.py` | Verify saved photos and prepare draft labels. |
+| `vision/pull_samples.py` | Verify and import phone photos into train only. Apply confirmed boxes and preserve existing labels. Suggest boxes for pending frames. |
 | [`style.css`](../static/style.css) | Base dashboard layout, camera overlay sizing and mobile breakpoints. |
 | [`theme.css`](../static/theme.css) | Colour palettes, glass surfaces and theme controls. |
 | [`theme.js`](../static/theme.js) | Applies the chosen appearance and remembers it on the device. |
@@ -110,6 +120,19 @@ Folder `models/`
 | `yolo11n.pt` · Local | Pretrained starting weights for YOLO11n. |
 
 ## 4. Training
+
+For the [phone trial](../GUIDE.md#phone-corrections-on-a-t4), keep these private files together.
+
+| File | Purpose |
+| --- | --- |
+| `videos/train/phone_*.jpg` | Clean camera stills. The filename records the capture reason and content hash. |
+| `videos/train/phone_*.review.json` | Confirmed whole-frame boxes. An empty list means verified background. A missing file means no phone review. |
+| `dataset/sources/shed/imports.json` | Maps photo hashes to imported frames. Desktop edits in `labels/train/` take priority. |
+| `runs/model7/PoultrySense-Focused.ipynb` | Base notebook used by the private builder. |
+| `runs/phone/build.py` | Validates the base archive, adds reviewed phone pairs and generates the matching notebook. |
+| `runs/phone/PoultrySense-Phone.ipynb` | Current T4 trial with extra small-egg examples. Use the ZIP printed during the build. |
+| `vision/check_phone_bundle.py` | Read the notebook hash and locate its matching ZIP without changing either file. |
+| `tests/phone_pipeline.py` | Local integration check using synthetic stills and a temporary copy of the private bundle. |
 
 Project root
 

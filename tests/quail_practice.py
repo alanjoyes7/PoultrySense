@@ -1,6 +1,7 @@
 """Run the actual dashboard in a throwaway Chrome session with simulated observations."""
 
 import csv
+import json
 import os
 import secrets
 import socket
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def seed(app):
     now = int(time.time())
     events = []
+    behaviour = []
 
     def log(tag, age, kind, value):
         events.append((f"seed_{tag}_{len(events)}", now - age, kind, tag, value))
@@ -31,6 +33,12 @@ def seed(app):
         for tag in ("Q01", "Q02"):
             for day in range(6):
                 low = tag == "Q01" and day == 0
+                for i in range(24):
+                    log(tag, day * app.DAY + i * 30, "activity", 0 if low else 60)
+                    values = dict(walking=1, resting=26, eating=0, drinking=0, uncertain=3,
+                                  peers=30, apart=23) if low else dict(
+                        walking=12, resting=8, eating=4, drinking=2, uncertain=4, peers=30, apart=1)
+                    behaviour.append((json.dumps(values), events[-1][0]))
                 for hour in range(1, 6):
                     for i in range(12):
                         log(
@@ -46,11 +54,10 @@ def seed(app):
                 log(
                     tag, day * app.DAY, "no_egg" if skipped else "egg", int(not skipped)
                 )
-            for i in range(12):
-                log(tag, i * 30, "activity", 0 if tag == "Q01" else 60)
         db.executemany(
             "INSERT INTO events(id,t,kind,tag,value) VALUES(?,?,?,?,?)", events
         )
+        db.executemany("UPDATE events SET behaviour=? WHERE id=?", behaviour)
 
 
 def practice(app, check):
@@ -133,7 +140,7 @@ def practice(app, check):
                     assert set(rows) == {"Q01", "Q02", "Q03"}
                     assert rows["Q01"]["review"] == "Inspect"
                     assert rows["Q01"]["recent_movement_pct"] in ("0", "0.0")
-                    assert rows["Q02"]["matched_hours"] == "5"
+                    assert rows["Q02"]["matched_hours"] == "6"
                     assert rows["Q03"]["recent_movement_pct"] == ""
                     assert rows["Q03"]["confirmed_eggs_24h"] == ""
                     assert rows["Q03"]["feed_removed_g_24h"] == ""
@@ -151,8 +158,52 @@ def practice(app, check):
                         review = page.locator(".health-review")
                         assert expected in review.inner_text(), review.inner_text()
                         assert review.locator(".health-check").count() == 4
+                        assert review.locator(".pattern").count() == 5
+                        review.locator(".routine-graphs summary").click()
+                        assert review.locator(".routine-trend").count() == 8
+                        if tag == "Q01":
+                            page.evaluate("""() => {
+                                window.print=()=>window.printed=document.querySelectorAll("#bird-print meter").length;
+                            }""")
+                            review.locator("[data-print-bird]").click()
+                            assert page.evaluate("window.printed > 0 && !document.querySelector('#bird-print')")
+                            page.emulate_media(media="print")
+                            page.evaluate("""() => {
+                                window.print = () => {
+                                    window.reportCopy = document.querySelector("#bird-print").cloneNode(true);
+                                };
+                                document.querySelector("[data-print-bird]").click();
+                                document.body.append(window.reportCopy);
+                            }""")
+                            assert page.locator("#bird-print").is_visible()
+                            assert page.locator("#bird-print .routine-trend").count() == 8
+                            assert page.pdf(format="A4").startswith(b"%PDF")
+                            page.evaluate("document.querySelector('#bird-print').remove()")
+                            page.emulate_media(media="screen")
+                            assert "Routine match 0/100" in review.inner_text()
+                            assert "Check · 76.7%" in review.inner_text()
+                        if tag == "Q02":
+                            assert "Routine match 100/100" in review.inner_text()
+                        if tag == "Q03":
+                            assert "Building baseline" in review.inner_text()
                         page.keyboard.press("Escape")
-                    print("Practice identity and profile checks passed")
+                    page.locator("[data-page=Settings]").click()
+                    page.evaluate("""() => {
+                        window.alertCount = 0;
+                        Notification.requestPermission = async () => "granted";
+                        ServiceWorkerRegistration.prototype.showNotification = async function(){
+                          window.alertCount++;
+                        };
+                    }""")
+                    page.locator("[data-notify-bird]").click()
+                    page.get_by_text("Turn off tab alerts").wait_for()
+                    assert page.evaluate("""() => {
+                        for (const status of ["Normal","Watch","Watch","Inspect","Inspect"])
+                          notifyChanges([{tag:"Q02",status}]);
+                        return window.alertCount;
+                    }""")==2
+                    page.locator("[data-notify-bird]").click()
+                    print("Practice identity, profiles, print preparation and simulated notifications passed")
                     browser.close()
                 else:
                     page.wait_for_event("close", timeout=0)

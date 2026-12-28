@@ -242,7 +242,11 @@ function browserCamera(panel, canvas, status, button) {
         "Some checks took too long for continuous tracking. Gaps are excluded from activity.";
     }
     let markers = null;
-    if (save && run.markerFrame && hens.some(h => h.marker != null) && now - scanned >= 450) {
+    const needPairScan = save && run.markerFrame &&
+      tracker.tracks.filter(t => t.tag && t.marker != null).length >= 2 &&
+      boxes.some((a,i) => boxes.some((b,j) => i !== j && containsPoint(a,{x:b.cx,y:b.cy})));
+    if (save && run.markerFrame && hens.some(h => h.marker != null) &&
+        (now - scanned >= 450 || needPairScan)) {
       scanned = now;
       markers = readMarkers(ctx.getImageData(run.left, run.top, run.width, run.height));
     }
@@ -279,6 +283,8 @@ function browserCamera(panel, canvas, status, button) {
     if (results.innerHTML !== html) results.innerHTML = html;
     for (const sample of readings) {
       const session = tracker;
+      const summary = watch.takeWindow(tracked.find(t => t.tag === sample.tag));
+      if (summary) sample.behaviour = summary;
       api("mobile/activity", sample).then(() => {
         if (tracker === session && tracker.tracks.some(t => t.tag === sample.tag)) feedback.textContent = "Saved activity · " + sample.tag +
           " · " + new Date().toLocaleTimeString();
@@ -1059,7 +1065,7 @@ function browserCamera(panel, canvas, status, button) {
       if(run.layer.compact && box.egg) {markEgg(item,true); continue;}
       const x=(box.x+dx/side)*width, y=(box.y+dy/side)*height;
       const action = t?.estimate?.replace(/^Uncertain( · )?/, "");
-      const label = (box.egg ? "Egg " : run.photo ? "Bird " : (t.tag || "#" + t.id) + " ") +
+      const label = (box.egg ? "Egg " : run.photo ? "Bird " : (t.tag || "#" + t.id + (t.blocked ? "?" : "")) + " ") +
         Math.round(box.score * 100) + "%" + (action ? " · " + action : "");
       if (t && t.trail.length > 1) {
         context.beginPath();

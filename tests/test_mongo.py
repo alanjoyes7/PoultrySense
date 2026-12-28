@@ -55,8 +55,8 @@ def test_activity_windows_match_across_databases(cloud):
     remote = cloud.get("/api/state", headers=admin).json()["hens"][0]
     with sqlite3.connect(":memory:") as db:
         db.row_factory = sqlite3.Row
-        db.execute("CREATE TABLE events (id TEXT, tag TEXT, kind TEXT, t INTEGER, value REAL)")
-        db.executemany("INSERT INTO events VALUES (:id,:tag,:kind,:t,:value)", events)
+        db.execute("CREATE TABLE events (id TEXT, tag TEXT, kind TEXT, t INTEGER, value REAL, behaviour TEXT)")
+        db.executemany("INSERT INTO events VALUES (:id,:tag,:kind,:t,:value,NULL)", events)
         local = app.profile(db, hen, now)
     for field in ("last_seen", "matched_activity", "matched_hours", "baseline", "status", "history"):
         assert local[field] == remote[field]
@@ -195,3 +195,8 @@ def test_retired_scene_cannot_change_the_active_detector(cloud):
     assert cloud.put(endpoint, headers=admin, content=b"bin").status_code == 404
     assert cloud.get(endpoint, headers=admin).status_code == 404
     assert cloud.get("/api/mobile/model/info", headers=admin).json() == active
+
+
+def test_health_sensors(cloud):
+    from test_bird_health import check_sensor_packets
+    check_sensor_packets(cloud, admin, device)

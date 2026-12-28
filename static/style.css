@@ -1225,3 +1225,20 @@ input:not([type=checkbox]), select, textarea { background:#ffffff9e; color:var(-
 #label-editor button[aria-pressed=true], #label-editor .primary {background:#124b49; color:white}
 #label-editor p {font-size:14px; margin:6px 0}
 #label-editor input, #auto-samples {width:auto}
+
+.routine {margin:12px 0; font-variant-numeric:tabular-nums}
+.routine > .row strong {font-size:18px; letter-spacing:-.03em}
+.pattern {padding:8px 0; border-top:var(--line)}
+.routine-trend {margin:14px 0; break-inside:avoid}
+.routine-trend > div {display:grid; grid-template-columns:46px 1fr 75px; align-items:center; gap:8px; font-size:12px}
+.routine-trend meter {width:100%; min-width:0; accent-color:#126058}
+.routine-trend span:last-child {text-align:right}
+.no-reading {opacity:.55}
+#bird-print {display:none}
+@media print {
+  body:has(#bird-print) > :not(#bird-print) {display:none !important}
+  body:has(#bird-print),html:has(#bird-print) {height:auto !important; overflow:visible !important; background:white !important}
+  #bird-print {display:block; color:black}
+  #bird-print button, #bird-print summary {display:none}
+  #bird-print .health-check {break-inside:avoid}
+}

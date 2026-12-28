@@ -29,7 +29,52 @@ sessionStorage.removeItem("keyFarm");
 function farmHeaders() {
   return {"X-Farm-Tab": sessionStorage.farmTab || ""};
 }
+let notifier = null;
+let previousFlags = new Map();
+function notifyChanges(hens) {
+  if (!notifier || document.hidden) return;
+  const flags = new Map(hens.filter(h=>["Inspect","Watch"].includes(h.status))
+    .map(h=>[h.tag,h.status]));
+  const count = [...flags].filter(([tag,status])=>!previousFlags.has(tag) ||
+    (status==="Inspect" && previousFlags.get(tag)==="Watch")).length;
+  previousFlags = flags;
+  if (count) notifier.showNotification("PoultrySense", {
+    body:"New changes in your flock. Open My flock and select Check now.",
+    tag:"poultrysense-review"
+  }).catch(()=>{ notifier=null; });
+}
+async function toggleAlerts(button) {
+  const note = $("#notification-status");
+  if (notifier) {
+    notifier = null;
+    button.textContent = "Enable alerts for this tab";
+    note.textContent = "Device notifications off. Dashboard warnings stay visible.";
+    return;
+  }
+  try {
+    if (!("Notification" in window && navigator.serviceWorker)) throw Error();
+    if (await Notification.requestPermission() !== "granted" || !farm) throw Error();
+    const registration = await navigator.serviceWorker.register("/static/health-notifications.js");
+    const worker = registration.installing || registration.waiting;
+    if (!registration.active && worker) await new Promise((resolve,reject)=>{
+      worker.addEventListener("statechange",()=>{
+        if (worker.state === "activated") resolve();
+        if (worker.state === "redundant") reject();
+      });
+    });
+    if (!farm || !registration.active) throw Error();
+    previousFlags = new Map(farm.hens.filter(h=>["Inspect","Watch"].includes(h.status))
+      .map(h=>[h.tag,h.status]));
+    notifier = registration;
+    button.textContent = "Turn off tab alerts";
+    note.textContent = "Alerts on for new or escalated warnings in this visible tab.";
+  } catch {
+    note.textContent = "Device alerts unavailable. Check browser permissions or use Check now.";
+  }
+}
 function forgetSession() {
+  notifier = null;
+  previousFlags.clear();
   sessionStorage.removeItem("farmTab");
   sessionStorage.removeItem("farmGuest");
 }
@@ -161,10 +206,52 @@ modal.addEventListener("input", () => {
     "Estimated intake · " + Math.max(0, grams).toFixed(2) + " g";
 });
 
+function routineLabel(h) {
+  const r = h.routine;
+  return r.score == null ? "Building baseline" : "Routine match " + r.score + "/100";
+}
+function trend(label, values, unit, dates) {
+  const max = Math.max(unit === "%" ? 100 : 1,...values.filter(v => v != null));
+  return '<div class="routine-trend"><b>'+esc(label)+'</b>' +
+    values.map((v,i) => '<div><small>'+esc(dates[i])+'</small>' +
+      (v == null ? '<span class="no-reading">—</span>' :
+        '<meter min="0" max="'+max+'" value="'+v+'" aria-label="'+esc(label+" "+dates[i])+'"></meter>') +
+      '<span>'+(v == null ? "Unknown" : v+unit)+'</span></div>').join("")+'</div>';
+}
+function routinePanel(h) {
+  const r = h.routine;
+  const date = h.laying.map(day => day.date.slice(5));
+  const days = date.slice(0,6).map((d,i) => i ? d : "Now");
+  const patterns = h.behaviour.map(p => {
+    const now = p.history[0];
+    const focus = p.key === "apart" ? "with clear peers" : "observed";
+    const gap = p.key === "apart" ? "Needs another visible bird" :
+      p.key === "eating" || p.key === "drinking" ? "Mark the station in Areas" : "No linked samples";
+    const latest = now.observed ? now.seconds+"s of "+now.observed+"s "+focus +
+      (now.uncertain > now.observed/2 ? " · Too much uncertain time" : "") : gap;
+    return '<div class="pattern"><div class="row"><b>'+esc(p.label)+'</b><strong>'+
+      (p.flag ? "Check · " : "")+(p.current == null ? "—" : p.current+"%")+'</strong></div><small>'+
+      latest+" · "+(p.usual == null ? p.prior_days+"/3 earlier windows" : "Usual "+p.usual+"%")+'</small></div>';
+  }).join("");
+  return '<div class="routine"><div class="row"><strong>'+routineLabel(h)+'</strong><small>'+
+    r.available.length+'/5 areas assessed</small></div><small>'+
+    (r.changed.length ? "Changes in "+esc(r.changed.join(", "))+". " : "")+
+    (r.available.length ? "Assessed · "+esc(r.available.join(", "))+". " : "")+
+    'Share of assessed areas without flags. Missing data is excluded. Two areas needed. This is experimental.</small>'+
+    '<p><b>Behaviour · Last hour</b></p>'+patterns+
+    '<small>Percentages need 10 observed minutes. Movement and visit comparisons also need at least half the time classified. Usual is the median for this hour on at least 3 of 5 prior days. Station visits cannot confirm consumption. Separation overlaps other behaviours.</small>'+
+    '<details class="routine-graphs"><summary>Compare daily patterns</summary>'+
+    trend("Movement · 6-hour windows",h.history.map(x=>x.activity),"%",days)+
+    trend("Feed removed · daily",h.laying.map(x=>x.intake_g)," g",date)+
+    trend("Confirmed eggs · daily",h.laying.map(x=>x.eggs),"",date)+
+    h.behaviour.map(p=>trend(p.label+" · 1-hour windows",p.history.map(x=>x.percent),"%",days)).join("")+
+    '<small>Newest first · IST · Today is partial. Gaps are unknown. Movement alerts compare only matching hours.</small></details>'+
+    '<small>Snapshot · '+esc(stamp(farm.observed_at))+'</small><button type="button" class="link" data-print-bird>Print or save PDF</button></div>';
+}
 function healthReview(h) {
   const identity = h.marker == null ? "Manual link" : "Marker " + h.marker;
   return '<section class="health-review"><div class="row"><b>Health checks · ' + esc(h.tag) +
-    '</b><small>' + identity + '</small></div>' +
+    '</b><small>' + identity + '</small></div>' + routinePanel(h) +
     h.signals.map(s => '<div class="health-check"><div class="row"><b>' + esc(s.label) +
       '</b><span class="chip ' + esc(s.state.replaceAll(" ", "")) + '">' + esc(s.state) +
       '</span></div><small>' + esc(s.detail) + '</small></div>').join("") +
@@ -220,14 +307,16 @@ function downloadReview() {
   const rows=[["snapshot_utc","bird_tag","review","reason","recent_movement_pct",
     "still_seconds","matched_movement_pct","usual_movement_pct","matched_hours",
     "baseline_days","feed_removed_g_24h","confirmed_eggs_24h","checked_days_previous_7",
-    "laying_days_previous_7","missing_observations","keeper_observed_utc","keeper_findings"]];
+    "laying_days_previous_7","missing_observations","routine_match","areas_assessed","changes",
+    "walking_pct","resting_pct","possible_feeding_pct","possible_drinking_pct","apart_pct","keeper_observed_utc","keeper_findings"]];
   for(const h of farm.hens) {
     const checked=h.laying.slice(1,8).filter(day=>day.eggs!=null);
     rows.push([at,h.tag,h.status,h.reason,h.recent_activity,
       h.recent_activity==null ? null : h.still_seconds,h.matched_activity,h.baseline,
       h.matched_hours.length,h.baseline_days,h.intake_g,h.laying_checked_24h ? h.eggs : null,
       checked.length,checked.length ? checked.filter(day=>day.eggs>0).length : null,
-      observationGaps(h).join(" / "),"",""]);
+      observationGaps(h).join(" / "),h.routine.score,h.routine.available.length,
+      h.routine.changed.join(" / "),...h.behaviour.map(p=>p.current),"",""]);
   }
   const field=value=>{
     const s=String(value??"");
@@ -266,6 +355,7 @@ function dailyReview() {
       h.status === "Unseen" ? "Check the camera view and confirm this bird’s identity." :
       h.status === "Learning" ? "Still learning this bird’s routine." : h.reason;
     const stats = [
+      routineLabel(h),
       h.recent_activity == null ? "No recent movement sample" : h.recent_activity + "% moving",
       h.visits + (h.visits === 1 ? " feeder read" : " feeder reads") + " in 6h",
       h.intake_g == null ? "Feed unknown" : h.intake_g + " g feed",
@@ -418,6 +508,9 @@ function render() {
       "</section>";
   if (page === "Settings")
     html +=
+      '<section class="panel section"><h2>Bird alerts</h2><p>Notify this device when a bird enters Watch or Inspect, or a warning escalates. Keep the dashboard open and visible. Alerts stop when you reload or sign out.</p><button type="button" class="link" data-notify-bird>' +
+      (notifier ? "Turn off tab alerts" : "Enable alerts for this tab") +
+      '</button><small role="status" id="notification-status"></small></section>' +
       '<section class="panel section"><h2>Alert thresholds</h2><p>Set limits for your shed. Default values are examples.</p><form id="settings">' +
       [
         ["temp", "High temperature °C", -40, 85],
@@ -447,6 +540,7 @@ async function refresh() {
       return;
     }
     farm = await api("state");
+    notifyChanges(farm.hens);
     $("#production").hidden = false;
     $("#login").hidden = true;
     $("#page-heading").hidden = false;
@@ -472,6 +566,17 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if ("notifyBird" in d) return toggleAlerts(b);
+  if ("printBird" in d) {
+    const report = document.createElement("article");
+    report.id = "bird-print";
+    report.append(modal.querySelector("h2").cloneNode(true),
+      modal.querySelector(".notice").cloneNode(true),modal.querySelector(".health-review").cloneNode(true));
+    report.querySelector("details").open = true;
+    document.body.append(report);
+    try { window.print(); } finally { report.remove(); }
+    return;
+  }
   if ("downloadReview" in d && page === "Flock") return downloadReview();
   if (d.remove || "reset" in d) {
     const hen = farm.hens.find(h => h.tag === d.remove);

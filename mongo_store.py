@@ -263,6 +263,8 @@ class Farm:
         observations = defaultdict(list)
         for item in db.events.find({"$or": [
             {"kind": "activity", "t": {"$gt": now - 3600, "$lte": now}},
+            *[{"kind": "activity", "behaviour": {"$ne": None},
+               "t": {"$gt": now - d*DAY - 3600, "$lte": now - d*DAY}} for d in range(1, 6)],
             {"kind": {"$in": ["egg", "no_egg", "intake"]}, "t": {"$gt": now - 8 * DAY, "$lte": now}},
         ]}, fields).sort(desc):
             observations[item["tag"]].append(item)

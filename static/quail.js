@@ -1,4 +1,4 @@
-// Browser-only estimates. Do not turn these intervals into intake or health events.
+// Elapsed seconds only. A station visit cannot establish actual consumption.
 class QuailWatch {
   constructor(panel) {
     this.panel = panel;
@@ -60,6 +60,20 @@ class QuailWatch {
       3*Math.max(size,t.box.w*width,t.box.h*height)));
     h.away = apart ? h.away ?? now : null;
     const isolated = apart && now-h.away >= 10000;
+    // Attach only continuous, linked intervals to the existing movement packet.
+    // A new motion session, reassignment or zone edit discards any partial window.
+    if (tag && track.motion) {
+      if (h.session !== track.motion.session) {
+        h.session = track.motion.session;
+        h.window = null;
+      } else {
+        const seconds = h.window ??= {walking:0,resting:0,uncertain:0,peers:0,apart:0,
+          eating:this.zones.Feeder ? 0 : null, drinking:this.zones.Water ? 0 : null};
+        seconds[action.toLowerCase()] += dt;
+        if (tracks.length > 1 && tracks.every(t => !t.blocked)) seconds.peers += dt;
+        if (isolated) seconds.apart += dt;
+      }
+    }
     const key = this.segment + ":" + track.id + ":" + tag;
     if (!this.records.has(key)) this.records.set(key, {
       segment:this.segment, track:track.id, tag, Walking:0, Resting:0, Eating:0, Drinking:0, Uncertain:0, Isolation:0
@@ -69,6 +83,14 @@ class QuailWatch {
     if (isolated) totals.Isolation += dt;
     track.estimate = (visiting ? "Possible " : "") + action + (isolated ? " · Apart" : "");
     return totals;
+  }
+  takeWindow(track) {
+    if (!track?.watch?.window || track.blocked || !track.tag) return null;
+    const v = track.watch.window;
+    track.watch.window = null;
+    const duration = v.walking + v.resting + v.uncertain + (v.eating || 0) + (v.drinking || 0);
+    if (duration < 28 || duration > 33) return null;
+    return Object.fromEntries(Object.entries(v).map(([k,n]) => [k,n == null ? null : +n.toFixed(2)]));
   }
   update(tracks, now, width, height) {
     const rows = [];

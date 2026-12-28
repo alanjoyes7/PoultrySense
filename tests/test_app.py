@@ -427,3 +427,8 @@ def test_samples(client):
 
 def test_small_farm_requests(client):
     assert client.post("/api/guests", content=b" " * 65537, headers=admin).status_code == 413
+
+
+def test_health_sensors(client):
+    from test_bird_health import check_sensor_packets
+    check_sensor_packets(client, admin, device)

@@ -90,10 +90,58 @@ function multipleMatches(values, predicate) {
   return false;
 }
 
+// A screen number can outlast a missed observation. A farm link cannot.
+// Require mutual, separated matches and similar extents. Nearby alternative
+// detections or other plausible histories veto the recovery.
+function recoveryCost(a, b) {
+  const width = Math.abs(Math.log(a.w / b.w));
+  const height = Math.abs(Math.log(a.h / b.h));
+  if (width > .54 || height > .54) return Infinity;
+  return trackingCost(a, b) + .12 * (width + height);
+}
+
+function recoverNumbers(tracks, previous, pending, now, crossings) {
+  const present = new Set(tracks.map(t => t.id));
+  const missing = previous.filter(t => !present.has(t.id));
+  const recent = pending.filter(t => now > t.time && now-t.time < 1500);
+  const choices = [...missing, ...recent];
+  if (!choices.length) return [];
+  const costs = tracks.map(t => choices.map(p => recoveryCost(p.box, t.box)));
+  const used = new Set();
+  for (let i=0; i<tracks.length; i++) {
+    const t = tracks[i];
+    if (t.prior || crossings.has(i)) continue;
+    const row = costs[i];
+    const distance = Math.min(...row);
+    if (distance > .4) continue;
+    const j = row.indexOf(distance), p = choices[j];
+    if (used.has(p.id) || (j >= missing.length && distance > .31)) continue;
+    // If a box could absorb multiple tracks (or the reverse), require
+    // separate good matches for each neighbour. A single blob gets a new ID.
+    if (choices.some((other,k) => k !== j && containsPoint(t.box, {x:other.box.cx,y:other.box.cy}) &&
+        !costs.some((r,m) => m !== i && r[k] < .4))) continue;
+    if (tracks.some((other,k) => k !== i && containsPoint(p.box, {x:other.box.cx,y:other.box.cy}) &&
+        !costs[k].some((c,m) => m !== j && c < .4))) continue;
+    if (row.some((cost,k) => k !== j && cost < distance+.22) ||
+        costs.some((other,k) => k !== i && other[j] < distance+.22)) continue;
+    // Keep the number only. In particular, do not copy watch, marker,
+    // motion, trail, hits, or the previous bird's health observations.
+    t.id = p.id;
+    used.add(t.id);
+  }
+  // Hold geometry only for a brief dropout. Never render an absent bird.
+  // Do not cache a merged box or one side of a split as a new candidate.
+  return choices.filter(p => !used.has(p.id) && !p.blocked &&
+    !tracks.some(t => containsPoint(t.box, {x:p.box.cx, y:p.box.cy}) ||
+      containsPoint(p.box, {x:t.box.cx, y:t.box.cy})))
+    .slice(0,64).map(({id, time, box}) => ({id, time, box}));
+}
+
 class BirdTracker {
   constructor() {
     this.next = 1;
     this.tracks = [];
+    this.pending = [];
   }
 
   // A manual identity is valid for one continuous, unambiguous track only.
@@ -109,24 +157,40 @@ class BirdTracker {
 
   update(boxes, now, hens, markers = null) {
     const readings = [];
-    const prev = this.tracks.filter(t => now - t.time < 1500);
+    const prev = this.tracks.filter(t => now >= t.time && now - t.time < 1500);
     const matches = markerMatches(boxes, markers || []);
     const centres = prev.map(t => ({x: t.box.cx, y: t.box.cy}));
     const costs = boxes.map(b => prev.map(t => trackingCost(t.box, b)));
     const nearest = costs.map(row => row.indexOf(Math.min(...row)));
     const crossings = possibleCrossings(boxes, prev, costs, nearest, now);
+    // Preserve a verified pair through partial overlap only while BOTH
+    // markers are unambiguously readable in their separate parts of the boxes.
+    // Work from the prior state before any track is updated in place.
+    const verified = boxes.map((b,i) => {
+      const mark = matches.get(b), j = nearest[i], old = prev[j];
+      return !!mark && old?.tag && old.marker === mark.id && !old.blocked &&
+        hens.some(h => h.tag === old.tag && h.marker === mark.id) &&
+        !crossings.has(i) && costs[i][j] < .4 &&
+        !costs[i].some((d,k) => k !== j && d <= costs[i][j]+.16) &&
+        !costs.some((row,k) => k !== i && row[j] <= costs[i][j]+.16);
+    });
+    const verifiedOld = new Set(verified.flatMap((ok,i) => ok ? [nearest[i]] : []));
     const tracks = boxes.map((b, i) => {
       const j = nearest[i];
       const distance = costs[i][j] ?? Infinity;
       // Discard both sides of a close crossing. Avoid transferring histories.
-      const crowded = boxes.some(other => other !== b &&
+      const crowded = boxes.some((other,k) => other !== b && !(verified[i] && verified[k]) &&
         (containsPoint(other, {x: b.cx, y: b.cy}) ||
          containsPoint(b, {x: other.cx, y: other.cy})));
       // A merged detection can be closest to one bird while covering both.
       // A split can similarly place the old centre inside two new boxes.
-      const ambiguous = crowded || crossings.has(i) ||
-        multipleMatches(centres, point => containsPoint(b, point)) ||
-        (distance < 0.7 && multipleMatches(boxes, other => containsPoint(other, centres[j])));
+      const merge = verified[i]
+        ? centres.some((point,k) => !verifiedOld.has(k) && containsPoint(b, point))
+        : multipleMatches(centres, point => containsPoint(b, point));
+      const split = distance < .7 && (verified[i]
+        ? boxes.some((other,k) => !verified[k] && containsPoint(other, centres[j]))
+        : multipleMatches(boxes, other => containsPoint(other, centres[j])));
+      const ambiguous = crowded || crossings.has(i) || merge || split;
       const unique = !ambiguous && distance < 0.7 &&
         !costs[i].some((d,k) => k !== j && d <= distance + 0.16) &&
         !costs.some((row,k) => k !== i && row[j] <= distance + 0.16);
@@ -159,6 +223,7 @@ class BirdTracker {
       }
       return t;
     });
+    this.pending = recoverNumbers(tracks, prev, this.pending, now, crossings);
     for (const t of tracks) {
       if (!t.tag) continue;
       const point = t.marker == null ? {x: t.box.cx, y: t.box.cy} : matches.get(t.box);
